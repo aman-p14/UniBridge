@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# FastAPI instance for the Playwright suite (started by playwright.config.ts).
+#
+# Isolation: its own database (E2E_DATABASE_URL, default "unibridge_e2e"), created, migrated and
+# seeded on demand; never the development database. Differences from `uvicorn` with backend/.env:
+#   * ENABLE_DEV_ENDPOINTS=true so tests can read the emails the app sends (/api/v1/dev/outbox);
+#   * RATE_LIMIT_ENABLED=false because every test registers accounts from the same IP
+#     (rate limiting itself is covered by the backend test suite);
+#   * RECOMMENDATIONS_REQUIRE_VERIFIED=false so the (self-reported) demo students are recommended.
+set -euo pipefail
+
+cd "$(dirname "$0")/../../backend"
+PY=.venv/bin/python
+if [[ ! -x "$PY" ]]; then
+  echo "backend/.venv is missing: see UNIBRIDGE_LOCAL_SETUP.md" >&2
+  exit 1
+fi
+
+export DATABASE_URL="${E2E_DATABASE_URL:-postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e}"
+WEB_ORIGIN="http://localhost:${E2E_WEB_PORT:-3100}"
+export ENVIRONMENT=development \
+  ENABLE_DEV_ENDPOINTS=true \
+  RATE_LIMIT_ENABLED=false \
+  RECOMMENDATIONS_REQUIRE_VERIFIED=false \
+  EMAIL_BACKEND=console \
+  RUN_EMAIL_WORKER=true \
+  LOG_JSON=false \
+  LOG_LEVEL="${E2E_API_LOG_LEVEL:-WARNING}" \
+  FRONTEND_URL="$WEB_ORIGIN" \
+  CORS_ORIGINS="$WEB_ORIGIN"
+
+# Create the database if it doesn't exist (the role needs CREATEDB, as for the test database).
+"$PY" - <<'PY'
+import asyncio, os
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
+
+async def main() -> None:
+    url = make_url(os.environ["DATABASE_URL"])
+    if url.database in {"unibridge"}:
+        raise SystemExit("Refusing to run the E2E suite against the development database.")
+    admin = create_async_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        async with admin.connect() as conn:
+            exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": url.database})
+            if not exists:
+                await conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+                print(f"created database {url.database}")
+    finally:
+        await admin.dispose()
+
+asyncio.run(main())
+PY
+
+.venv/bin/alembic upgrade head
+"$PY" -m app.scripts.seed --demo
+# `python -m app` applies the keep-alive the Next proxy needs (see app/__main__.py).
+exec "$PY" -m app --host 127.0.0.1 --port "${E2E_API_PORT:-8001}"

@@ -1,0 +1,186 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+
+import { expect, type Page } from "@playwright/test";
+
+/** Servers started by playwright.config.ts (see e2e/start-api.sh and e2e/start-web.sh). */
+export const API_URL = `http://localhost:${process.env.E2E_API_PORT ?? 8001}`;
+export const WEB_URL = `http://localhost:${process.env.E2E_WEB_PORT ?? 3100}`;
+/** Same build, wired to a closed port: every API call fails. */
+export const OFFLINE_WEB_URL = `http://localhost:${Number(process.env.E2E_WEB_PORT ?? 3100) + 1}`;
+
+/** Seeded by `python -m app.scripts.seed --demo` (self-reported memberships, labelled "Demo account"). */
+export const DEMO_PASSWORD = "demo-password-123";
+export const DEMO = {
+  maya: "demo.maya@example.com", // UT Dallas, Computer Science
+  jordan: "demo.jordan@example.com", // UT Dallas, Software Engineering
+  priya: "demo.priya@example.com", // UT Arlington, Computer Science
+  sam: "demo.sam@example.com", // UT Arlington alumni
+};
+export const PASSWORD = "e2e-correct-horse-42";
+
+export function uniqueEmail(tag: string): string {
+  return `e2e.${tag}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}@example.com`;
+}
+
+/** Newest email to `to` matching `pattern`, read from the API's development outbox. */
+export async function readEmail(to: string, pattern: RegExp): Promise<RegExpMatchArray> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const response = await fetch(`${API_URL}/api/v1/dev/outbox?to=${encodeURIComponent(to)}&limit=20`);
+    expect(response.ok, "dev outbox reachable (ENABLE_DEV_ENDPOINTS)").toBe(true);
+    for (const row of (await response.json()) as { body_text: string | null }[]) {
+      const match = row.body_text?.match(pattern);
+      if (match) return match;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`no email to ${to} matching ${pattern}`);
+}
+
+export async function emailLink(to: string, path: string): Promise<string> {
+  const escaped = `${WEB_URL}${path}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (await readEmail(to, new RegExp(`${escaped}#token=\\S+`)))[0];
+}
+
+/** A form field by its (exact, for strings) label, ignoring copies on hidden (preserved) pages. */
+export function field(page: Page, label: string | RegExp) {
+  return page.getByLabel(label, { exact: typeof label === "string" }).filter({ visible: true });
+}
+
+export async function fillRegistration(page: Page, { name, email, password = PASSWORD }: { name: string; email: string; password?: string }) {
+  await field(page, "Name").fill(name);
+  await field(page, "Email").fill(email);
+  await field(page, "Password").fill(password);
+  await page.getByRole("checkbox", { name: /18 or older/ }).check();
+  await page.getByRole("checkbox", { name: /terms and community guidelines/ }).check();
+}
+
+/** Register on /register (optionally with ?next=) and wait for "Check your inbox". */
+export async function register(page: Page, account: { name: string; email: string; password?: string; next?: string }) {
+  await page.goto(account.next ? `/register?next=${encodeURIComponent(account.next)}` : "/register");
+  await fillRegistration(page, account);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+}
+
+/** Open the emailed confirmation link and confirm (signs in). */
+export async function verifyEmail(page: Page, email: string) {
+  await page.goto(await emailLink(email, "/verify-email"));
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+}
+
+export interface OnboardingUniversity {
+  search: string;
+  name: RegExp;
+  major?: { search: string; name: RegExp };
+}
+
+/** Walk the 6 onboarding steps (assumes the browser is on /onboarding). */
+export async function completeOnboarding(
+  page: Page,
+  { goal, universities = [], interests = [], discoverable = true }: { goal: RegExp; universities?: OnboardingUniversity[]; interests?: string[]; discoverable?: boolean },
+) {
+  await expect(page.getByRole("heading", { name: "What brings you to UniBridge?" })).toBeVisible();
+  await page.getByRole("button", { name: goal }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Your universities" })).toBeVisible();
+  for (const university of universities) {
+    await page.getByRole("combobox", { name: /Add a university/ }).click();
+    await page.getByPlaceholder("University name, city or state").fill(university.search);
+    await page.getByRole("option", { name: university.name }).click();
+    if (university.major) {
+      const card = page.getByRole("group", { name: university.name });
+      await card.getByRole("combobox", { name: /major/i }).click();
+      await page.getByPlaceholder("Major or field").fill(university.major.search);
+      await page.getByRole("option", { name: university.major.name }).click();
+    }
+  }
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Academic information" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Interests and skills" })).toBeVisible();
+  for (const interest of interests) await page.getByRole("button", { name: interest, exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Who do you want to meet?" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy and availability" })).toBeVisible();
+  const discovery = page.getByRole("switch", { name: "Show me in student search and recommendations" });
+  if ((await discovery.isChecked()) !== discoverable) await discovery.click();
+  await page.getByRole("button", { name: "Finish and go to my dashboard" }).click();
+}
+
+/** Register, confirm the email and finish onboarding in one go; ends signed in. */
+export async function createMember(
+  page: Page,
+  options: { tag: string; name?: string; goal?: RegExp; universities?: OnboardingUniversity[]; interests?: string[]; discoverable?: boolean },
+): Promise<{ email: string; name: string }> {
+  const email = uniqueEmail(options.tag);
+  const name = options.name ?? `E2E ${options.tag}`;
+  await register(page, { name, email });
+  await verifyEmail(page, email);
+  await page.waitForURL(/\/onboarding$/);
+  await completeOnboarding(page, {
+    goal: options.goal ?? /Exploring universities/,
+    universities: options.universities,
+    interests: options.interests,
+    discoverable: options.discoverable,
+  });
+  await page.waitForURL(/\/dashboard$/);
+  return { email, name };
+}
+
+export async function signIn(page: Page, email: string, password = PASSWORD, next?: string) {
+  await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
+  await field(page, "Email").fill(email);
+  await field(page, "Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+export async function signOut(page: Page) {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.waitForURL(`${WEB_URL}/`);
+}
+
+/** GET through the web origin with the page's cookies (reads what the API actually stored). */
+export async function apiJson<T = Record<string, unknown>>(page: Page, path: string): Promise<{ status: number; body: T }> {
+  const response = await page.request.get(`/api/v1${path}`);
+  return { status: response.status(), body: (await response.json()) as T };
+}
+
+export const UT_DALLAS: OnboardingUniversity = { search: "dallas", name: /The University of Texas at Dallas/ };
+export const UT_ARLINGTON: OnboardingUniversity = { search: "arlington", name: /The University of Texas at Arlington/ };
+
+/** An unsafe API call with the session's CSRF token and the web Origin (as the app sends it). */
+export async function apiSend<T = Record<string, unknown>>(
+  page: Page,
+  method: "POST" | "PATCH" | "DELETE",
+  path: string,
+  data?: unknown,
+): Promise<{ status: number; body: T | null }> {
+  const csrf = (await page.context().cookies()).find((c) => c.name === "ub_csrf")?.value ?? "";
+  const response = await page.request.fetch(`/api/v1${path}`, {
+    method,
+    data,
+    headers: { "X-CSRF-Token": csrf, Origin: WEB_URL },
+  });
+  const text = await response.text();
+  return { status: response.status(), body: text ? (JSON.parse(text) as T) : null };
+}
+
+const BACKEND_DIR = path.join(__dirname, "..", "..", "..", "backend");
+const E2E_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e";
+
+/**
+ * Grant a staff role to a disposable test account through the real provisioning path
+ * (`python -m app.scripts.create_admin`), against the E2E database only.
+ */
+export function grantRole(email: string, role: "moderator" | "admin" | "user") {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to change roles in the development database.");
+  execFileSync(
+    path.join(BACKEND_DIR, ".venv", "bin", "python"),
+    ["-m", "app.scripts.create_admin", "--email", email, "--role", role, "--yes"],
+    { cwd: BACKEND_DIR, env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL }, stdio: "pipe" },
+  );
+}

@@ -1,0 +1,302 @@
+"use client";
+
+import { Check, Clock, UserCheck, UserPlus, UserX } from "lucide-react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { FormError } from "@/components/shared/form-error";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { useConnectionActions, type ConnectionFields } from "@/hooks/use-connections";
+import { errorMessage } from "@/lib/api/errors";
+import type { ConnectionReason } from "@/lib/api/types";
+import { CANNOT_REQUEST_LABELS, CONNECTION_REASON_LABELS, label } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+
+const MAX_TEXT = 500;
+/** Reasons that say nothing useful to show (or would hint at a hidden profile). */
+const SILENT_REASONS = new Set(["self", "unavailable", "request_pending", "reverse_request_pending", "already_connected"]);
+
+type Actions = ReturnType<typeof useConnectionActions>;
+
+function StatusChip({ icon: Icon, children }: { icon: typeof Check; children: string }) {
+  return (
+    <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-2.5 text-sm font-medium text-muted-foreground">
+      <Icon className="size-4" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+function ConnectDialog({
+  name,
+  canAskQuestion,
+  universityId,
+  send,
+  open,
+  onOpenChange,
+}: {
+  name: string;
+  canAskQuestion: boolean;
+  universityId?: string | null;
+  send: Actions["send"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const [reason, setReason] = useState<ConnectionReason | "">("");
+  const [message, setMessage] = useState("");
+  const [question, setQuestion] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const reasonError = submitted && !reason ? "Choose why you'd like to connect." : null;
+  const reasons = Object.entries(CONNECTION_REASON_LABELS).filter(([value]) => canAskQuestion || value !== "ask_question");
+
+  function close(next: boolean) {
+    if (!next && send.isPending) return;
+    onOpenChange(next);
+    if (!next) {
+      setSubmitted(false);
+      send.reset();
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!reason) return;
+    send.mutate(
+      {
+        reason,
+        message: message.trim(),
+        question: reason === "ask_question" ? question.trim() : undefined,
+        universityId,
+      },
+      {
+        onSuccess: () => {
+          setReason("");
+          setMessage("");
+          setQuestion("");
+          close(false);
+        },
+      },
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-lg">
+        <form onSubmit={submit} noValidate className="space-y-5">
+          <DialogHeader>
+            <DialogTitle>Connect with {name}</DialogTitle>
+            <DialogDescription>
+              {name} sees your reason and note with the request, and can accept or decline it. Declines are private.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="gap-4">
+            <Field data-invalid={Boolean(reasonError) || undefined}>
+              <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
+              <Select value={reason} onValueChange={(value) => setReason(value as ConnectionReason)}>
+                <SelectTrigger id={`${id}-reason`} className="h-9 w-full" aria-invalid={Boolean(reasonError) || undefined}>
+                  <SelectValue placeholder="Choose a reason" />
+                </SelectTrigger>
+                <SelectContent>
+                  {reasons.map(([value, text]) => (
+                    <SelectItem key={value} value={value}>
+                      {text}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldError>{reasonError}</FieldError>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-message`}>Note (optional)</FieldLabel>
+              <Textarea
+                id={`${id}-message`}
+                value={message}
+                maxLength={MAX_TEXT}
+                rows={3}
+                placeholder="Say hello and why you'd like to connect."
+                onChange={(event) => setMessage(event.target.value)}
+              />
+              <FieldDescription>
+                {message.length}/{MAX_TEXT} characters. Don&apos;t share contact details or anything private.
+              </FieldDescription>
+            </Field>
+            {reason === "ask_question" ? (
+              <Field>
+                <FieldLabel htmlFor={`${id}-question`}>Your question (optional)</FieldLabel>
+                <Textarea
+                  id={`${id}-question`}
+                  value={question}
+                  maxLength={MAX_TEXT}
+                  rows={3}
+                  onChange={(event) => setQuestion(event.target.value)}
+                />
+              </Field>
+            ) : null}
+          </FieldGroup>
+          <FormError message={send.isError ? errorMessage(send.error) : undefined} />
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={send.isPending} onClick={() => close(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={send.isPending}>
+              {send.isPending ? <Spinner /> : null}
+              Send request
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Connect / Request sent + Cancel request / Accept + Decline / Connected (+ Remove connection).
+ * `state` comes from the API (card, profile viewer context or a request list) and is re-read
+ * from the server after every action, so the buttons always match what's stored.
+ * `compact` (cards) leaves out removal, which lives on the profile and the connections page.
+ */
+export function ConnectionActions({
+  userId,
+  name,
+  state,
+  universityId,
+  compact = false,
+  className,
+}: {
+  userId: string;
+  name: string;
+  state: Partial<ConnectionFields>;
+  universityId?: string | null;
+  compact?: boolean;
+  className?: string;
+}) {
+  const actions = useConnectionActions(userId, name);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [confirm, setConfirm] = useState<"decline" | "cancel" | "remove" | null>(null);
+  const status = state.connection_status ?? "none";
+  const requestId = state.pending_request_id ?? null;
+  const connectionId = state.connection_id ?? null;
+  const respond = (action: "accept" | "decline" | "cancel") =>
+    requestId
+      ? actions.respond.mutate({ requestId, action }, { onSettled: () => setConfirm(null) })
+      : undefined;
+  const responding = actions.respond.isPending;
+  // Visible label + hidden context, e.g. "Connect with Maya" (the space must sit outside the span).
+  const sr = (text: string) => (
+    <>
+      {" "}
+      <span className="sr-only">{text}</span>
+    </>
+  );
+
+  let body: ReactNode = null;
+  if (status === "connected") {
+    body = (
+      <>
+        <StatusChip icon={UserCheck}>Connected</StatusChip>
+        {!compact && connectionId ? (
+          <Button variant="outline" disabled={actions.remove.isPending} onClick={() => setConfirm("remove")}>
+            <UserX /> Remove connection{sr(`with ${name}`)}
+          </Button>
+        ) : null}
+      </>
+    );
+  } else if (status === "pending_outgoing") {
+    body = (
+      <>
+        <StatusChip icon={Clock}>Request sent</StatusChip>
+        {requestId ? (
+          <Button variant="ghost" size={compact ? "sm" : "default"} disabled={responding} onClick={() => setConfirm("cancel")}>
+            Cancel request{sr(`to ${name}`)}
+          </Button>
+        ) : null}
+      </>
+    );
+  } else if (status === "pending_incoming") {
+    body = requestId ? (
+      <>
+        <Button size={compact ? "sm" : "default"} disabled={responding} onClick={() => respond("accept")}>
+          {responding && actions.respond.variables?.action === "accept" ? <Spinner /> : <Check />}
+          Accept{sr(`${name}'s request`)}
+        </Button>
+        <Button variant="outline" size={compact ? "sm" : "default"} disabled={responding} onClick={() => setConfirm("decline")}>
+          Decline{sr(`${name}'s request`)}
+        </Button>
+      </>
+    ) : null;
+  } else if (state.can_request) {
+    body = (
+      <Button size={compact ? "sm" : "default"} onClick={() => setConnectOpen(true)}>
+        <UserPlus /> Connect{sr(`with ${name}`)}
+      </Button>
+    );
+  } else if (state.cannot_request_reason && !SILENT_REASONS.has(state.cannot_request_reason)) {
+    body = <p className="text-sm text-muted-foreground">{label(CANNOT_REQUEST_LABELS, state.cannot_request_reason)}</p>;
+  }
+  if (!body) return null;
+
+  return (
+    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+      {body}
+      {state.can_request ? (
+        <ConnectDialog
+          name={name}
+          canAskQuestion={state.can_ask_question ?? false}
+          universityId={universityId}
+          send={actions.send}
+          open={connectOpen}
+          onOpenChange={setConnectOpen}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={confirm === "decline"}
+        onOpenChange={(open) => setConfirm(open ? "decline" : null)}
+        title={`Decline ${name}'s request?`}
+        description={`${name} isn't told that you declined, and can't send you another request for 30 days. You can still send them one yourself.`}
+        confirmLabel="Decline request"
+        cancelLabel="Keep request"
+        destructive
+        pending={responding}
+        onConfirm={() => respond("decline")}
+      />
+      <ConfirmDialog
+        open={confirm === "cancel"}
+        onOpenChange={(open) => setConfirm(open ? "cancel" : null)}
+        title={`Cancel your request to ${name}?`}
+        description="The request and its notification are withdrawn. You can send a new request after 7 days."
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+        destructive
+        pending={responding}
+        onConfirm={() => respond("cancel")}
+      />
+      <ConfirmDialog
+        open={confirm === "remove"}
+        onOpenChange={(open) => setConfirm(open ? "remove" : null)}
+        title={`Remove ${name} from your connections?`}
+        description={`${name} isn't notified. Profile details shown only to connections stop being visible to each of you, and ${name} can't send you a new request for 30 days.`}
+        confirmLabel="Remove connection"
+        cancelLabel="Keep connection"
+        destructive
+        pending={actions.remove.isPending}
+        onConfirm={() =>
+          connectionId ? actions.remove.mutate(connectionId, { onSettled: () => setConfirm(null) }) : undefined
+        }
+      />
+    </div>
+  );
+}
