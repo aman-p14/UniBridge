@@ -1,0 +1,74 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * End-to-end suite (`npm run e2e`). Starts its own servers on separate ports, so it never
+ * touches the development database or a dev server you have running:
+ *   * API  on E2E_API_PORT (8001) with database "unibridge_e2e" (see e2e/start-api.sh);
+ *   * web  on E2E_WEB_PORT (3100), a production build (see e2e/start-web.sh);
+ *   * web  on E2E_WEB_PORT + 1, wired to a dead API, for failure tests.
+ * Uses your installed Google Chrome by default; set E2E_BROWSER_CHANNEL=chromium after
+ * `npx playwright install chromium` to use Playwright's bundled browser instead.
+ */
+const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
+const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
+const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/];
+
+export default defineConfig({
+  testDir: "./e2e",
+  outputDir: "./test-results",
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: true,
+  workers: Number(process.env.E2E_WORKERS ?? 2),
+  retries: 0,
+  forbidOnly: Boolean(process.env.CI),
+  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  use: {
+    baseURL: `http://localhost:${WEB_PORT}`,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"], channel: channel === "chromium" ? undefined : channel },
+    },
+    // Opt-in cross-browser smoke: the core journeys in Playwright's Firefox build and a Chromium
+    // phone emulation (`npm run e2e:cross`, after `npx playwright install firefox`), and in
+    // its WebKit build, desktop and iPhone (`npm run e2e:webkit`; Playwright's current WebKit needs
+    // macOS 15+, its macOS 14 build fails with "Unknown setting: PushAPIEnabled"). These are
+    // browser engines and viewport emulation, not real devices or the Safari app.
+    ...(process.env.E2E_CROSS_BROWSER
+      ? [
+          { name: "firefox", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Firefox"] } },
+          {
+            name: "phone",
+            testMatch: CROSS_BROWSER_SPECS,
+            use: { ...devices["Pixel 7"], channel: channel === "chromium" ? undefined : channel },
+          },
+          { name: "webkit", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Safari"] } },
+          { name: "iphone", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["iPhone 13"] } },
+        ]
+      : []),
+  ],
+  webServer: [
+    {
+      name: "api",
+      command: "bash e2e/start-api.sh",
+      url: `http://localhost:${API_PORT}/api/v1/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+      stdout: "pipe",
+    },
+    {
+      name: "web",
+      command: "bash e2e/start-web.sh",
+      url: `http://localhost:${WEB_PORT}/terms`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 300_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+    },
+  ],
+});

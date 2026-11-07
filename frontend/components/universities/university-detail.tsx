@@ -1,0 +1,428 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, BadgeCheck, Bookmark, BookmarkCheck, BookOpen, ExternalLink, Mail, MapPin, Search, Users } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { Container } from "@/components/layout/container";
+import { UniversityQuestions } from "@/components/questions/university-questions";
+import { SourceLabel } from "@/components/shared/badges";
+import { Pagination } from "@/components/shared/pagination";
+import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
+import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
+import { StudentCard } from "@/components/students/student-card";
+import { CampusIllustration, campusVariant } from "@/components/universities/campus-illustration";
+import { formatLocation, universityBanner, universityMonogram } from "@/components/universities/university-card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { useDebouncedValue } from "@/hooks/use-debounce";
+import { useMeAfterHydration } from "@/hooks/use-me";
+import { api, unwrap } from "@/lib/api/client";
+import { qk } from "@/lib/api/query-keys";
+import type { UniversityDetail } from "@/lib/api/types";
+import { pluralize } from "@/lib/format";
+import { toastError } from "@/lib/forms";
+import { label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+
+const COURSES_PAGE_SIZE = 10;
+
+function hostname(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/** The signed-in viewer's copy of the detail (is_saved, my_membership). Never server-rendered. */
+function usePersonalDetail(slug: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.universities.detail(slug),
+    queryFn: () => unwrap(api.GET("/api/v1/universities/{slug}", { params: { path: { slug } } })),
+    enabled,
+  });
+}
+
+function SaveUniversityButton({ university }: { university: UniversityDetail }) {
+  const { data: me, isLoading } = useMeAfterHydration();
+  const queryClient = useQueryClient();
+  const key = qk.universities.detail(university.slug);
+  const personal = usePersonalDetail(university.slug, Boolean(me));
+  const saved = personal.data?.is_saved ?? false;
+  const toggle = useMutation({
+    mutationFn: (next: boolean) => {
+      const options = { params: { path: { university_id: university.id } } };
+      return next
+        ? unwrap(api.POST("/api/v1/universities/{university_id}/save", options))
+        : unwrap(api.DELETE("/api/v1/universities/{university_id}/save", options));
+    },
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<UniversityDetail>(key);
+      queryClient.setQueryData<UniversityDetail>(key, (old) => (old ? { ...old, is_saved: next } : old));
+      return { previous };
+    },
+    onError: (error, _next, context) => {
+      queryClient.setQueryData(key, context?.previous);
+      toastError(error, "We couldn't update your saved universities.");
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: qk.saved.universities });
+    },
+  });
+
+  if (isLoading) return <Button variant="outline" disabled><Bookmark /> Save</Button>;
+  if (!me) {
+    return (
+      <Button variant="outline" asChild>
+        <Link href={`/login?next=${encodeURIComponent(`/universities/${university.slug}`)}`}>
+          <Bookmark /> Save
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant={saved ? "secondary" : "outline"}
+      aria-pressed={saved}
+      disabled={personal.isLoading || toggle.isPending}
+      onClick={() => toggle.mutate(!saved)}
+    >
+      {personal.isLoading ? <Spinner /> : saved ? <BookmarkCheck /> : <Bookmark />}
+      {saved ? "Saved" : "Save"}
+    </Button>
+  );
+}
+
+function MyAffiliation({ university }: { university: UniversityDetail }) {
+  const { data: me } = useMeAfterHydration();
+  const personal = usePersonalDetail(university.slug, Boolean(me));
+  if (!me || personal.isLoading) return null;
+  const membership = personal.data?.my_membership;
+  if (!membership) {
+    return (
+      <Card size="sm">
+        <CardContent className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-muted-foreground">Studying here, applying, or an alum? Add it to your profile.</p>
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/settings/affiliations">Add affiliation</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+  return (
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <p>
+          You’re listed here as <span className="font-medium">{label(RELATIONSHIP_LABELS, membership.relationship)}</span>
+          {" · "}
+          <span className="text-muted-foreground">{label(VERIFICATION_STATUS_LABELS, membership.verification_status)}</span>
+        </p>
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/settings/affiliations">Manage</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function UniversityStudents({ university }: { university: UniversityDetail }) {
+  const { data: me, isLoading: meLoading } = useMeAfterHydration();
+  const canBrowse = Boolean(me?.email_verified);
+  const params = { limit: 3, verified_only: true };
+  const students = useQuery({
+    queryKey: qk.universities.students(university.id, params),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/universities/{university_id}/students", {
+          params: { path: { university_id: university.id }, query: params },
+        }),
+      ),
+    enabled: canBrowse,
+  });
+  const allMembersHref = `/students?tab=search&university=${encodeURIComponent(university.slug)}`;
+
+  let body;
+  if (meLoading) body = <LineSkeleton lines={3} />;
+  else if (!me) {
+    body = (
+      <EmptyState
+        icon={Users}
+        title="Sign in to find students here"
+        description="Members choose whether they appear in search. Create a free account to see who's open to questions."
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link href={`/register?next=${encodeURIComponent(`/universities/${university.slug}`)}`}>Get started</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/login?next=${encodeURIComponent(`/universities/${university.slug}`)}`}>Sign in</Link>
+            </Button>
+          </div>
+        }
+      />
+    );
+  } else if (!canBrowse) {
+    body = <VerifyEmailPrompt />;
+  } else if (students.isLoading) body = <CardListSkeleton count={2} />;
+  else if (students.isError) body = <MemberAccessError error={students.error} onRetry={() => void students.refetch()} />;
+  else if (!students.data || students.data.items.length === 0) {
+    body = (
+      <EmptyState
+        icon={BadgeCheck}
+        title="No verified students here yet"
+        description="Members with a verified university email appear here once they opt in to discovery. You can still browse self-reported members."
+        action={
+          <Button variant="outline" asChild>
+            <Link href={allMembersHref}>Browse all members</Link>
+          </Button>
+        }
+      />
+    );
+  } else {
+    body = (
+      <div className="space-y-4">
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {students.data.items.map((card) => (
+            <li key={card.user.id}>
+              <StudentCard card={card} />
+            </li>
+          ))}
+        </ul>
+        <Button variant="outline" asChild>
+          <Link href={`${allMembersHref}&verified_only=true`}>
+            See all {pluralize(students.data.total, "verified student")} <ArrowRight />
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <section aria-labelledby="students-heading" className="space-y-4">
+      <div>
+        <h2 id="students-heading" className="text-xl font-semibold">Students you can contact</h2>
+        <p className="text-sm text-muted-foreground">
+          Verified students who opted in to discovery. Badges show exactly what was verified.
+        </p>
+      </div>
+      {body}
+    </section>
+  );
+}
+
+function UniversityCourses({ university }: { university: UniversityDetail }) {
+  const [q, setQ] = useState("");
+  const [offset, setOffset] = useState(0);
+  const term = useDebouncedValue(q.trim(), 250);
+  const params = { q: term || undefined, limit: COURSES_PAGE_SIZE, offset };
+  const courses = useQuery({
+    queryKey: qk.universities.courses(university.id, params),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/universities/{university_id}/courses", {
+          params: { path: { university_id: university.id }, query: params },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+  return (
+    <section aria-labelledby="courses-heading" className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id="courses-heading" className="text-xl font-semibold">Courses</h2>
+          <p className="text-sm text-muted-foreground">Course listings are catalog facts; members add which ones they took.</p>
+        </div>
+        <div className="relative sm:w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            aria-label="Search courses"
+            value={q}
+            maxLength={100}
+            onChange={(event) => {
+              setQ(event.target.value);
+              setOffset(0);
+            }}
+            placeholder="Code or title"
+            className="pl-9"
+          />
+        </div>
+      </div>
+      {courses.isLoading ? (
+        <LineSkeleton lines={5} />
+      ) : courses.isError ? (
+        <ErrorState error={courses.error} onRetry={() => void courses.refetch()} />
+      ) : !courses.data || courses.data.items.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title={term ? "No courses match" : "No courses listed yet"}
+          description={term ? "Try a course code like “CS 3345” or part of the title." : "Courses appear here as they're added to the catalog."}
+        />
+      ) : (
+        <>
+          <ul className="divide-y rounded-xl border bg-card">
+            {courses.data.items.map(({ course, student_count }) => (
+              <li key={course.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium">{course.code}</p>
+                  <p className="text-sm text-muted-foreground">{course.title}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {course.pending_review ? <Badge variant="warning">Pending review</Badge> : null}
+                  {student_count ? <Badge variant="muted">{pluralize(student_count, "member")} took this</Badge> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pagination total={courses.data.total} limit={courses.data.limit} offset={courses.data.offset} onChange={setOffset} />
+        </>
+      )}
+    </section>
+  );
+}
+
+export function UniversityDetailView({ university }: { university: UniversityDetail }) {
+  const location = formatLocation(university);
+  return (
+    <>
+      <section className="border-b bg-card">
+        <Container className="py-3">
+          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
+            <Link href="/universities" className="hover:text-foreground hover:underline">Universities</Link>
+            <span aria-hidden="true"> / </span>
+            <span className="text-foreground">{university.short_name || university.name}</span>
+          </nav>
+        </Container>
+        <div className={cn("relative h-24 overflow-hidden sm:h-32", universityBanner(university.slug))}>
+          <CampusIllustration
+            variant={campusVariant(university.slug)}
+            slice={false}
+            className="absolute right-0 bottom-0 h-full w-auto max-w-full sm:right-8"
+          />
+        </div>
+        <Container className="space-y-6 pb-8 sm:pb-10">
+          <div className="space-y-4">
+            <span
+              className="relative z-10 -mt-10 flex size-20 items-center justify-center rounded-xl border-4 border-card bg-card font-heading text-xl font-bold text-primary-ink shadow-sm"
+              aria-hidden="true"
+            >
+              {universityMonogram(university)}
+            </span>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0 space-y-2">
+                <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{university.name}</h1>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  {location ? (
+                    <span className="flex items-center gap-1">
+                      <MapPin className="size-4" aria-hidden="true" /> {location}
+                    </span>
+                  ) : null}
+                  {university.website_url ? (
+                    <a
+                      href={university.website_url}
+                      target="_blank"
+                      rel="nofollow noopener noreferrer"
+                      className="flex items-center gap-1 hover:text-foreground hover:underline"
+                    >
+                      <ExternalLink className="size-4" aria-hidden="true" /> {hostname(university.website_url)}
+                    </a>
+                  ) : null}
+                </div>
+                <SourceLabel source={university.data_source} sourceUrl={university.source_url} />
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <SaveUniversityButton university={university} />
+              </div>
+            </div>
+          </div>
+          <MyAffiliation university={university} />
+        </Container>
+      </section>
+      <Container className="grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-12">
+          {university.overview ? (
+            <section aria-labelledby="overview-heading" className="space-y-3">
+              <h2 id="overview-heading" className="text-xl font-semibold">Overview</h2>
+              <p className="max-w-prose text-pretty text-muted-foreground">{university.overview}</p>
+            </section>
+          ) : null}
+          <UniversityQuestions university={university} />
+          <UniversityStudents university={university} />
+          <UniversityCourses university={university} />
+        </div>
+        <aside className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>At a glance</CardTitle>
+              <CardDescription>People counts include only members who opted in.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-4">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Verified students</dt>
+                  <dd className="font-heading text-2xl font-semibold">{university.counts.verified_contributors}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Courses listed</dt>
+                  <dd className="font-heading text-2xl font-semibold">{university.counts.courses}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Questions asked</dt>
+                  <dd className="font-heading text-2xl font-semibold">{university.counts.questions}</dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Majors offered</CardTitle>
+              <CardDescription>From the university catalog listing.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {university.majors.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {university.majors.map((major) => (
+                    <li key={major.id}>
+                      <Badge variant="secondary">{major.name}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No majors listed yet.</p>
+              )}
+            </CardContent>
+          </Card>
+          {university.accepted_email_domains.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Mail className="size-4" aria-hidden="true" /> Email verification
+                </CardTitle>
+                <CardDescription>
+                  Students and alumni can verify an address at {university.accepted_email_domains.length === 1 ? "this domain" : "these domains"}.
+                  We keep only the domain, never the address.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-wrap gap-1.5">
+                  {university.accepted_email_domains.map((domain) => (
+                    <li key={domain}>
+                      <Badge variant="outline">{domain}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+        </aside>
+      </Container>
+    </>
+  );
+}
+

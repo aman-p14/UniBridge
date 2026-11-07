@@ -1,0 +1,185 @@
+"""Test harness.
+
+* A dedicated PostgreSQL database (``TEST_DATABASE_URL``, default ``unibridge_test``) is created
+  if missing and its schema rebuilt once per session from the models. Migrations are checked
+  separately by ``test_migrations.py``.
+* Every test runs inside one outer transaction that is rolled back afterwards. Each HTTP request
+  gets its *own* ``AsyncSession`` bound to that connection (like production), using SAVEPOINTs,
+  so a route that forgets ``await db.commit()`` loses its writes, and tests catch it.
+* ``db`` is a session for arranging data and asserting on it. After requests change rows, call
+  ``db.expire_all()`` (or query with fresh statements) before asserting.
+* Use ``make_client(user)`` for an authenticated client (session cookie + CSRF header) and
+  ``client`` for an anonymous one.
+
+Run against a private database (e.g. when several test runs execute concurrently):
+    TEST_DATABASE_URL=postgresql+asyncpg://unibridge:unibridge@localhost:5432/ub_test_x pytest
+"""
+
+from __future__ import annotations
+
+import os
+
+_TEST_DB_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_test",
+)
+# Configure the app for tests *before* importing anything from it.
+os.environ.update(
+    {
+        "ENVIRONMENT": "test",
+        "DATABASE_URL": _TEST_DB_URL,
+        "TEST_DATABASE_URL": _TEST_DB_URL,
+        "SECRET_KEY": "test-secret-key-for-automated-tests-only-0123456789",
+        "ARGON2_TIME_COST": "1",
+        "ARGON2_MEMORY_COST": "8192",
+        "ARGON2_PARALLELISM": "1",
+        "EMAIL_BACKEND": "none",
+        "RUN_EMAIL_WORKER": "false",
+        "ENABLE_DEV_ENDPOINTS": "true",
+        "LOG_JSON": "false",
+        "LOG_LEVEL": "WARNING",
+        "FRONTEND_URL": "http://localhost:3000",
+        "CORS_ORIGINS": "http://localhost:3000",
+    }
+)
+
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator  # noqa: E402
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.engine import make_url  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    create_async_engine,
+)
+
+import app.models  # noqa: E402
+from app.core import rate_limit  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.session import get_db, has_uncommitted_writes  # noqa: E402
+from app.models.user import User  # noqa: E402
+from app.services.sessions import create_session  # noqa: E402
+
+TEST_DATABASE_URL = _TEST_DB_URL
+BASE_URL = "http://testserver"
+
+
+async def ensure_database(url: str) -> None:
+    """Create the database named in ``url`` if it doesn't exist (role needs CREATEDB)."""
+    target = make_url(url)
+    admin = create_async_engine(target.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        async with admin.connect() as conn:
+            exists = await conn.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": target.database},
+            )
+            if not exists:
+                await conn.execute(text(f'CREATE DATABASE "{target.database}"'))
+    finally:
+        await admin.dispose()
+
+
+@pytest.fixture(scope="session")
+async def engine() -> AsyncIterator[AsyncEngine]:
+    await ensure_database(TEST_DATABASE_URL)
+    test_engine = create_async_engine(TEST_DATABASE_URL, pool_size=5, max_overflow=5)
+    async with test_engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    yield test_engine
+    await test_engine.dispose()
+
+
+@pytest.fixture
+async def connection(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+    async with engine.connect() as conn:
+        outer = await conn.begin()
+        try:
+            yield conn
+        finally:
+            await outer.rollback()
+
+
+def _session(conn: AsyncConnection) -> AsyncSession:
+    return AsyncSession(bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False)
+
+
+@pytest.fixture(autouse=True)
+def _rate_limits_in_test_transaction(connection: AsyncConnection) -> Iterator[None]:
+    """Rate-limit counters commit in their own session; in tests bind it to the per-test
+    transaction (as a SAVEPOINT) so counters roll back with everything else."""
+    rate_limit.session_factory = lambda: _session(connection)
+    try:
+        yield
+    finally:
+        rate_limit.session_factory = None
+
+
+@pytest.fixture
+async def db(connection: AsyncConnection) -> AsyncIterator[AsyncSession]:
+    session = _session(connection)
+    try:
+        yield session
+    finally:
+        await session.close()
+
+
+@pytest.fixture
+async def app(connection: AsyncConnection) -> AsyncIterator[FastAPI]:
+    from app.main import app as fastapi_app
+
+    async def override_get_db() -> AsyncIterator[AsyncSession]:
+        async with _session(connection) as session:
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
+            # A route that wrote without committing loses its writes in production.
+            assert not has_uncommitted_writes(session), "route wrote without db.commit()"
+
+    fastapi_app.dependency_overrides[get_db] = override_get_db
+    try:
+        yield fastapi_app
+    finally:
+        fastapi_app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE_URL) as c:
+        yield c
+
+
+ClientFactory = Callable[..., Awaitable[httpx.AsyncClient]]
+
+
+@pytest.fixture
+async def make_client(app: FastAPI, db: AsyncSession) -> AsyncIterator[ClientFactory]:
+    """``await make_client(user)``: client signed in as ``user``; no argument: anonymous."""
+    settings = get_settings()
+    created: list[httpx.AsyncClient] = []
+
+    async def _make(user: User | None = None) -> httpx.AsyncClient:
+        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE_URL)
+        if user is not None:
+            issued = await create_session(db, user, "pytest")
+            await db.commit()
+            c.cookies.set(settings.session_cookie_name, issued.token)
+            c.cookies.set(settings.csrf_cookie_name, issued.session.csrf_token)
+            c.headers[settings.csrf_header_name] = issued.session.csrf_token
+        created.append(c)
+        return c
+
+    try:
+        yield _make
+    finally:
+        for c in created:
+            await c.aclose()

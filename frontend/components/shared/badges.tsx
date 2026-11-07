@@ -1,0 +1,122 @@
+import { BadgeCheck, CircleDashed, FlaskConical, Info } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatMonthYear } from "@/lib/format";
+import { DATA_SOURCE_LABELS, label, RELATIONSHIP_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+
+/** Structural subset of the API's AffiliationBadge. */
+export interface AffiliationLike {
+  university_name: string;
+  university_short_name?: string | null;
+  relationship: string;
+  verified: boolean;
+  verification_current?: boolean;
+  verified_domain?: string | null;
+  verified_at?: string | null;
+}
+
+/**
+ * States exactly what was verified and when. Never implies the university endorses anyone.
+ * Unverified relationships are labelled self-reported.
+ */
+// Long domains ("Verified some-university.edu email · Oct 2026") must not widen narrow cards: the
+// badge shrinks to its container and truncates; the tooltip and screen readers get the full text.
+const FITS_CONTAINER = "max-w-full min-w-0 shrink cursor-default";
+
+export function VerificationBadge({
+  affiliation,
+  className,
+  compact = false,
+}: {
+  affiliation: AffiliationLike;
+  className?: string;
+  compact?: boolean;
+}) {
+  const school = affiliation.university_short_name || affiliation.university_name;
+  if (!affiliation.verified || !affiliation.verified_domain) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="muted" className={cn(FITS_CONTAINER, className)} tabIndex={0}>
+            <CircleDashed aria-hidden="true" />
+            <span className="truncate">
+              {compact ? "Self-reported" : `Self-reported · ${label(RELATIONSHIP_LABELS, affiliation.relationship)}`}
+            </span>
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-64">
+          This member says they’re connected to {school}, but hasn’t verified a university email.
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  const when = affiliation.verified_at ? formatMonthYear(affiliation.verified_at) : null;
+  const past = affiliation.verification_current === false;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="success" className={cn(FITS_CONTAINER, className)} tabIndex={0}>
+          <BadgeCheck aria-hidden="true" />
+          <span className="truncate">
+            {compact ? "Verified email" : `Verified ${affiliation.verified_domain} email${when ? ` · ${when}` : ""}`}
+          </span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">
+        {past ? "Confirmed" : "This member confirmed"} access to a {affiliation.verified_domain} email
+        address{when ? ` in ${when}` : ""}. UniBridge isn’t affiliated with or endorsed by{" "}
+        {school}.
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function DemoBadge({ className }: { className?: string }) {
+  return (
+    <Badge variant="warning" className={className}>
+      <FlaskConical aria-hidden="true" /> Demo account
+    </Badge>
+  );
+}
+
+/** Labels where a university fact came from (demo seed, official, admin, member suggestion). */
+export function SourceLabel({
+  source,
+  sourceUrl,
+  className,
+}: {
+  source: string;
+  sourceUrl?: string | null;
+  className?: string;
+}) {
+  const official = source === "official";
+  return (
+    <p
+      className={cn(
+        "inline-flex items-start gap-1.5 text-xs text-muted-foreground",
+        !official && "text-warning-foreground dark:text-warning",
+        className,
+      )}
+    >
+      <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        {label(DATA_SOURCE_LABELS, source)}
+        {sourceUrl ? (
+          <>
+            {" · "}
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="nofollow noopener noreferrer"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Source
+            </a>
+          </>
+        ) : null}
+      </span>
+    </p>
+  );
+}
