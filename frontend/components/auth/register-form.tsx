@@ -11,7 +11,7 @@ import { Controller, useForm } from "react-hook-form";
 import { AuthHeader } from "@/components/auth/auth-header";
 import { PasswordInput } from "@/components/auth/password-input";
 import { FormError, SubmitButton } from "@/components/shared/form-error";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -108,6 +108,16 @@ export function RegisterForm() {
         title="Create your account"
         description="Free for students. Use a personal email; you can verify your university email later."
       />
+      {/* Eligibility comes first, so nobody fills in the form before learning they can't use it.
+          A standing note, not an alert: nothing went wrong, so it shouldn't interrupt. */}
+      <Alert role="note" className="mb-6">
+        <Info aria-hidden="true" />
+        <AlertTitle>Accounts are for people 18 and older</AlertTitle>
+        <AlertDescription>
+          Under 18? You can still <Link href="/universities">browse universities</Link> and{" "}
+          <Link href="/questions">read questions</Link> without an account.
+        </AlertDescription>
+      </Alert>
       <form noValidate onSubmit={form.handleSubmit((values) => register.mutate(values))} className="space-y-6">
         <FieldGroup>
           <Field data-invalid={Boolean(errors.display_name) || undefined}>

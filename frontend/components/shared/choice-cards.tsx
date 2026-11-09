@@ -47,10 +47,12 @@ export function ChoiceCards<T extends string>({
               on && "border-primary bg-brand-soft/60 hover:bg-brand-soft/80",
             )}
           >
+            {/* Checkbox square for "pick several", circle for "pick one" (the base radius would
+                round a 20px square into a circle), with the same visible border as form controls. */}
             <span
               className={cn(
-                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border",
-                !multiple && "rounded-full",
+                "mt-0.5 flex size-5 shrink-0 items-center justify-center border border-input",
+                multiple ? "rounded-[4px]" : "rounded-full",
                 on && "border-primary bg-primary text-primary-foreground",
               )}
               aria-hidden="true"

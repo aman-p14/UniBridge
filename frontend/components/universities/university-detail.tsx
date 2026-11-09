@@ -13,7 +13,7 @@ import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/compon
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
 import { CampusIllustration, campusVariant } from "@/components/universities/campus-illustration";
-import { formatLocation, universityBanner, universityMonogram } from "@/components/universities/university-card";
+import { formatLocation, universityBanner, UniversityMonogram } from "@/components/universities/university-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,10 +26,19 @@ import { qk } from "@/lib/api/query-keys";
 import type { UniversityDetail } from "@/lib/api/types";
 import { pluralize } from "@/lib/format";
 import { toastError } from "@/lib/forms";
-import { label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
+import { DATA_SOURCE_LABELS, label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const COURSES_PAGE_SIZE = 10;
+
+/**
+ * Where majors and course listings came from. Only data from official sources is called the
+ * university's catalog; anything else carries its source label (seeded majors and courses share
+ * the university's source).
+ */
+function catalogSource(university: UniversityDetail): string {
+  return university.data_source === "official" ? "From the university's catalog." : `${label(DATA_SOURCE_LABELS, university.data_source)}.`;
+}
 
 function hostname(url: string): string {
   try {
@@ -152,11 +161,17 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
   let body;
   if (meLoading) body = <LineSkeleton lines={3} />;
   else if (!me) {
+    // Don't promise students behind the sign-in when nobody here has verified yet.
+    const nobodyYet = university.counts.verified_contributors === 0;
     body = (
       <EmptyState
-        icon={Users}
-        title="Sign in to find students here"
-        description="Members choose whether they appear in search. Create a free account to see who's open to questions."
+        icon={nobodyYet ? BadgeCheck : Users}
+        title={nobodyYet ? "No verified students here yet" : "Sign in to find students here"}
+        description={
+          nobodyYet
+            ? "Students appear here once they verify a university email and choose to be found. Questions on this page are public, and a free account lets you ask one."
+            : "Members choose whether they appear in search. Create a free account to see who's open to questions."
+        }
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button asChild>
@@ -237,7 +252,7 @@ function UniversityCourses({ university }: { university: UniversityDetail }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="courses-heading" className="text-xl font-semibold">Courses</h2>
-          <p className="text-sm text-muted-foreground">Course listings are catalog facts; members add which ones they took.</p>
+          <p className="text-sm text-muted-foreground">{catalogSource(university)} Members add the courses they took.</p>
         </div>
         <div className="relative sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -262,7 +277,7 @@ function UniversityCourses({ university }: { university: UniversityDetail }) {
         <EmptyState
           icon={BookOpen}
           title={term ? "No courses match" : "No courses listed yet"}
-          description={term ? "Try a course code like “CS 3345” or part of the title." : "Courses appear here as they're added to the catalog."}
+          description={term ? "Try a course code like “CS 3345” or part of the title." : "Courses appear here once they're listed."}
         />
       ) : (
         <>
@@ -312,7 +327,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
               className="relative z-10 -mt-10 flex size-20 items-center justify-center rounded-xl border-4 border-card bg-card font-heading text-xl font-bold text-primary-ink shadow-sm"
               aria-hidden="true"
             >
-              {universityMonogram(university)}
+              <UniversityMonogram university={university} iconClassName="size-8" />
             </span>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0 space-y-2">
@@ -382,7 +397,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
           <Card>
             <CardHeader>
               <CardTitle>Majors offered</CardTitle>
-              <CardDescription>From the university catalog listing.</CardDescription>
+              <CardDescription>{catalogSource(university)}</CardDescription>
             </CardHeader>
             <CardContent>
               {university.majors.length > 0 ? (

@@ -10,6 +10,7 @@ import { ConnectionActions } from "@/components/connections/connection-actions";
 import { Container } from "@/components/layout/container";
 import { MessageButton } from "@/components/messages/message-button";
 import { PageHeader } from "@/components/layout/page-header";
+import { VerificationBadge } from "@/components/shared/badges";
 import { Pagination } from "@/components/shared/pagination";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { CardListSkeleton, EmptyState } from "@/components/shared/states";
@@ -37,6 +38,18 @@ function Member({ user }: { user: UserSummary }) {
     <Link href={`/students/${user.id}`} className="block min-w-0 rounded-md hover:text-primary-ink focus-visible:outline-2">
       <MemberIdentity user={user} />
     </Link>
+  );
+}
+
+/** Their university relationship, and exactly what was verified: the basis for accepting a request. */
+function Affiliation({ user }: { user: UserSummary }) {
+  if (user.masked || !user.affiliation) return null;
+  const line = affiliationLine(user.affiliation);
+  return (
+    <div className="space-y-1.5">
+      {line ? <p className="text-sm">{line}</p> : null}
+      <VerificationBadge affiliation={user.affiliation} />
+    </div>
   );
 }
 
@@ -128,6 +141,7 @@ function RequestList({ direction }: { direction: "incoming" | "outgoing" }) {
             }
           >
             <Member user={request.user} />
+            <Affiliation user={request.user} />
             <RequestDetails request={request} />
           </ListItem>
         ))}
@@ -139,7 +153,6 @@ function RequestList({ direction }: { direction: "incoming" | "outgoing" }) {
 
 function ConnectionItem({ connection }: { connection: ConnectionOut }) {
   const { user } = connection;
-  const line = affiliationLine(user.affiliation);
   return (
     <ListItem
       actions={
@@ -156,7 +169,7 @@ function ConnectionItem({ connection }: { connection: ConnectionOut }) {
       }
     >
       <Member user={user} />
-      {line ? <p className="text-sm">{line}</p> : null}
+      <Affiliation user={user} />
       <p className="text-sm text-muted-foreground">Connected since {formatDate(connection.created_at)}</p>
       {!user.masked ? (
         <Link

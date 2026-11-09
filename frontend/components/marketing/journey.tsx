@@ -182,8 +182,8 @@ const STEPS: Step[] = [
   {
     id: "discover",
     verb: "Discover",
-    title: "Explore universities with facts you can trust",
-    body: "Every university page brings together sourced facts, majors and course pages, public questions, and the students who are there to help.",
+    title: "Explore universities, and see where every fact comes from",
+    body: "Every university page brings together facts labelled by source, majors and course listings, public questions, and the students who are there to help. Pages marked “Demo data” haven't been checked against official sources yet.",
     points: [
       { icon: Compass, text: "Facts labelled with their source" },
       { icon: BookOpen, text: "Majors and course pages" },

@@ -1,12 +1,34 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { RegisterForm } from "@/components/auth/register-form";
+import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
+import { PrivacySettings } from "@/components/settings/preference-settings";
 import { VerificationBadge } from "@/components/shared/badges";
 import { StudentCard } from "@/components/students/student-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { StudentCard as StudentCardData } from "@/lib/api/types";
+import { UniversityCard, universityMonogram } from "@/components/universities/university-card";
+import { UniversityDetailView } from "@/components/universities/university-detail";
+import { api } from "@/lib/api/client";
+import { qk } from "@/lib/api/query-keys";
+import type { Me, StudentCard as StudentCardData, UniversityCard as UniversityCardData, UniversityDetail } from "@/lib/api/types";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+// Radix Checkbox measures itself with ResizeObserver, which jsdom doesn't implement.
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
 
 // Cards include connection controls (TanStack Query mutations), so they need a query client.
 const wrap = (node: ReactNode) =>
@@ -15,6 +37,21 @@ const wrap = (node: ReactNode) =>
       <TooltipProvider>{node}</TooltipProvider>
     </QueryClientProvider>,
   );
+
+/** `null` renders signed out. */
+function wrapAs(me: Partial<Me> | null, node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(qk.me, me === null ? null : { id: "me", role: "user", status: "active", email_verified: true, ...me });
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+function ok<T>(data: T) {
+  return Promise.resolve({ data, response: new Response(null, { status: 200 }) }) as never;
+}
 
 const affiliation = {
   university_id: "u1",
@@ -75,5 +112,180 @@ describe("StudentCard", () => {
   it("labels demo accounts", () => {
     wrap(<StudentCard card={card({ user: { ...card().user, is_demo: true } })} />);
     expect(screen.getByText("Demo account")).toBeInTheDocument();
+  });
+});
+
+// The ten universities in backend/app/scripts/seed_data.py.
+const SEEDED = [
+  { slug: "ut-arlington", name: "The University of Texas at Arlington", short_name: "UT Arlington" },
+  { slug: "ut-dallas", name: "The University of Texas at Dallas", short_name: "UT Dallas" },
+  { slug: "ut-austin", name: "The University of Texas at Austin", short_name: "UT Austin" },
+  { slug: "texas-a-and-m", name: "Texas A&M University", short_name: "Texas A&M" },
+  { slug: "unt", name: "University of North Texas", short_name: "UNT" },
+  { slug: "uh", name: "University of Houston", short_name: "UH" },
+  { slug: "rice", name: "Rice University", short_name: "Rice" },
+  { slug: "smu", name: "Southern Methodist University", short_name: "SMU" },
+  { slug: "texas-tech", name: "Texas Tech University", short_name: "Texas Tech" },
+  { slug: "texas-state", name: "Texas State University", short_name: "Texas State" },
+];
+
+function universityCard(overrides: Partial<UniversityCardData> = {}): UniversityCardData {
+  return {
+    id: "uni1",
+    slug: "ut-dallas",
+    name: "The University of Texas at Dallas",
+    short_name: "UT Dallas",
+    city: "Richardson",
+    state: "TX",
+    country: "US",
+    data_source: "demo_seed",
+    verified_contributor_count: 0,
+    overview: null,
+    website_url: null,
+    logo_url: null,
+    major_count: 19,
+    course_count: 13,
+    question_count: 0,
+    is_saved: false,
+    ...overrides,
+  } as UniversityCardData;
+}
+
+function universityDetail(overrides: Partial<UniversityDetail> = {}): UniversityDetail {
+  return {
+    id: "uni1",
+    slug: "ut-dallas",
+    name: "The University of Texas at Dallas",
+    short_name: "UT Dallas",
+    city: "Richardson",
+    state: "TX",
+    country: "US",
+    website_url: null,
+    overview: null,
+    logo_url: null,
+    data_source: "demo_seed",
+    source_url: null,
+    is_active: true,
+    accepted_email_domains: ["utdallas.edu"],
+    majors: [],
+    counts: { verified_contributors: 0, questions: 0, courses: 0 },
+    is_saved: false,
+    my_membership: null,
+    ...overrides,
+  } as UniversityDetail;
+}
+
+/** The university page's own lists (questions, courses), empty. */
+function mockUniversityLists() {
+  vi.spyOn(api, "GET").mockImplementation(((path: string) => {
+    if (path === "/api/v1/questions" || path === "/api/v1/universities/{university_id}/courses") {
+      return ok({ items: [], total: 0, limit: 10, offset: 0 });
+    }
+    throw new Error(`unexpected GET ${path}`);
+  }) as never);
+}
+
+describe("university monograms", () => {
+  it("uses only confirmed abbreviations or a university's own short name, never invented initials", () => {
+    const monograms = Object.fromEntries(SEEDED.map((u) => [u.slug, universityMonogram(u)]));
+    expect(monograms).toEqual({
+      "ut-arlington": "UTA",
+      "ut-dallas": "UTD",
+      "ut-austin": null, // pending confirmation; shown as a building icon
+      "texas-a-and-m": "TAMU",
+      unt: "UNT",
+      uh: "UH",
+      rice: "Rice",
+      smu: "SMU",
+      "texas-tech": "TTU",
+      "texas-state": null, // pending confirmation
+    });
+    const shown = Object.values(monograms).filter(Boolean);
+    expect(new Set(shown).size).toBe(shown.length); // no two universities share one
+  });
+});
+
+describe("university pages tell the truth about what's there", () => {
+  it("invites the first question only where none has been asked", () => {
+    const { rerender } = render(<UniversityCard university={universityCard({ question_count: 0 })} />);
+    expect(screen.getByText("No verified students yet · Ask the first question")).toBeInTheDocument();
+    rerender(<UniversityCard university={universityCard({ question_count: 3 })} />);
+    expect(screen.getByText("No verified students yet")).toBeInTheDocument();
+    expect(screen.queryByText(/Ask the first question/)).toBeNull();
+  });
+
+  it("doesn't promise students behind the sign-in when nobody has verified yet", async () => {
+    mockUniversityLists();
+    wrapAs(null, <UniversityDetailView university={universityDetail()} />);
+    expect(await screen.findByText("No verified students here yet")).toBeInTheDocument();
+    expect(screen.queryByText("Sign in to find students here")).toBeNull();
+    expect(screen.getByRole("link", { name: "Get started" })).toHaveAttribute("href", "/register?next=%2Funiversities%2Fut-dallas");
+  });
+
+  it("asks visitors to sign in when verified students are there", async () => {
+    mockUniversityLists();
+    wrapAs(null, <UniversityDetailView university={universityDetail({ counts: { verified_contributors: 2, questions: 0, courses: 0 } })} />);
+    expect(await screen.findByText("Sign in to find students here")).toBeInTheDocument();
+  });
+
+  it("calls listings the university's catalog only when they come from official sources", async () => {
+    mockUniversityLists();
+    const { unmount } = wrapAs(null, <UniversityDetailView university={universityDetail()} />);
+    expect(await screen.findByText("Demo data, not yet verified against official sources. Members add the courses they took.")).toBeInTheDocument();
+    expect(screen.queryByText(/university's catalog|catalog facts|catalog listing/)).toBeNull();
+    unmount();
+
+    mockUniversityLists();
+    wrapAs(null, <UniversityDetailView university={universityDetail({ data_source: "official" })} />);
+    expect(await screen.findByText("From the university's catalog. Members add the courses they took.")).toBeInTheDocument();
+    expect(screen.getByText("From the university's catalog.")).toBeInTheDocument(); // majors
+  });
+});
+
+describe("getting started honestly", () => {
+  it("sends visitors who want to meet students to sign-up, and members straight to students", () => {
+    const { unmount } = wrapAs(null, <MeetStudentsLink>Meet Students</MeetStudentsLink>);
+    expect(screen.getByRole("link", { name: "Meet Students" })).toHaveAttribute("href", "/register?next=%2Fstudents");
+    unmount();
+    wrapAs({}, <MeetStudentsLink>Meet Students</MeetStudentsLink>);
+    expect(screen.getByRole("link", { name: "Meet Students" })).toHaveAttribute("href", "/students");
+  });
+
+  it("states the 18+ rule before the form, and what under-18s can do without an account", () => {
+    wrapAs(null, <RegisterForm />);
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Accounts are for people 18 and older");
+    expect(within(note).getByRole("link", { name: "browse universities" })).toHaveAttribute("href", "/universities");
+    expect(within(note).getByRole("link", { name: "read questions" })).toHaveAttribute("href", "/questions");
+    const firstField = screen.getByLabelText("Name");
+    expect(note.compareDocumentPosition(firstField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText("I confirm I am 18 or older.")).toBeInTheDocument(); // still confirmed explicitly
+  });
+
+  it("describes who can see your courses in terms of courses", async () => {
+    vi.spyOn(api, "GET").mockImplementation(((path: string) => {
+      if (path === "/api/v1/preferences") {
+        return ok({
+          discoverable: true,
+          profile_visibility: "members",
+          course_visibility: "members",
+          accepts_connection_requests: true,
+          accepts_prospective_questions: true,
+          show_academic_context: true,
+          email_connection_requests: true,
+          email_connection_accepted: true,
+          email_messages: true,
+          email_answers: true,
+        });
+      }
+      throw new Error(`unexpected GET ${path}`);
+    }) as never);
+    wrapAs({}, <PrivacySettings />);
+    const courses = (await screen.findByText("Who can see my courses")).closest<HTMLElement>('[data-slot="card"]')!;
+    expect(within(courses).getByText("Anyone who can view your profile can see your courses.")).toBeInTheDocument();
+    expect(within(courses).getByText("Members verified at one of your universities, and your connections.")).toBeInTheDocument();
+    expect(within(courses).queryByText(/can view your profile\.$/)).toBeNull();
+    const profile = screen.getByText("Who can view my profile").closest<HTMLElement>('[data-slot="card"]')!;
+    expect(within(profile).getByText("Any member with a verified email can view your profile.")).toBeInTheDocument();
   });
 });

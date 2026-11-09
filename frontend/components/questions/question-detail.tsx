@@ -116,7 +116,7 @@ function AnswerItem({ question, answer, signedIn }: { question: QuestionDetail; 
       ) : null}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <AuthorAvatar author={answer.author} />
-        <AuthorLine author={answer.author} />
+        <AuthorLine author={answer.author} compact={false} />
         <span>
           · <RelativeTime value={answer.created_at} />
           <Edited at={answer.edited_at} />
@@ -452,7 +452,7 @@ export function QuestionDetailView({ questionId }: { questionId: string }) {
             <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
               <AuthorAvatar author={data.author} />
               <p className="flex flex-wrap items-center gap-1">
-                Asked by <AuthorLine author={data.author} /> · <RelativeTime value={data.created_at} />
+                Asked by <AuthorLine author={data.author} compact={false} /> · <RelativeTime value={data.created_at} />
                 <Edited at={data.edited_at} />
               </p>
             </div>

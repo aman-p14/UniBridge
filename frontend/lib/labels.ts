@@ -154,6 +154,22 @@ export const VISIBILITY_LABELS: Record<string, { label: string; description: str
   },
 };
 
+/** The same choices for courses. Connections always see your courses (backend `courses_visible_clause`). */
+export const COURSE_VISIBILITY_LABELS: Record<string, { label: string; description: string }> = {
+  members: {
+    label: "All UniBridge members",
+    description: "Anyone who can view your profile can see your courses.",
+  },
+  university: {
+    label: "My university community",
+    description: "Members verified at one of your universities, and your connections.",
+  },
+  connections: {
+    label: "Only my connections",
+    description: "Only people you've connected with.",
+  },
+};
+
 export const DATA_SOURCE_LABELS: Record<string, string> = {
   demo_seed: "Demo data, not yet verified against official sources",
   official: "From official university sources",

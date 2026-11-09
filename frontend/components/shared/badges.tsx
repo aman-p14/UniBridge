@@ -22,8 +22,10 @@ export interface AffiliationLike {
  * Unverified relationships are labelled self-reported.
  */
 // Long domains ("Verified some-university.edu email · Oct 2026") must not widen narrow cards: the
-// badge shrinks to its container and truncates; the tooltip and screen readers get the full text.
+// badge shrinks to its container. The full form wraps onto a second line rather than cut off the
+// domain or the date; the short form stays on one line.
 const FITS_CONTAINER = "max-w-full min-w-0 shrink cursor-default";
+const WRAPS = "h-auto min-h-5 whitespace-normal text-left";
 
 export function VerificationBadge({
   affiliation,
@@ -35,13 +37,15 @@ export function VerificationBadge({
   compact?: boolean;
 }) {
   const school = affiliation.university_short_name || affiliation.university_name;
+  const fit = cn(FITS_CONTAINER, !compact && WRAPS, className);
+  const text = compact ? "truncate" : "min-w-0 [overflow-wrap:anywhere]";
   if (!affiliation.verified || !affiliation.verified_domain) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant="muted" className={cn(FITS_CONTAINER, className)} tabIndex={0}>
+          <Badge variant="muted" className={fit} tabIndex={0}>
             <CircleDashed aria-hidden="true" />
-            <span className="truncate">
+            <span className={text}>
               {compact ? "Self-reported" : `Self-reported · ${label(RELATIONSHIP_LABELS, affiliation.relationship)}`}
             </span>
           </Badge>
@@ -57,9 +61,9 @@ export function VerificationBadge({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge variant="success" className={cn(FITS_CONTAINER, className)} tabIndex={0}>
+        <Badge variant="success" className={fit} tabIndex={0}>
           <BadgeCheck aria-hidden="true" />
-          <span className="truncate">
+          <span className={text}>
             {compact ? "Verified email" : `Verified ${affiliation.verified_domain} email${when ? ` · ${when}` : ""}`}
           </span>
         </Badge>

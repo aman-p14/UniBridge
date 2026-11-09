@@ -12,7 +12,7 @@ import { api, unwrap } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
 import type { PreferencesOut, PreferencesUpdate, ProfileVisibility } from "@/lib/api/types";
 import { toastError } from "@/lib/forms";
-import { VISIBILITY_LABELS } from "@/lib/labels";
+import { COURSE_VISIBILITY_LABELS, VISIBILITY_LABELS } from "@/lib/labels";
 
 function usePreferences() {
   return useQuery({
@@ -48,14 +48,16 @@ function VisibilityChoice({
   id,
   value,
   onChange,
+  labels = VISIBILITY_LABELS,
 }: {
   id: string;
   value: ProfileVisibility;
   onChange: (value: ProfileVisibility) => void;
+  labels?: typeof VISIBILITY_LABELS;
 }) {
   return (
     <RadioGroup value={value} onValueChange={(next) => onChange(next as ProfileVisibility)}>
-      {Object.entries(VISIBILITY_LABELS).map(([option, text]) => (
+      {Object.entries(labels).map(([option, text]) => (
         <Field key={option} orientation="horizontal" className="items-start rounded-lg border bg-card p-3">
           <RadioGroupItem id={`${id}-${option}`} value={option} className="mt-0.5" />
           <div>
@@ -132,6 +134,7 @@ export function PrivacySettings() {
             <CardContent>
               <VisibilityChoice
                 id="pref-course-visibility"
+                labels={COURSE_VISIBILITY_LABELS}
                 value={prefs.course_visibility}
                 onChange={(course_visibility) => update.mutate({ course_visibility })}
               />

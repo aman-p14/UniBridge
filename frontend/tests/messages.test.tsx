@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,8 @@ import { ConversationList } from "@/components/messages/conversation-list";
 import { ConversationView } from "@/components/messages/conversation-view";
 import { MessageButton } from "@/components/messages/message-button";
 import { UnreadMessagesBadge } from "@/components/messages/unread-badge";
-import { mergeMessages, newClientMessageId } from "@/hooks/use-messages";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { mergeMessages, newClientMessageId, type Thread } from "@/hooks/use-messages";
 import { api } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
 import type { ConversationDetail, ConversationSummary, MessageOut } from "@/lib/api/types";
@@ -38,7 +39,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 function setup(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   client.setQueryData(qk.me, { id: "me", role: "user", status: "active", email_verified: true });
-  return { client, user: userEvent.setup(), ...render(<QueryClientProvider client={client}>{node}</QueryClientProvider>) };
+  return {
+    client,
+    user: userEvent.setup(),
+    ...render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>{node}</TooltipProvider>
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 function ok<T>(data: T, status = 200) {
@@ -380,5 +389,73 @@ describe("message button", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/messages/c9"));
     expect(post).toHaveBeenCalledWith("/api/v1/conversations", { body: { user_id: "u2" } });
     expect(user).toBeDefined();
+  });
+});
+
+describe("conversation view: who you're talking to, and updates everyone can follow", () => {
+  const verified = {
+    university_id: "uni1",
+    university_name: "The University of Texas at Dallas",
+    university_short_name: "UT Dallas",
+    university_slug: "ut-dallas",
+    relationship: "enrolled" as const,
+    major_name: "Computer Science",
+    graduation_year: 2027,
+    is_transfer: false,
+    verified: true,
+    verification_current: true,
+    verified_domain: "utdallas.edu",
+    verified_at: "2026-03-14T12:00:00Z",
+  };
+
+  it("shows exactly what was verified about the other member, next to their name", async () => {
+    mockConversation(conversation({ other_user: { ...taylor, affiliation: verified } }), [{ items: [message(1)] }]);
+    vi.spyOn(api, "POST").mockImplementation(() => ok({ last_read_seq: 1, unread_count: 0 }));
+    setup(<ConversationView conversationId="c1" />);
+    const header = (await screen.findByRole("heading", { name: "Conversation with Taylor" })).closest("header")!;
+    expect(within(header).getByText("Verified utdallas.edu email · Mar 2026")).toBeInTheDocument();
+  });
+
+  it("keeps the message list valid: day labels and the unread divider are plain list items", async () => {
+    mockConversation(conversation({ last_read_seq: 0 }), [{ items: [message(1), message(2)] }]);
+    vi.spyOn(api, "POST").mockImplementation(() => ok({ last_read_seq: 2, unread_count: 0 }));
+    setup(<ConversationView conversationId="c1" />);
+    const list = await screen.findByRole("list", { name: "Messages with Taylor" });
+    expect(within(list).getByText("New messages")).toBeInTheDocument();
+    const children = Array.from(list.children);
+    expect(children).toHaveLength(4); // day, divider, two messages
+    for (const child of children) {
+      expect(child.tagName).toBe("LI");
+      expect(child).not.toHaveAttribute("role");
+    }
+  });
+
+  it("starts the first line of a message at the edge (no stray space before it)", async () => {
+    mockConversation(conversation(), [{ items: [message(1, { body: "Line one\nLine two" })] }]);
+    vi.spyOn(api, "POST").mockImplementation(() => ok({ last_read_seq: 1, unread_count: 0 }));
+    setup(<ConversationView conversationId="c1" />);
+    const list = await screen.findByRole("list", { name: "Messages with Taylor" });
+    const bubble = within(list).getByText(/^Taylor:/).parentElement!;
+    // Under pre-wrap, a text node starting with a space would render as an indent.
+    const visibleText = Array.from(bubble.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE);
+    expect(visibleText.map((node) => node.textContent)).toEqual(["Line one\nLine two"]);
+  });
+
+  it("announces messages that arrive while the conversation is open, but not the history", async () => {
+    mockConversation(conversation({ last_read_seq: 1 }), [{ items: [message(1)] }]);
+    vi.spyOn(api, "POST").mockImplementation(() => ok({ last_read_seq: 3, unread_count: 0 }));
+    const { client } = setup(<ConversationView conversationId="c1" />);
+    await screen.findByRole("list", { name: "Messages with Taylor" });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    // The next poll brings a reply.
+    act(() => {
+      client.setQueryData<Thread>(qk.conversations.messages("c1"), (old) => ({
+        hasOlder: old?.hasOlder ?? false,
+        messages: [...(old?.messages ?? []), message(3, { body: "Are you around tomorrow?" })],
+      }));
+    });
+    await waitFor(() => expect(status).toHaveTextContent("New message from Taylor: Are you around tomorrow?"));
   });
 });

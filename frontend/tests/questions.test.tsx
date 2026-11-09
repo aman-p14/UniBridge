@@ -707,3 +707,19 @@ describe("moderating a reported post", () => {
     expect(screen.queryByRole("button", { name: /post$/ })).toBeNull();
   });
 });
+
+describe("question page: who answered", () => {
+  it("shows the full verification on answers (domain and date), and just 'Self-reported' otherwise", async () => {
+    const riley: PublicAuthor = {
+      ...taylor,
+      id: "u3",
+      display_name: "Riley",
+      academic_context: { ...taylor.academic_context!, verified: false, verified_domain: null, verified_at: null },
+    };
+    mockQuestion(detail({ answer_count: 2, answers: [answer(), answer({ id: "a2", author: riley })] }));
+    setup(<QuestionDetailView questionId="q1" />);
+    expect(await screen.findByText("Verified utdallas.edu email · Sep 2026")).toBeInTheDocument();
+    expect(screen.getByText("Self-reported")).toBeInTheDocument();
+    expect(screen.queryByText("Verified email")).toBeNull(); // the short form is for lists only
+  });
+});
