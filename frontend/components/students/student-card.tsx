@@ -47,39 +47,22 @@ export function MemberIdentity({ user, size = "md" }: { user: UserSummary; size?
   );
 }
 
-// Decorative profile banners, stable per member, so a results grid isn't one flat color.
-const BANNERS = ["bg-lavender", "bg-sky", "bg-coral-soft"];
-
-function bannerFor(seed: string): string {
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return BANNERS[hash % BANNERS.length]!;
-}
-
-/** Discovery result (search, recommendations, university students), styled as a profile card. */
+/**
+ * Discovery result (search, recommendations, university students), styled as a profile card.
+ * No decorative strip or whole-card hover: the card itself isn't a link, its links and buttons are.
+ */
 export function StudentCard({ card, className }: { card: StudentCardData; className?: string }) {
   const { user } = card;
   const affiliation = card.affiliation ?? user.affiliation ?? null;
   const line = affiliationLine(affiliation);
   return (
-    <article
-      className={cn(
-        "flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-sm",
-        className,
-      )}
-    >
-      <div className={cn("h-14", user.masked ? "bg-muted" : bannerFor(user.id))} aria-hidden="true" />
-      <div className="flex flex-1 flex-col gap-4 px-5 pb-5">
-        <div className="-mt-7 flex items-end justify-between gap-3">
-          <UserAvatar
-            name={user.masked ? "?" : user.display_name}
-            seed={user.masked ? "masked" : user.id}
-            size="lg"
-            className="ring-4 ring-card"
-          />
+    <article className={cn("flex h-full flex-col rounded-xl border bg-card shadow-xs", className)}>
+      <div className="flex flex-1 flex-col gap-4 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <UserAvatar name={user.masked ? "?" : user.display_name} seed={user.masked ? "masked" : user.id} size="lg" />
           {card.match_score > 0 ? (
             <span
-              className="mb-1 shrink-0 rounded-full bg-lavender px-2.5 py-1 text-xs font-semibold text-primary-ink"
+              className="shrink-0 rounded-full bg-lavender px-2.5 py-1 text-xs font-semibold text-primary-ink"
               title="Relevance score: how many of your majors, courses, interests and path you share. It isn't a compatibility rating."
             >
               Relevance {card.match_score}
@@ -114,9 +97,9 @@ export function StudentCard({ card, className }: { card: StudentCardData; classN
         ) : null}
         {card.shared_interests && card.shared_interests.length > 0 ? (
           <ul className="flex flex-wrap gap-1.5" aria-label="Shared interests">
-            {card.shared_interests.map((interest, index) => (
+            {card.shared_interests.map((interest) => (
               <li key={interest.id}>
-                <Badge variant={index % 2 === 0 ? "brand" : "sky"}>{interest.name}</Badge>
+                <Badge variant="sky">{interest.name}</Badge>
               </li>
             ))}
           </ul>

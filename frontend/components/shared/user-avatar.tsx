@@ -2,14 +2,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// Token-based palette (no raw colors): background/foreground pairs that work in both themes.
-const PALETTE = [
-  "bg-lavender text-primary-ink",
-  "bg-sky text-primary-ink",
-  "bg-coral-soft text-coral-ink",
-  "bg-success/15 text-success",
-  "bg-warning/25 text-warning-foreground dark:text-warning",
-];
+// Token-based palette (no raw colors): background/foreground pairs that work in both themes. No green
+// or amber: those mean "verified" and "demo/unverified" elsewhere, and a person's color must not say either.
+const PALETTE = ["bg-lavender text-primary-ink", "bg-sky text-primary-ink", "bg-coral-soft text-coral-ink"];
 
 function hash(value: string): number {
   let result = 0;

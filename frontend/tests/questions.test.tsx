@@ -240,6 +240,24 @@ describe("question cards", () => {
     expect(screen.queryByText(/Verified/)).toBeNull();
   });
 
+  it("shows an unanswered question plainly, not like an error", () => {
+    setup(<QuestionCard question={card({ answer_count: 0 })} />);
+    const unanswered = screen.getByText("No answers yet");
+    expect(unanswered.className).not.toMatch(/coral|destructive|warning/);
+    expect(unanswered).toHaveClass("text-muted-foreground");
+  });
+
+  it("makes the whole card open the question, while author and university links stay separate", () => {
+    setup(<QuestionCard question={card()} />);
+    const title = screen.getByRole("link", { name: "How demanding is Computer Science at UT Dallas?" });
+    expect(title).toHaveAttribute("href", "/questions/q1");
+    expect(title.className).toMatch(/after:absolute/); // stretched over the card
+    expect(title.closest("article")).toHaveClass("relative");
+    // The other links sit above the stretched link, so they stay clickable on their own.
+    expect(screen.getByRole("link", { name: "UT Dallas" })).toHaveClass("relative", "z-10");
+    expect(screen.getByRole("link", { name: "Alex" }).closest("p")!.className).toMatch(/\[&_a\]:z-10/);
+  });
+
   it("renders titles and excerpts as text, never HTML", () => {
     const { container } = setup(<QuestionCard question={card({ title: "<img src=x onerror=alert(1)> title", excerpt: "<script>x</script>" })} />);
     expect(screen.getByText("<img src=x onerror=alert(1)> title")).toBeInTheDocument();

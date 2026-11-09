@@ -39,27 +39,26 @@ import { safeServerData, serverApi } from "@/lib/api/server";
 import type { UniversityCard as UniversityCardData } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
-// Icon tiles cycle through the palette so sections aren't a single color.
-const TILES = {
-  blue: "bg-lavender text-primary-ink",
-  sky: "bg-sky text-primary-ink",
-  coral: "bg-coral-soft text-coral-ink",
-} as const;
-
-type Tone = keyof typeof TILES;
-
-function IconTile({ icon: Icon, tone = "blue", className }: { icon: LucideIcon; tone?: Tone; className?: string }) {
+// One brand tint for icon tiles. The only exception means something: coral marks reporting, as it
+// does on the Report action itself.
+function IconTile({ icon: Icon, report = false, className }: { icon: LucideIcon; report?: boolean; className?: string }) {
   return (
-    <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", TILES[tone], className)}>
+    <span
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center rounded-lg",
+        report ? "bg-coral-soft text-coral-ink" : "bg-lavender text-primary-ink",
+        className,
+      )}
+    >
       <Icon className="size-5" aria-hidden="true" />
     </span>
   );
 }
 
-function Feature({ icon, title, body, tone }: { icon: LucideIcon; title: string; body: string; tone?: Tone }) {
+function Feature({ icon, title, body, report }: { icon: LucideIcon; title: string; body: string; report?: boolean }) {
   return (
     <div className="flex gap-4">
-      <IconTile icon={icon} tone={tone} />
+      <IconTile icon={icon} report={report} />
       <div className="space-y-1">
         <h3 className="font-heading font-semibold">{title}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">{body}</p>
@@ -156,10 +155,10 @@ export function UniversitiesShowcase() {
 
 /* ── How it works: Discover → Connect → Communicate ─────────────────────────────────────── */
 
-const STEPS: { icon: LucideIcon; verb: string; title: string; body: string; tone: Tone }[] = [
-  { icon: Search, verb: "Discover", title: "Explore universities", body: "Browse university facts labelled by source, course listings and questions answered by students.", tone: "blue" },
-  { icon: Users, verb: "Connect", title: "Meet the right students", body: "Find people by major, courses and interests, see why they're relevant, and send a request with context.", tone: "sky" },
-  { icon: MessageCircle, verb: "Communicate", title: "Talk and build community", body: "Message once connected, ask and answer in public, and help the next class when you're there.", tone: "coral" },
+const STEPS: { icon: LucideIcon; verb: string; title: string; body: string }[] = [
+  { icon: Search, verb: "Discover", title: "Explore universities", body: "Browse university facts labelled by source, course listings and questions answered by students." },
+  { icon: Users, verb: "Connect", title: "Meet the right students", body: "Find people by major, courses and interests, see why they're relevant, and send a request with context." },
+  { icon: MessageCircle, verb: "Communicate", title: "Talk and build community", body: "Message once connected, ask and answer in public, and help the next class when you're there." },
 ];
 
 export function HowItWorksSteps() {
@@ -175,7 +174,7 @@ export function HowItWorksSteps() {
         {STEPS.map((step, index) => (
           <li key={step.title} className="relative rounded-xl border bg-background p-6">
             <div className="flex items-center gap-3">
-              <IconTile icon={step.icon} tone={step.tone} />
+              <IconTile icon={step.icon} />
               <span className="text-sm font-semibold text-primary-ink">
                 Step {index + 1} · {step.verb}
               </span>
@@ -276,8 +275,8 @@ export function StudentNetworking() {
           </ul>
           <div className="grid gap-4 rounded-xl border bg-card p-5 shadow-xs">
             <Feature icon={UserPlus} title="Requests with context" body="Every request says why, so you can decide quickly. Decline freely; cool-downs stop repeat asks." />
-            <Feature icon={MessageCircle} tone="sky" title="Messaging after acceptance" body="No unsolicited messages from strangers. Conversations open only when both people agree." />
-            <Feature icon={EyeOff} tone="coral" title="Discovery is opt-in" body="You appear in student search only if you turn it on, and you choose who can see your profile." />
+            <Feature icon={MessageCircle} title="Messaging after acceptance" body="No unsolicited messages from strangers. Conversations open only when both people agree." />
+            <Feature icon={EyeOff} title="Discovery is opt-in" body="You appear in student search only if you turn it on, and you choose who can see your profile." />
           </div>
           <Button asChild>
             <MeetStudentsLink>
@@ -377,17 +376,17 @@ export function AudienceBenefits() {
           <h3 className="mt-4 text-xl font-semibold">Make your decision with real context</h3>
           <div className="mt-6 grid gap-5">
             <Feature icon={Compass} title="See where every fact comes from" body="University information is labelled with its source, kept separate from student opinions." />
-            <Feature icon={Users} tone="sky" title="Talk to current students" body="Find students in your intended major who opted in to help, including transfer and international students." />
-            <Feature icon={MessagesSquare} tone="coral" title="Ask in public, learn from everyone" body="Questions and answers stay public so the next student benefits too." />
+            <Feature icon={Users} title="Talk to current students" body="Find students in your intended major who opted in to help, including transfer and international students." />
+            <Feature icon={MessagesSquare} title="Ask in public, learn from everyone" body="Questions and answers stay public so the next student benefits too." />
           </div>
         </div>
         <div className="rounded-xl border bg-card p-6 shadow-xs sm:p-7">
           <Badge variant="sky">Current students & alumni</Badge>
           <h3 className="mt-4 text-xl font-semibold">Find your people on campus</h3>
           <div className="mt-6 grid gap-5">
-            <Feature icon={BookOpen} tone="sky" title="Classmates by course" body="Meet people taking the same courses for study groups and projects." />
+            <Feature icon={BookOpen} title="Classmates by course" body="Meet people taking the same courses for study groups and projects." />
             <Feature icon={GraduationCap} title="Collaborators and teammates" body="Match on skills, interests and goals: hackathons, research, side projects." />
-            <Feature icon={HandHeart} tone="coral" title="Help the next class" body="Answer questions and mentor when you have time. Pause requests whenever you need." />
+            <Feature icon={HandHeart} title="Help the next class" body="Answer questions and mentor when you have time. Pause requests whenever you need." />
           </div>
         </div>
       </div>
@@ -397,11 +396,11 @@ export function AudienceBenefits() {
 
 /* ── Trust, verification & privacy ─────────────────────────────────────────────────────── */
 
-const TRUST_ITEMS: { icon: LucideIcon; title: string; body: string; tone: Tone }[] = [
-  { icon: BadgeCheck, title: "What a badge means", body: "A badge means the member confirmed access to a university email at that domain, and when. It isn't an endorsement by the university.", tone: "blue" },
-  { icon: EyeOff, title: "We never show your university email", body: "We keep only the domain and a one-way fingerprint, never the address itself.", tone: "sky" },
-  { icon: Lock, title: "Private by default", body: "Profile visibility, per-affiliation privacy, course visibility and opt-in discovery are all yours to control.", tone: "blue" },
-  { icon: Flag, title: "Block and report anytime", body: "Moderators review reports. For message reports you choose exactly which messages to share.", tone: "coral" },
+const TRUST_ITEMS: { icon: LucideIcon; title: string; body: string; report?: boolean }[] = [
+  { icon: BadgeCheck, title: "What a badge means", body: "A badge means the member confirmed access to a university email at that domain, and when. It isn't an endorsement by the university." },
+  { icon: EyeOff, title: "We never show your university email", body: "We keep only the domain and a one-way fingerprint, never the address itself." },
+  { icon: Lock, title: "Private by default", body: "Profile visibility, per-affiliation privacy, course visibility and opt-in discovery are all yours to control." },
+  { icon: Flag, title: "Block and report anytime", body: "Moderators review reports. For message reports you choose exactly which messages to share.", report: true },
 ];
 
 export function TrustPoints({ className }: { className?: string }) {
@@ -409,7 +408,7 @@ export function TrustPoints({ className }: { className?: string }) {
     <div className={cn("grid gap-5 sm:grid-cols-2", className)}>
       {TRUST_ITEMS.map((item) => (
         <div key={item.title} className="rounded-xl border bg-card p-6 shadow-xs">
-          <Feature icon={item.icon} tone={item.tone} title={item.title} body={item.body} />
+          <Feature icon={item.icon} report={item.report} title={item.title} body={item.body} />
         </div>
       ))}
     </div>

@@ -100,24 +100,31 @@ components/
   white `card`/`popover`, navy text `foreground` #182338, `primary` #4263EB (buttons with white
   text, 4.98:1; selected states; hover `primary-hover` #3651D6), `lavender` #F0EDFF and `sky`
   #E9F4FF (selected cards, sections, highlights; `secondary`/`brand-soft` = lavender, `accent` =
-  sky), `coral` #FF806B for sparing, playful emphasis (dots, icon tiles, banners; never as text on
-  white) with `coral-soft`/`coral-ink` for coral badges. Blue text falls below 4.5:1 on lavender
+  sky), `coral` #FF806B for sparing emphasis (the pilot dot, the logo, reporting; never as text on
+  white) with `coral-soft`/`coral-ink` for coral badges. Each tint has one job: lavender for brand and
+  selection (icon tiles, monogram tiles, answer counts), sky for reasons to connect (shared
+  interests, "why you might connect", availability), green only for what was verified or completed,
+  amber for demo or unverified data, and plain neutrals for labels and "not yet" states (question
+  topics, "No answers yet").
+  Colors are never picked by hashing a name. Blue text falls below 4.5:1 on lavender
   and sky, so links and accent text use **`text-primary-ink`** (#3451D1, at least 5.6:1 on every
   light surface), never `text-primary`. Status colors meet 4.5:1 on their own tints. Dark theme:
   navy surfaces (#0E1424 / #151D31) with light text and lighter ink/coral.
 * **Typography**: *Geist* for headings and body (one family via `next/font`, self-hosted at build).
   Page and section titles are bold; hero up to `text-5xl`; body `text-base`, UI `text-sm`.
-* **Shape & depth**: radius `0.75rem` base (buttons and inputs `rounded-lg`, cards `rounded-xl`,
-  badges and filter chips `rounded-full`). Cards rest on soft navy-tinted `shadow-xs`/`shadow-sm`
-  and lift (`shadow-lifted`) only on hover or when floating. Profile-style cards (universities,
-  students) carry a light banner tint (lavender/sky/coral/secondary, stable per item) and a
-  monogram or initials tile. A university monogram is a confirmed abbreviation (listed in
+* **Shape & depth**: radius `0.625rem` base: buttons and inputs `rounded-lg` (10px), cards
+  `rounded-xl` (14px), panels `rounded-2xl` (18px). Only badges, filter chips, avatars and status
+  dots are `rounded-full`, so a control never reads as a label. Cards rest on soft navy-tinted
+  `shadow-xs`; a card that is itself a link may tint its border and take `shadow-sm` on hover, with
+  no lift or zoom, and a card that isn't a link doesn't react to hover at all (question cards stretch
+  their title link over the card instead). `shadow-lifted` is for things that float (popovers).
+  University cards and pages show a monogram tile in lavender beside the name; member cards show an
+  initials avatar. A university monogram is a confirmed abbreviation (listed in
   `university-card.tsx`) or the university's own one-word short name; otherwise the tile shows a
-  building icon, never generated initials. University banners add `CampusIllustration`, a generic campus scene
-  (clock tower, dome or modern blocks, picked per slug) drawn in theme tokens: it is decoration,
-  not a picture of the real campus. No university photos or logos are stored or borrowed, and the
-  CSP (`img-src 'self' data: blob:`) would block remote ones anyway. Solid colors only: no
-  gradients, glass/blur or glow.
+  building icon, never generated initials. Real university pages carry no banner or drawn campus;
+  `CampusIllustration` remains only in the clearly labelled marketing previews. No university photos
+  or logos are stored or borrowed, and the CSP (`img-src 'self' data: blob:`) would block remote
+  ones anyway. Solid colors only: no gradients, glass/blur or glow.
 * **Directory cards** show only real facts from the API: overview, location, majors/courses/Q&A
   counts and verified students ready to help (or "No verified students yet · Ask the first
   question"). Nothing is estimated or invented.

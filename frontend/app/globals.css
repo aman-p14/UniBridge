@@ -83,7 +83,9 @@
 }
 
 :root {
-  --radius: 0.75rem;
+  /* Controls 10px, cards 14px, panels 18px: clearly short of a pill, so buttons and inputs never
+     read as badges or chips (those, and avatars, are the only fully rounded shapes). */
+  --radius: 0.625rem;
 
   --background: #fafbff;
   --foreground: #182338;

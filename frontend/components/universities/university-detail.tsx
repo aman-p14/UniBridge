@@ -12,8 +12,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
-import { CampusIllustration, campusVariant } from "@/components/universities/campus-illustration";
-import { formatLocation, universityBanner, UniversityMonogram } from "@/components/universities/university-card";
+import { formatLocation, MONOGRAM_TILE, UniversityMonogram } from "@/components/universities/university-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -314,22 +313,14 @@ export function UniversityDetailView({ university }: { university: UniversityDet
             <span className="text-foreground">{university.short_name || university.name}</span>
           </nav>
         </Container>
-        <div className={cn("relative h-24 overflow-hidden sm:h-32", universityBanner(university.slug))}>
-          <CampusIllustration
-            variant={campusVariant(university.slug)}
-            slice={false}
-            className="absolute right-0 bottom-0 h-full w-auto max-w-full sm:right-8"
-          />
-        </div>
-        <Container className="space-y-6 pb-8 sm:pb-10">
-          <div className="space-y-4">
-            <span
-              className="relative z-10 -mt-10 flex size-20 items-center justify-center rounded-xl border-4 border-card bg-card font-heading text-xl font-bold text-primary-ink shadow-sm"
-              aria-hidden="true"
-            >
-              <UniversityMonogram university={university} iconClassName="size-8" />
-            </span>
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        {/* No banner or drawn campus: a generic scene above a real institution's name would be decoration
+            posing as a picture of it. The monogram tile sits beside the name instead. */}
+        <Container className="space-y-6 pt-4 pb-8 sm:pt-6 sm:pb-10">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex min-w-0 items-start gap-4 sm:gap-5">
+              <span className={cn(MONOGRAM_TILE, "size-14 rounded-xl text-lg sm:size-20 sm:text-xl")} aria-hidden="true">
+                <UniversityMonogram university={university} iconClassName="size-7 sm:size-8" />
+              </span>
               <div className="min-w-0 space-y-2">
                 <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{university.name}</h1>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -351,9 +342,9 @@ export function UniversityDetailView({ university }: { university: UniversityDet
                 </div>
                 <SourceLabel source={university.data_source} sourceUrl={university.source_url} />
               </div>
-              <div className="flex shrink-0 gap-2">
-                <SaveUniversityButton university={university} />
-              </div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <SaveUniversityButton university={university} />
             </div>
           </div>
           <MyAffiliation university={university} />

@@ -88,8 +88,9 @@ export function ProfileSections({ profile, emptyHint }: { profile: ProfileDispla
           {profile.bio ? <p className="text-sm whitespace-pre-line text-pretty">{profile.bio}</p> : null}
           {facts.length > 0 ? <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p> : null}
           {profile.available_to_help ? (
-            <p className="flex items-start gap-2 rounded-lg bg-success/10 p-3 text-sm">
-              <HandHeart className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+            // Sky, not green: availability is the member's own setting, and green means something was verified.
+            <p className="flex items-start gap-2 rounded-lg bg-sky/70 p-3 text-sm">
+              <HandHeart className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
               <span>
                 Available to help{profile.availability_note ? `: ${profile.availability_note}` : ""}
               </span>
