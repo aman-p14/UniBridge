@@ -21,6 +21,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
+import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
 import { IllustrativeLabel, Section } from "@/components/marketing/section";
 import { FirstQuestion } from "@/components/questions/first-question";
 import { QuestionCard } from "@/components/questions/question-card";
@@ -35,6 +36,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { safeServerData, serverApi } from "@/lib/api/server";
+import type { UniversityCard as UniversityCardData } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 // Icon tiles cycle through the palette so sections aren't a single color.
@@ -75,11 +77,24 @@ const QUICK_FILTERS = [
   { href: "/universities?sort=name", label: "A–Z" },
 ];
 
-async function FeaturedUniversities() {
-  const { data } = await safeServerData(
-    serverApi.GET("/api/v1/universities", { params: { query: { limit: 6, sort: "contributors" } } }),
+const FEATURED_COUNT = 6;
+
+/** Most to show first: students to talk to, then questions, then courses (ties keep the API's order). */
+function byContent(a: UniversityCardData, b: UniversityCardData): number {
+  return (
+    (b.verified_contributor_count ?? 0) - (a.verified_contributor_count ?? 0) ||
+    (b.question_count ?? 0) - (a.question_count ?? 0) ||
+    (b.course_count ?? 0) - (a.course_count ?? 0)
   );
-  const items = data?.items ?? [];
+}
+
+async function FeaturedUniversities() {
+  // The API sorts only by students to talk to; while nobody is verified that leaves every
+  // university tied, so fetch a full page (the API's maximum) and rank by content here.
+  const { data } = await safeServerData(
+    serverApi.GET("/api/v1/universities", { params: { query: { limit: 100, sort: "contributors" } } }),
+  );
+  const items = [...(data?.items ?? [])].sort(byContent).slice(0, FEATURED_COUNT);
   if (items.length === 0) {
     return (
       <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
@@ -108,8 +123,8 @@ export function UniversitiesShowcase() {
       id="universities"
       align="left"
       eyebrow="Explore universities"
-      title="Find the right fit, with facts you can trust"
-      description="Each university page has sourced facts, course pages, public Q&A and the students you can talk to. Search above, or start from a filter."
+      title="Find the right fit, and see where every fact comes from"
+      description="Each university page has course listings, public Q&A and the students you can talk to, and labels the source of its facts. Pages marked “Demo data” haven't been checked against official sources yet."
       action={
         <Button variant="outline" asChild>
           <Link href="/universities">
@@ -142,7 +157,7 @@ export function UniversitiesShowcase() {
 /* ── How it works: Discover → Connect → Communicate ─────────────────────────────────────── */
 
 const STEPS: { icon: LucideIcon; verb: string; title: string; body: string; tone: Tone }[] = [
-  { icon: Search, verb: "Discover", title: "Explore universities", body: "Browse sourced facts, course pages and real questions answered by students.", tone: "blue" },
+  { icon: Search, verb: "Discover", title: "Explore universities", body: "Browse university facts labelled by source, course listings and questions answered by students.", tone: "blue" },
   { icon: Users, verb: "Connect", title: "Meet the right students", body: "Find people by major, courses and interests, see why they're relevant, and send a request with context.", tone: "sky" },
   { icon: MessageCircle, verb: "Communicate", title: "Talk and build community", body: "Message once connected, ask and answer in public, and help the next class when you're there.", tone: "coral" },
 ];
@@ -265,9 +280,9 @@ export function StudentNetworking() {
             <Feature icon={EyeOff} tone="coral" title="Discovery is opt-in" body="You appear in student search only if you turn it on, and you choose who can see your profile." />
           </div>
           <Button asChild>
-            <Link href="/students">
+            <MeetStudentsLink>
               Meet students <ArrowRight className="size-4" />
-            </Link>
+            </MeetStudentsLink>
           </Button>
         </div>
         <div aria-hidden="true">
@@ -361,7 +376,7 @@ export function AudienceBenefits() {
           <Badge variant="brand">Prospective students</Badge>
           <h3 className="mt-4 text-xl font-semibold">Make your decision with real context</h3>
           <div className="mt-6 grid gap-5">
-            <Feature icon={Compass} title="Explore with sourced facts" body="University information is labelled with its source, kept separate from student opinions." />
+            <Feature icon={Compass} title="See where every fact comes from" body="University information is labelled with its source, kept separate from student opinions." />
             <Feature icon={Users} tone="sky" title="Talk to current students" body="Find students in your intended major who opted in to help, including transfer and international students." />
             <Feature icon={MessagesSquare} tone="coral" title="Ask in public, learn from everyone" body="Questions and answers stay public so the next student benefits too." />
           </div>

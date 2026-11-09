@@ -5,10 +5,19 @@ import type { ReactNode } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ConnectionActions } from "@/components/connections/connection-actions";
+import { ConnectionsView } from "@/components/connections/connections-view";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { profileWithConnectionState, withConnectionState } from "@/hooks/use-connections";
 import { api } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
-import type { ConnectionState, PublicProfile, StudentCard } from "@/lib/api/types";
+import type { ConnectionOut, ConnectionRequestOut, ConnectionState, PublicProfile, StudentCard } from "@/lib/api/types";
+
+let searchParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/connections",
+  useSearchParams: () => searchParams,
+}));
 
 // Radix Select uses pointer capture and scrollIntoView, which jsdom doesn't implement.
 beforeAll(() => {
@@ -184,5 +193,73 @@ describe("ConnectionActions", () => {
       <ConnectionActions userId="maya" name="Maya" state={state({ can_request: false, cannot_request_reason: "unavailable" })} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("ConnectionsView: what was verified, where you decide", () => {
+  const verified = {
+    university_id: "uni1",
+    university_name: "The University of Texas at Dallas",
+    university_short_name: "UT Dallas",
+    university_slug: "ut-dallas",
+    relationship: "enrolled" as const,
+    major_name: "Computer Science",
+    graduation_year: 2027,
+    is_transfer: false,
+    verified: true,
+    verification_current: true,
+    verified_domain: "utdallas.edu",
+    verified_at: "2026-03-14T12:00:00Z",
+  };
+  const maya = { id: "maya", display_name: "Maya", headline: null, is_demo: false, masked: false, affiliation: verified };
+  const sam = {
+    id: "sam",
+    display_name: "Sam",
+    headline: null,
+    is_demo: false,
+    masked: false,
+    affiliation: { ...verified, university_short_name: "UT Arlington", verified: false, verified_domain: null, verified_at: null },
+  };
+  const request = {
+    id: "r1",
+    direction: "incoming",
+    status: "pending",
+    reason: "ask_question",
+    message: "How heavy is the CS workload?",
+    question: null,
+    university: null,
+    user: maya,
+    created_at: "2026-10-20T10:00:00Z",
+    responded_at: null,
+    connection_id: null,
+  } as ConnectionRequestOut;
+  const connection = { id: "c1", user: sam, created_at: "2026-10-01T10:00:00Z", conversation_id: null } as ConnectionOut;
+
+  function show(tab: string | null) {
+    searchParams = new URLSearchParams(tab ? { tab } : {});
+    vi.spyOn(api, "GET").mockImplementation(((path: string, init?: { params?: { query?: { direction?: string } } }) => {
+      if (path === "/api/v1/connections/requests") {
+        const items = init?.params?.query?.direction === "incoming" ? [request] : [];
+        return ok({ items, total: items.length, limit: 10, offset: 0 });
+      }
+      if (path === "/api/v1/connections") return ok({ items: [connection], total: 1, limit: 10, offset: 0 });
+      throw new Error(`unexpected GET ${path}`);
+    }) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(qk.me, { id: "me", role: "user", status: "active", email_verified: true });
+    return setup(<TooltipProvider><ConnectionsView /></TooltipProvider>, client);
+  }
+
+  it("shows the full verification of whoever sent a request", async () => {
+    show("received");
+    expect(await screen.findByText("Verified utdallas.edu email · Mar 2026")).toBeInTheDocument();
+    expect(screen.getByText("Current student · UT Dallas · Computer Science · Class of 2027")).toBeInTheDocument();
+    expect(screen.getByText("How heavy is the CS workload?")).toBeInTheDocument();
+  });
+
+  it("labels an unverified connection as self-reported", async () => {
+    show(null);
+    expect(await screen.findByText("Self-reported · Current student")).toBeInTheDocument();
+    expect(screen.queryByText(/^Verified/)).toBeNull();
   });
 });

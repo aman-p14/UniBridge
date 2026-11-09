@@ -20,8 +20,15 @@ test("Journey A: a prospective student explores, signs up from a university page
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Courses" })).toBeVisible();
 
-  // 7-9. Finding (and contacting) students needs an account.
-  await expect(page.getByText("Sign in to find students here")).toBeVisible();
+  // 7-9. Finding (and contacting) students needs an account. The sign-in prompt promises students
+  // only when someone has verified here (empty on a fresh database, populated once earlier runs
+  // verified someone), so the page must show the state that matches the real count.
+  const utd = await apiJson<{ counts: { verified_contributors: number } }>(page, "/universities/ut-dallas");
+  expect(utd.status).toBe(200);
+  const studentsSection = page.locator("section", { has: page.getByRole("heading", { name: "Students you can contact" }) });
+  await expect(
+    studentsSection.getByText(utd.body.counts.verified_contributors > 0 ? "Sign in to find students here" : "No verified students here yet"),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Get started" }).last().click();
   await expect(page).toHaveURL(/\/register\?next=%2Funiversities%2Fut-dallas$/);
 

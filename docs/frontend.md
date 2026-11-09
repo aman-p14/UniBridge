@@ -111,7 +111,9 @@ components/
   badges and filter chips `rounded-full`). Cards rest on soft navy-tinted `shadow-xs`/`shadow-sm`
   and lift (`shadow-lifted`) only on hover or when floating. Profile-style cards (universities,
   students) carry a light banner tint (lavender/sky/coral/secondary, stable per item) and a
-  monogram or initials tile. University banners add `CampusIllustration`, a generic campus scene
+  monogram or initials tile. A university monogram is a confirmed abbreviation (listed in
+  `university-card.tsx`) or the university's own one-word short name; otherwise the tile shows a
+  building icon, never generated initials. University banners add `CampusIllustration`, a generic campus scene
   (clock tower, dome or modern blocks, picked per slug) drawn in theme tokens: it is decoration,
   not a picture of the real campus. No university photos or logos are stored or borrowed, and the
   CSP (`img-src 'self' data: blob:`) would block remote ones anyway. Solid colors only: no

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
 import { AppPreview } from "@/components/marketing/app-preview";
+import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
 import { UniversitySearch } from "@/components/universities/university-search";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -71,7 +72,7 @@ export function Hero() {
                 </Link>
               </Button>
               <Button size="xl" variant="outline" asChild>
-                <Link href="/students">Meet Students</Link>
+                <MeetStudentsLink>Meet Students</MeetStudentsLink>
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">

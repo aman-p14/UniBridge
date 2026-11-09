@@ -81,7 +81,8 @@ export function SearchCombobox<T>({
             aria-expanded={open}
             aria-invalid={invalid || undefined}
             disabled={disabled}
-            className="h-9 min-w-0 flex-1 justify-between font-normal"
+            // A form field, so it takes the field border (inputs and selects), not a button's lighter one.
+            className="h-9 min-w-0 flex-1 justify-between border-input font-normal hover:border-input"
           >
             <span className={cn("truncate", !value && "text-muted-foreground")}>
               {value ? getLabel(value) : placeholder}

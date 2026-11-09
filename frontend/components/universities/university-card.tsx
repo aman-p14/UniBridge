@@ -1,4 +1,4 @@
-import { ArrowRight, MapPin, Users } from "lucide-react";
+import { ArrowRight, Landmark, MapPin, Users } from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,15 +12,40 @@ export function formatLocation(u: { city?: string | null; state?: string | null;
 }
 
 /**
- * A monogram stands in for a logo (none are stored): a short name of one word is used as is
- * ("SMU", "Rice"); otherwise acronyms are kept and other words give an initial ("UT Dallas" →
- * "UTD", "Texas A&M" → "TA&M").
+ * Abbreviations confirmed by the project's own records, by slug. "UTA" and "UTD" are how
+ * docs/data-model.md names these universities (UTA also matches uta.edu); "TAMU" and "TTU" are
+ * their verification email domains (tamu.edu, ttu.edu). Add one only once it's confirmed:
+ * generated initials ("TA&M", or "UTA" for both UT Austin and UT Arlington) read as mistakes to
+ * the people who know these schools.
  */
-export function universityMonogram(u: { name: string; short_name?: string | null }): string {
-  const words = (u.short_name || u.name).split(/\s+/).filter((w) => /[A-Za-z]/.test(w) && !/^(of|the|at|and|&)$/i.test(w));
-  if (words.length === 1 && words[0]!.length <= 5) return words[0]!;
-  const letters = words.map((w) => (/^[A-Z&]{2,4}$/.test(w) ? w : w[0]!.toUpperCase())).join("");
-  return letters.slice(0, 4) || "U";
+const CONFIRMED_ABBREVIATIONS: Record<string, string> = {
+  "ut-arlington": "UTA",
+  "ut-dallas": "UTD",
+  "texas-a-and-m": "TAMU",
+  "texas-tech": "TTU",
+};
+
+/**
+ * Text for the logo stand-in (no logos are stored): a confirmed abbreviation, or the university's
+ * own short name when it's one short word ("UNT", "SMU", "Rice"). Otherwise null: initials are
+ * never invented.
+ */
+export function universityMonogram(u: { slug: string; name: string; short_name?: string | null }): string | null {
+  const confirmed = CONFIRMED_ABBREVIATIONS[u.slug];
+  if (confirmed) return confirmed;
+  const own = (u.short_name || u.name).trim();
+  return /^\S{1,5}$/.test(own) && /[A-Za-z]/.test(own) ? own : null;
+}
+
+/** The monogram, or a building icon when there's no confirmed one. Decorative: the name is always shown. */
+export function UniversityMonogram({
+  university,
+  iconClassName,
+}: {
+  university: { slug: string; name: string; short_name?: string | null };
+  iconClassName?: string;
+}) {
+  return universityMonogram(university) ?? <Landmark className={cn("size-5", iconClassName)} aria-hidden="true" />;
 }
 
 // Light banner tints, chosen per university so the directory isn't one flat color.
@@ -69,7 +94,7 @@ export function UniversityCard({
           className="absolute -top-6 left-5 flex size-12 items-center justify-center rounded-lg border bg-card font-heading text-sm font-bold text-primary-ink shadow-xs"
           aria-hidden="true"
         >
-          {universityMonogram(university)}
+          <UniversityMonogram university={university} />
         </span>
         <div className="min-w-0">
           <Heading className="font-heading text-lg leading-snug font-semibold text-pretty group-hover:text-primary-ink">
@@ -100,7 +125,9 @@ export function UniversityCard({
               {pluralize(contributors, "verified student")} ready to help
             </span>
           ) : (
-            <span className="text-xs text-muted-foreground">No verified students yet · Ask the first question</span>
+            <span className="text-xs text-muted-foreground">
+              {(university.question_count ?? 0) > 0 ? "No verified students yet" : "No verified students yet · Ask the first question"}
+            </span>
           )}
           <span className="inline-flex items-center gap-1 text-sm font-medium text-primary-ink">
             View university

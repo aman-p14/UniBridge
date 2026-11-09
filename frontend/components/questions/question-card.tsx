@@ -14,11 +14,23 @@ import { cn } from "@/lib/utils";
  * Who wrote a post. The name links to the profile only when the API says the viewer may open it
  * (never for signed-out visitors). Academic context appears only when the author shared it on
  * this post, and its badge says exactly what was verified ("Verified … email") or "Self-reported".
+ * Lists use the short badge; question and answer pages pass `compact={false}` to show the domain
+ * and date ("Verified utdallas.edu email · Mar 2026"), where readers decide whom to trust.
  */
-export function AuthorLine({ author, className }: { author: PublicAuthor | null | undefined; className?: string }) {
+export function AuthorLine({
+  author,
+  className,
+  compact = true,
+}: {
+  author: PublicAuthor | null | undefined;
+  className?: string;
+  compact?: boolean;
+}) {
   if (!author) return <span className={cn("text-muted-foreground", className)}>Former member</span>;
   if (author.masked) return <span className={cn("text-muted-foreground", className)}>{author.display_name}</span>;
   const context = author.academic_context;
+  // The line already names the relationship, so an unverified one needs only "Self-reported".
+  const full = !compact && Boolean(context?.verified && context.verified_domain);
   return (
     <span className={cn("inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1", className)}>
       {author.id && author.profile_visible ? (
@@ -34,7 +46,7 @@ export function AuthorLine({ author, className }: { author: PublicAuthor | null 
           <span className="text-muted-foreground">
             · {label(RELATIONSHIP_LABELS, context.relationship)} at {context.university_short_name || context.university_name}
           </span>
-          <VerificationBadge affiliation={context} compact />
+          <VerificationBadge affiliation={context} compact={!full} />
         </>
       ) : null}
     </span>

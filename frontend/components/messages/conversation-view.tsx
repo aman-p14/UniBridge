@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { BlockDialog, MemberSafetyMenu, ReportDialog, type ReportedMessage } from "@/components/safety/member-safety-menu";
+import { VerificationBadge } from "@/components/shared/badges";
 import { EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { MemberAccessError } from "@/components/students/member-access-gate";
@@ -57,6 +58,13 @@ function sendError(error: unknown): string {
   return errorMessage(error, "Your message wasn't sent. Please try again.");
 }
 
+/** Screen-reader text for messages that arrived while the conversation was open. */
+function arrivalAnnouncement(arrived: MessageOut[], name: string): string {
+  if (arrived.length > 1) return `${arrived.length} new messages from ${name}`;
+  const body = arrived[0]!.body;
+  return `New message from ${name}: ${body.length > 200 ? `${body.slice(0, 200)}…` : body}`;
+}
+
 function Header({ conversation, headingId }: { conversation: ConversationDetail; headingId: string }) {
   const other = conversation.other_user;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -82,7 +90,17 @@ function Header({ conversation, headingId }: { conversation: ConversationDetail;
             </Link>
           )}
         </h2>
-        {!other.masked && other.headline ? <p className="truncate text-xs text-muted-foreground">{other.headline}</p> : null}
+        {/* What was verified sits next to the name, where you decide whether to reply. */}
+        {!other.masked && (other.affiliation || other.headline) ? (
+          <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            {other.affiliation ? <VerificationBadge affiliation={other.affiliation} /> : null}
+            {other.headline ? (
+              <p className={cn("min-w-0 flex-1 truncate text-xs text-muted-foreground", other.affiliation && "max-sm:hidden")}>
+                {other.headline}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {!other.masked ? <MemberSafetyMenu userId={other.id} name={other.display_name} /> : null}
     </header>
@@ -130,7 +148,9 @@ function Bubble({
             mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted text-foreground",
           )}
         >
-          <span className="sr-only">{mine ? "You" : name}:</span> {message.body}
+          {/* The space stays inside the hidden label: under pre-wrap, one outside it would indent the first line. */}
+          <span className="sr-only">{`${mine ? "You" : name}: `}</span>
+          {message.body}
         </p>
         <div className={cn("mt-0.5 flex items-center gap-1 px-1 text-[0.7rem] text-muted-foreground", mine ? "justify-end" : "justify-start")}>
           <time dateTime={message.created_at} title={formatDate(message.created_at, { dateStyle: "medium", timeStyle: "short" })}>
@@ -162,6 +182,7 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
   const [readAtOpen] = useState(conversation.last_read_seq ?? 0);
   const [reporting, setReporting] = useState<ReportedMessage | null>(null);
   const [blocking, setBlocking] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const messages = thread.data?.messages ?? [];
   const newest = messages.at(-1);
   const oldestSeq = messages[0]?.seq;
@@ -178,10 +199,13 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
     if (grewAbove) {
       element.scrollTop += element.scrollHeight - before.height;
     } else if (newest && newest.seq !== before.newest) {
+      // Messages received since the last render (none on the first load, which isn't "new").
+      const arrived = before.newest === undefined ? [] : messages.filter((m) => m.seq > before.newest! && !m.is_mine);
+      if (arrived.length > 0) setAnnouncement(arrivalAnnouncement(arrived, other.display_name));
       if (before.newest === undefined || newest.is_mine || atBottom) {
         element.scrollTop = element.scrollHeight;
       } else {
-        setUnseen((count) => count + messages.filter((m) => m.seq > (before.newest ?? 0) && !m.is_mine).length);
+        setUnseen((count) => count + arrived.length);
       }
     }
     previous.current = { newest: newest?.seq, oldest: oldestSeq, height: element.scrollHeight };
@@ -224,8 +248,9 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
       const thisDay = dayLabel(message.created_at);
       if (thisDay !== day) {
         day = thisDay;
+        // A plain list item: a list may only contain list items, so this can't be presentational.
         items.push(
-          <li key={`day-${message.seq}`} className="py-2 text-center text-xs font-medium text-muted-foreground" role="presentation">
+          <li key={`day-${message.seq}`} className="py-2 text-center text-xs font-medium text-muted-foreground">
             {thisDay}
           </li>,
         );
@@ -291,6 +316,9 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain">
         {body}
       </div>
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
       {thread.isRefetchError ? (
         <p className="absolute inset-x-3 top-2 flex items-center justify-center gap-2 rounded-lg bg-warning/15 px-3 py-1.5 text-xs" role="status">
           <WifiOff className="size-3.5" aria-hidden="true" /> Can&apos;t reach UniBridge right now. New messages will appear once
