@@ -28,6 +28,7 @@ export function UniversityQuestions({ university }: { university: UniversityDeta
     body = (
       <FirstQuestion
         headingLevel={3}
+        askVariant="outline" // the page header carries the primary Ask
         title={`No questions about ${short} yet`}
         description={`Be the first to ask. Students who know ${short} can answer from their own experience, and your question stays public so the next student benefits too.`}
         askHref={askHref}
@@ -58,7 +59,8 @@ export function UniversityQuestions({ university }: { university: UniversityDeta
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
-          <Button asChild>
+          {/* Outline: the page header already carries the primary Ask. */}
+          <Button variant="outline" asChild>
             <Link href={askHref}>
               <Plus /> Ask a question
             </Link>

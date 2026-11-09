@@ -1,7 +1,19 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, BadgeCheck, Bookmark, BookmarkCheck, BookOpen, ExternalLink, Mail, MapPin, Search, Users } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  ExternalLink,
+  Mail,
+  MapPin,
+  MessageSquarePlus,
+  Search,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -12,7 +24,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
-import { formatLocation, MONOGRAM_TILE, UniversityMonogram } from "@/components/universities/university-card";
+import { FACT_SEPARATOR, formatLocation, MONOGRAM_TILE, UniversityMonogram, universityFacts } from "@/components/universities/university-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,7 +40,8 @@ import { toastError } from "@/lib/forms";
 import { DATA_SOURCE_LABELS, label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
-const COURSES_PAGE_SIZE = 10;
+// A short first look; the search box and pagination reach the rest.
+const COURSES_PAGE_SIZE = 5;
 
 /**
  * Where majors and course listings came from. Only data from official sources is called the
@@ -301,6 +314,37 @@ function UniversityCourses({ university }: { university: UniversityDetail }) {
   );
 }
 
+/**
+ * One line of what's here, under the name, so phones get the summary first (it used to sit in a
+ * sidebar card that fell to the end of the page). Zero counts are left out; verified students are
+ * stated either way, since "none yet" is useful to know.
+ */
+function UniversitySummary({ university }: { university: UniversityDetail }) {
+  const facts = universityFacts({
+    majors: university.majors.length,
+    courses: university.counts.courses,
+    questions: university.counts.questions,
+  });
+  const verified = university.counts.verified_contributors;
+  return (
+    <p className="text-sm">
+      {facts.length > 0 ? <span className="tabular-nums">{facts.join(FACT_SEPARATOR)}</span> : null}
+      {university.counts.questions === 0 ? (
+        <span className="text-muted-foreground">{facts.length > 0 ? FACT_SEPARATOR : null}No questions yet</span>
+      ) : null}
+      {FACT_SEPARATOR}
+      {verified > 0 ? (
+        <span className="font-medium whitespace-nowrap text-success">
+          <BadgeCheck className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />
+          {pluralize(verified, "verified student")} to talk to
+        </span>
+      ) : (
+        <span className="text-muted-foreground">No verified students yet</span>
+      )}
+    </p>
+  );
+}
+
 export function UniversityDetailView({ university }: { university: UniversityDetail }) {
   const location = formatLocation(university);
   return (
@@ -340,10 +384,19 @@ export function UniversityDetailView({ university }: { university: UniversityDet
                     </a>
                   ) : null}
                 </div>
+                <UniversitySummary university={university} />
                 <SourceLabel source={university.data_source} sourceUrl={university.source_url} />
               </div>
             </div>
-            <div className="flex shrink-0 gap-2">
+            {/* Asking is what a visitor comes here to do; saving is secondary. */}
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button asChild>
+                <Link href={`/questions/ask?university=${encodeURIComponent(university.slug)}`}>
+                  {/* The space sits outside the hidden span, or the accessible name runs the words together. */}
+                  <MessageSquarePlus /> Ask a question{" "}
+                  <span className="sr-only">about {university.short_name || university.name}</span>
+                </Link>
+              </Button>
               <SaveUniversityButton university={university} />
             </div>
           </div>
@@ -363,28 +416,6 @@ export function UniversityDetailView({ university }: { university: UniversityDet
           <UniversityCourses university={university} />
         </div>
         <aside className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>At a glance</CardTitle>
-              <CardDescription>People counts include only members who opted in.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-4">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Verified students</dt>
-                  <dd className="font-heading text-2xl font-semibold">{university.counts.verified_contributors}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Courses listed</dt>
-                  <dd className="font-heading text-2xl font-semibold">{university.counts.courses}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Questions asked</dt>
-                  <dd className="font-heading text-2xl font-semibold">{university.counts.questions}</dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Majors offered</CardTitle>

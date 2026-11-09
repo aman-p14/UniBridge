@@ -133,6 +133,7 @@ function RequestList({ direction }: { direction: "incoming" | "outgoing" }) {
               <ConnectionActions
                 userId={request.user.id}
                 name={request.user.masked ? "this member" : request.user.display_name}
+                noteShown // the reason and note are right beside the buttons in this list
                 state={{
                   connection_status: incoming ? "pending_incoming" : "pending_outgoing",
                   pending_request_id: request.id,

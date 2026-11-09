@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Lightbulb, Search, SearchX, Users } from "lucide-react";
+import { ChevronDown, FlaskConical, Lightbulb, Search, SearchX, Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 
@@ -9,6 +9,7 @@ import { MajorPicker, UniversityPicker } from "@/components/catalog/pickers";
 import { useInterestGroups } from "@/components/catalog/interest-selector";
 import { Container } from "@/components/layout/container";
 import { PageHeader } from "@/components/layout/page-header";
+import { ActiveFiltersSummary, FilterSheet, FilterSheetTrigger, useFilterSheet } from "@/components/shared/filter-sheet";
 import { Pagination } from "@/components/shared/pagination";
 import { CardListSkeleton, EmptyState } from "@/components/shared/states";
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
@@ -33,12 +34,21 @@ import type {
   StudentCard as StudentCardData,
 } from "@/lib/api/types";
 import { pluralize } from "@/lib/format";
-import { ACADEMIC_YEAR_LABELS, RELATIONSHIP_LABELS } from "@/lib/labels";
+import { ACADEMIC_YEAR_LABELS, label, RELATIONSHIP_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
 const MAX_OFFSET = 500; // people endpoints cap the offset (docs/api.md)
 const ANY = "any";
+
+/** The filters most searches need stay visible; the rest open under "More filters". */
+const ESSENTIAL_FILTERS = ["university", "major_id", "verified_only"] as const;
+const MORE_FILTERS = ["relationship", "academic_year", "interest_id", "mentorship", "available_to_help", "is_transfer"] as const;
+
+/** Every URL key except the tab: search text, filters, sort and page. */
+function clearAll(searchParams: URLSearchParams): Record<string, null> {
+  return Object.fromEntries([...searchParams.keys()].filter((key) => key !== "tab").map((key) => [key, null]));
+}
 
 type Scope = "all" | "active" | "considered";
 
@@ -62,17 +72,31 @@ function useUrlState() {
 
 /** `stale`: previous results shown while the next page/filter loads (dimmed, marked busy). */
 function ResultGrid({ items, stale = false }: { items: StudentCardData[]; stale?: boolean }) {
+  const anyDemo = items.some((card) => card.user.is_demo);
   return (
-    <ul
-      aria-busy={stale}
-      className={cn("grid grid-cols-1 gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-3", stale && "opacity-60")}
-    >
-      {items.map((card) => (
-        <li key={card.user.id}>
-          <StudentCard card={card} />
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      {/* Said once for the page; each demo card carries only a quiet caption (as in the university directory). */}
+      {anyDemo ? (
+        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-sm text-warning-foreground dark:text-warning">
+          <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
+            Profiles marked <span className="font-medium">Demo account</span> are sample accounts for trying UniBridge
+            out, not real students.
+          </span>
+        </p>
+      ) : null}
+      <ul
+        aria-busy={stale}
+        className={cn("grid grid-cols-1 gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-3", stale && "opacity-60")}
+      >
+        {items.map((card) => (
+          <li key={card.user.id}>
+            {/* Directly under the page's h1 here (elsewhere a section h2 sits above the cards). */}
+            <StudentCard card={card} headingLevel={2} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -129,7 +153,10 @@ function RecommendedTab() {
   );
 }
 
-/** Text inputs keep local state; everything else updates the URL immediately. */
+/**
+ * Text inputs keep local state; everything else updates the URL immediately. From 1024px the filters
+ * sit under the search box (the essentials, then "More filters"); below that they open in a sheet.
+ */
 function SearchFilters() {
   const { searchParams, update, pending } = useUrlState();
   // Follows the URL (e.g. "Clear filters") without remounting the rest of the form.
@@ -141,6 +168,26 @@ function SearchFilters() {
   const [pickedMajor, setPickedMajor] = useState<MajorRef | null>(null);
   const interests = useInterestGroups();
   const selectedMajor = pickedMajor?.id === majorId ? pickedMajor : (major.data ?? null);
+  const sheet = useFilterSheet();
+  const moreInUse = MORE_FILTERS.filter((key) => searchParams.has(key)).length;
+  const activeCount = ESSENTIAL_FILTERS.filter((key) => searchParams.has(key)).length + moreInUse;
+  // Starts open when one of its filters is in use; collapsed, its label still says how many are.
+  const [moreOpen, setMoreOpen] = useState(moreInUse > 0);
+  const showMore = moreOpen;
+  // In words, for phones and tablets where the fields sit in the sheet.
+  const interestId = searchParams.get("interest_id");
+  const mentorship = searchParams.get("mentorship");
+  const appliedFilters = [
+    universitySlug ? (university.data?.short_name || university.data?.name || "a university") : "",
+    majorId ? (selectedMajor?.name ?? "a major") : "",
+    searchParams.get("verified_only") === "true" ? "verified university email" : "",
+    searchParams.get("relationship") ? label(RELATIONSHIP_LABELS, searchParams.get("relationship")!) : "",
+    searchParams.get("academic_year") ? label(ACADEMIC_YEAR_LABELS, searchParams.get("academic_year")!) : "",
+    interestId ? ((interests.data ?? []).flatMap((group) => group.interests).find((interest) => interest.id === interestId)?.name ?? "an interest") : "",
+    mentorship === "offering" ? "offers mentorship" : mentorship === "seeking" ? "looking for a mentor" : "",
+    searchParams.get("available_to_help") === "true" ? "available to help" : "",
+    searchParams.get("is_transfer") === "true" ? "transfer experience" : "",
+  ].filter(Boolean);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,41 +198,36 @@ function SearchFilters() {
     update({ [key]: value === ANY ? null : value });
   }
 
-  return (
-    <form onSubmit={submit} role="search" className="space-y-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <label htmlFor="students-q" className="sr-only">
-          Search members
-        </label>
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id="students-q"
-            value={q}
-            maxLength={100}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="Name, headline, clubs or projects"
-            className="h-10 pl-9"
-          />
-        </div>
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending ? <Spinner /> : null} Search
-        </Button>
-      </div>
+  const checkbox = (prefix: string, key: string, text: string) => (
+    <Field key={key} orientation="horizontal">
+      <Checkbox
+        id={`${prefix}students-${key}`}
+        checked={searchParams.get(key) === "true"}
+        onCheckedChange={(checked) => update({ [key]: checked === true ? "true" : null })}
+      />
+      <FieldLabel htmlFor={`${prefix}students-${key}`} className="font-normal">
+        {text}
+      </FieldLabel>
+    </Field>
+  );
+
+  // Rendered once at a time (inline or in the sheet); `prefix` keeps sheet ids distinct during the swap.
+  const fields = (prefix: string) => (
+    <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field>
-          <FieldLabel htmlFor="students-university">University</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}students-university`}>University</FieldLabel>
           <UniversityPicker
-            id="students-university"
+            id={`${prefix}students-university`}
             placeholder="Any university"
             value={universitySlug && university.data ? university.data : null}
             onChange={(value) => update({ university: value?.slug ?? null })}
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="students-major">Major</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}students-major`}>Major</FieldLabel>
           <MajorPicker
-            id="students-major"
+            id={`${prefix}students-major`}
             placeholder="Any major"
             value={selectedMajor}
             onChange={(value) => {
@@ -195,72 +237,9 @@ function SearchFilters() {
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="students-relationship">Relationship</FieldLabel>
-          <Select value={searchParams.get("relationship") ?? ANY} onValueChange={(value) => select("relationship", value)}>
-            <SelectTrigger id="students-relationship" className="h-9 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Anyone</SelectItem>
-              {Object.entries(RELATIONSHIP_LABELS).map(([value, text]) => (
-                <SelectItem key={value} value={value}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="students-year">Academic year</FieldLabel>
-          <Select value={searchParams.get("academic_year") ?? ANY} onValueChange={(value) => select("academic_year", value)}>
-            <SelectTrigger id="students-year" className="h-9 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any year</SelectItem>
-              {Object.entries(ACADEMIC_YEAR_LABELS).map(([value, text]) => (
-                <SelectItem key={value} value={value}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="students-interest">Interest</FieldLabel>
-          <Select value={searchParams.get("interest_id") ?? ANY} onValueChange={(value) => select("interest_id", value)}>
-            <SelectTrigger id="students-interest" className="h-9 w-full" disabled={interests.isLoading}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any interest</SelectItem>
-              {(interests.data ?? []).flatMap((group) =>
-                group.interests.map((interest) => (
-                  <SelectItem key={interest.id} value={interest.id}>
-                    {interest.name}
-                  </SelectItem>
-                )),
-              )}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="students-mentorship">Mentorship</FieldLabel>
-          <Select value={searchParams.get("mentorship") ?? ANY} onValueChange={(value) => select("mentorship", value)}>
-            <SelectTrigger id="students-mentorship" className="h-9 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any</SelectItem>
-              <SelectItem value="offering">Offers mentorship</SelectItem>
-              <SelectItem value="seeking">Looking for a mentor</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="students-sort">Sort by</FieldLabel>
+          <FieldLabel htmlFor={`${prefix}students-sort`}>Sort by</FieldLabel>
           <Select value={searchParams.get("sort") ?? "relevance"} onValueChange={(value) => update({ sort: value === "relevance" ? null : value })}>
-            <SelectTrigger id="students-sort" className="h-9 w-full">
+            <SelectTrigger id={`${prefix}students-sort`} className="h-9 w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -269,28 +248,130 @@ function SearchFilters() {
             </SelectContent>
           </Select>
         </Field>
-        <div className="flex flex-col justify-end gap-2.5">
-          {(
-            [
-              ["verified_only", "Verified university email only"],
-              ["available_to_help", "Available to help now"],
-              ["is_transfer", "Has transfer experience"],
-            ] as const
-          ).map(([key, text]) => (
-            <Field key={key} orientation="horizontal">
-              <Checkbox
-                id={`students-${key}`}
-                checked={searchParams.get(key) === "true"}
-                onCheckedChange={(checked) => update({ [key]: checked === true ? "true" : null })}
-              />
-              <FieldLabel htmlFor={`students-${key}`} className="font-normal">
-                {text}
-              </FieldLabel>
-            </Field>
-          ))}
-        </div>
+        <div className="flex flex-col justify-end lg:pb-2">{checkbox(prefix, "verified_only", "Verified university email only")}</div>
       </div>
-    </form>
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-2"
+          aria-expanded={showMore}
+          aria-controls={`${prefix}students-more`}
+          onClick={() => setMoreOpen(!showMore)}
+        >
+          <ChevronDown className={cn("transition-transform", showMore && "rotate-180")} aria-hidden="true" />
+          More filters
+          {moreInUse > 0 ? <span className="text-muted-foreground">({moreInUse} in use)</span> : null}
+        </Button>
+        {showMore ? (
+          <div id={`${prefix}students-more`} className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field>
+              <FieldLabel htmlFor={`${prefix}students-relationship`}>Relationship</FieldLabel>
+              <Select value={searchParams.get("relationship") ?? ANY} onValueChange={(value) => select("relationship", value)}>
+                <SelectTrigger id={`${prefix}students-relationship`} className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Anyone</SelectItem>
+                  {Object.entries(RELATIONSHIP_LABELS).map(([value, text]) => (
+                    <SelectItem key={value} value={value}>
+                      {text}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${prefix}students-year`}>Academic year</FieldLabel>
+              <Select value={searchParams.get("academic_year") ?? ANY} onValueChange={(value) => select("academic_year", value)}>
+                <SelectTrigger id={`${prefix}students-year`} className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any year</SelectItem>
+                  {Object.entries(ACADEMIC_YEAR_LABELS).map(([value, text]) => (
+                    <SelectItem key={value} value={value}>
+                      {text}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${prefix}students-interest`}>Interest</FieldLabel>
+              <Select value={searchParams.get("interest_id") ?? ANY} onValueChange={(value) => select("interest_id", value)}>
+                <SelectTrigger id={`${prefix}students-interest`} className="h-9 w-full" disabled={interests.isLoading}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any interest</SelectItem>
+                  {(interests.data ?? []).flatMap((group) =>
+                    group.interests.map((interest) => (
+                      <SelectItem key={interest.id} value={interest.id}>
+                        {interest.name}
+                      </SelectItem>
+                    )),
+                  )}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${prefix}students-mentorship`}>Mentorship</FieldLabel>
+              <Select value={searchParams.get("mentorship") ?? ANY} onValueChange={(value) => select("mentorship", value)}>
+                <SelectTrigger id={`${prefix}students-mentorship`} className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any</SelectItem>
+                  <SelectItem value="offering">Offers mentorship</SelectItem>
+                  <SelectItem value="seeking">Looking for a mentor</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <div className="flex flex-col gap-2.5 sm:col-span-2 sm:flex-row sm:gap-6">
+              {checkbox(prefix, "available_to_help", "Available to help now")}
+              {checkbox(prefix, "is_transfer", "Has transfer experience")}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Spacing only from 1024px: below that the filter fields are in the sheet, not under the row. */}
+      <form onSubmit={submit} role="search" className="rounded-xl border bg-card p-4 shadow-xs sm:p-5 lg:space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label htmlFor="students-q" className="sr-only">
+            Search members
+          </label>
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              id="students-q"
+              value={q}
+              maxLength={100}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Name, headline, clubs or projects"
+              className="h-10 pl-9"
+            />
+          </div>
+          <div className="flex gap-2">
+            <FilterSheetTrigger activeCount={activeCount} onOpen={() => sheet.setOpen(true)} className="flex-1 sm:flex-none" />
+            <Button type="submit" size="lg" disabled={pending} className="flex-1 sm:flex-none">
+              {pending ? <Spinner /> : null} Search
+            </Button>
+          </div>
+        </div>
+        <ActiveFiltersSummary items={appliedFilters} />
+        {sheet.open ? null : <div className="hidden lg:block">{fields("")}</div>}
+      </form>
+      <FilterSheet open={sheet.open} onOpenChange={sheet.setOpen} activeCount={activeCount} onClear={() => update(clearAll(searchParams))}>
+        {fields("sheet-")}
+      </FilterSheet>
+    </>
   );
 }
 
@@ -351,7 +432,7 @@ function SearchResults() {
         }
         action={
           filtered ? (
-            <Button variant="outline" onClick={() => update(Object.fromEntries([...searchParams.keys()].filter((k) => k !== "tab").map((k) => [k, null])))}>
+            <Button variant="outline" onClick={() => update(clearAll(searchParams))}>
               Clear filters
             </Button>
           ) : null
@@ -361,9 +442,16 @@ function SearchResults() {
   }
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground" aria-live="polite">
-        {pluralize(results.data.total, "member")}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {pluralize(results.data.total, "member")}
+        </p>
+        {filtered ? (
+          <Button variant="link" size="sm" className="h-auto px-0 text-primary-ink" onClick={() => update(clearAll(searchParams))}>
+            Clear filters
+          </Button>
+        ) : null}
+      </div>
       <ResultGrid items={results.data.items} stale={results.isPlaceholderData} />
       <Pagination
         total={results.data.total}

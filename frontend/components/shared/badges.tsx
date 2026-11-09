@@ -77,6 +77,19 @@ export function VerificationBadge({
   );
 }
 
+/**
+ * Quiet per-card marker for seeded data ("Demo data" universities, "Demo account" members). Used in
+ * directories, where the page states once what it means, so the cards don't repeat a warning badge.
+ */
+export function DemoCaption({ children, className }: { children: string; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 text-xs text-muted-foreground", className)}>
+      <FlaskConical className="size-3 text-warning-foreground dark:text-warning" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
 export function DemoBadge({ className }: { className?: string }) {
   return (
     <Badge variant="warning" className={className}>

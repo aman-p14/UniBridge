@@ -2,9 +2,8 @@ import { ArrowRight, Lightbulb } from "lucide-react";
 import Link from "next/link";
 
 import { ConnectionActions } from "@/components/connections/connection-actions";
-import { DemoBadge, VerificationBadge } from "@/components/shared/badges";
+import { DemoBadge, DemoCaption, VerificationBadge } from "@/components/shared/badges";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { Badge } from "@/components/ui/badge";
 import type { AffiliationBadge, StudentCard as StudentCardData, UserSummary } from "@/lib/api/types";
 import { ACADEMIC_YEAR_LABELS, label, RELATIONSHIP_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -48,86 +47,106 @@ export function MemberIdentity({ user, size = "md" }: { user: UserSummary; size?
 }
 
 /**
- * Discovery result (search, recommendations, university students), styled as a profile card.
- * No decorative strip or whole-card hover: the card itself isn't a link, its links and buttons are.
+ * Discovery result (search, recommendations, university students). It reads in the order people
+ * decide: who (avatar, name), what they are and what was verified, why you might connect, then what
+ * to do. The profile is the main destination: the name is the card's heading and its link, stretched
+ * over the card. Connect stays a quiet secondary action, above the stretched link with the badge's
+ * tooltip, so each keeps working on its own.
  */
-export function StudentCard({ card, className }: { card: StudentCardData; className?: string }) {
+export function StudentCard({
+  card,
+  className,
+  headingLevel = 3,
+}: {
+  card: StudentCardData;
+  className?: string;
+  headingLevel?: 2 | 3;
+}) {
   const { user } = card;
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const affiliation = card.affiliation ?? user.affiliation ?? null;
-  const line = affiliationLine(affiliation);
+  // The year joins the affiliation line; "Other" says nothing on its own, so it's left out.
+  const year = card.academic_year && card.academic_year !== "other" ? label(ACADEMIC_YEAR_LABELS, card.academic_year) : null;
+  const details = [affiliationLine(affiliation), year].filter(Boolean).join(" · ");
+  const firstName = user.display_name.split(/\s+/)[0] ?? user.display_name;
+  const sharedInterests = card.shared_interests ?? [];
+  const sharedCourses = card.shared_courses ?? [];
   return (
-    <article className={cn("flex h-full flex-col rounded-xl border bg-card shadow-xs", className)}>
-      <div className="flex flex-1 flex-col gap-4 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <UserAvatar name={user.masked ? "?" : user.display_name} seed={user.masked ? "masked" : user.id} size="lg" />
+    <article
+      className={cn(
+        "relative flex h-full flex-col gap-3 rounded-xl border bg-card p-5 shadow-xs",
+        !user.masked && "transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-sm",
+        className,
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <UserAvatar name={user.masked ? "?" : user.display_name} seed={user.masked ? "masked" : user.id} size="md" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          {user.masked ? (
+            <p className="pt-2 font-medium text-muted-foreground">UniBridge member</p>
+          ) : (
+            <Heading className="font-heading text-lg leading-snug font-semibold text-pretty [overflow-wrap:anywhere]">
+              <Link
+                href={`/students/${user.id}`}
+                className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+              >
+                {user.display_name}
+              </Link>
+            </Heading>
+          )}
+          {details ? <p className="text-sm text-pretty">{details}</p> : null}
+        </div>
+      </div>
+      {affiliation || user.is_demo ? (
+        <div className="relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 self-start">
+          {affiliation ? <VerificationBadge affiliation={affiliation} /> : null}
+          {/* Quiet, as on university cards: the page explains "Demo account" once. */}
+          {user.is_demo ? <DemoCaption>Demo account</DemoCaption> : null}
+        </div>
+      ) : null}
+      {!user.masked && user.headline ? <p className="line-clamp-2 text-sm text-pretty text-muted-foreground">{user.headline}</p> : null}
+      {/* Every reason to connect in one place: the explanation, what's shared, then the score. */}
+      {card.match_explanation || card.match_score > 0 || sharedInterests.length > 0 || sharedCourses.length > 0 ? (
+        <div className="space-y-1.5 rounded-lg bg-sky/70 p-3 text-sm">
+          {card.match_explanation ? (
+            <p className="flex gap-2 text-pretty">
+              <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
+              {card.match_explanation}
+            </p>
+          ) : null}
+          {sharedInterests.length > 0 ? (
+            <p className="text-pretty">
+              <span className="text-muted-foreground">Shared interests: </span>
+              {sharedInterests.map((interest) => interest.name).join(", ")}
+            </p>
+          ) : null}
+          {sharedCourses.length > 0 ? (
+            <p className="text-pretty">
+              <span className="text-muted-foreground">Shared courses: </span>
+              {sharedCourses.map((course) => course.code).join(", ")}
+            </p>
+          ) : null}
+          {/* The score explained where it's shown, as what it measures: overlap, not the person. */}
           {card.match_score > 0 ? (
-            <span
-              className="shrink-0 rounded-full bg-lavender px-2.5 py-1 text-xs font-semibold text-primary-ink"
-              title="Relevance score: how many of your majors, courses, interests and path you share. It isn't a compatibility rating."
-            >
-              Relevance {card.match_score}
-            </span>
+            <p className="text-xs text-pretty text-muted-foreground">
+              <span className="font-medium text-foreground">Relevance {card.match_score}</span> · from the major, courses,
+              interests and path you share. It isn&apos;t a rating of {firstName}.
+            </p>
           ) : null}
         </div>
-        {user.masked ? (
-          <p className="font-medium text-muted-foreground">UniBridge member</p>
-        ) : (
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2 font-heading text-lg leading-snug font-semibold">
-              <span className="truncate">{user.display_name}</span>
-              {user.is_demo ? <DemoBadge /> : null}
-            </p>
-            {user.headline ? <p className="line-clamp-2 text-sm text-muted-foreground">{user.headline}</p> : null}
-          </div>
-        )}
-        {affiliation ? (
-          <div className="space-y-2">
-            {line ? <p className="text-sm font-medium">{line}</p> : null}
-            <VerificationBadge affiliation={affiliation} />
-          </div>
-        ) : null}
-        {card.academic_year ? (
-          <p className="text-sm text-muted-foreground">{label(ACADEMIC_YEAR_LABELS, card.academic_year)}</p>
-        ) : null}
-        {card.match_explanation ? (
-          <p className="flex gap-2 rounded-lg bg-sky/70 p-3 text-sm text-pretty">
-            <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
-            {card.match_explanation}
-          </p>
-        ) : null}
-        {card.shared_interests && card.shared_interests.length > 0 ? (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Shared interests">
-            {card.shared_interests.map((interest) => (
-              <li key={interest.id}>
-                <Badge variant="sky">{interest.name}</Badge>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {card.shared_courses && card.shared_courses.length > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Shared courses: {card.shared_courses.map((course) => course.code).join(", ")}
-          </p>
-        ) : null}
-        {!user.masked ? (
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <Link
-              href={`/students/${user.id}`}
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary-ink hover:underline"
-            >
-              View profile <ArrowRight className="size-3.5" aria-hidden="true" />
-              <span className="sr-only">of {user.display_name}</span>
-            </Link>
-            <ConnectionActions
-              compact
-              userId={user.id}
-              name={user.display_name}
-              state={card}
-              universityId={affiliation?.university_id}
-            />
-          </div>
-        ) : null}
-      </div>
+      ) : null}
+      {!user.masked ? (
+        <div className="relative z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+          <Link
+            href={`/students/${user.id}`}
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary-ink underline-offset-4 hover:underline"
+          >
+            View profile <ArrowRight className="size-3.5" aria-hidden="true" />
+            <span className="sr-only">of {user.display_name}</span>
+          </Link>
+          <ConnectionActions compact userId={user.id} name={user.display_name} state={card} universityId={affiliation?.university_id} />
+        </div>
+      ) : null}
     </article>
   );
 }
