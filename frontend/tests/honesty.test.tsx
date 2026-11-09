@@ -113,6 +113,19 @@ describe("StudentCard", () => {
     wrap(<StudentCard card={card({ user: { ...card().user, is_demo: true } })} />);
     expect(screen.getByText("Demo account")).toBeInTheDocument();
   });
+
+  it("doesn't color a card by the member's id, or react to hover when the card itself isn't a link", () => {
+    const { container } = wrap(
+      <>
+        <StudentCard card={card()} />
+        <StudentCard card={card({ user: { ...card().user, id: "someone-else-entirely", display_name: "Riley" } })} />
+      </>,
+    );
+    const [first, second] = Array.from(container.querySelectorAll("article"));
+    expect(first!.className).toBe(second!.className);
+    expect(first!.className).not.toMatch(/hover:/);
+    expect(container.querySelector('article > [aria-hidden="true"]')).toBeNull(); // no decorative strip
+  });
 });
 
 // The ten universities in backend/app/scripts/seed_data.py.
@@ -206,6 +219,22 @@ describe("university monograms", () => {
 });
 
 describe("university pages tell the truth about what's there", () => {
+  it("styles every university card the same way: no color or drawing picked per university", () => {
+    const { container } = render(
+      <>
+        <UniversityCard university={universityCard({ slug: "ut-dallas" })} />
+        <UniversityCard university={universityCard({ id: "uni2", slug: "rice", name: "Rice University", short_name: "Rice" })} />
+      </>,
+    );
+    const [first, second] = Array.from(container.querySelectorAll("a"));
+    expect(first!.className).toBe(second!.className);
+    expect(first!.className).not.toMatch(/translate|lifted|scale/); // the hover stays a hint
+    const tile = (link: Element) => link.querySelector('[aria-hidden="true"]')!.className;
+    expect(tile(first!)).toBe(tile(second!));
+    for (const svg of Array.from(container.querySelectorAll("svg"))) expect(svg.getAttribute("class")).toMatch(/lucide/); // icons only, no campus scenes
+    expect(within(first as HTMLElement).queryByText(/Demo data/)).toBeInTheDocument();
+  });
+
   it("invites the first question only where none has been asked", () => {
     const { rerender } = render(<UniversityCard university={universityCard({ question_count: 0 })} />);
     expect(screen.getByText("No verified students yet · Ask the first question")).toBeInTheDocument();

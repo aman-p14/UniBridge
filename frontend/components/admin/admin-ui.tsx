@@ -115,7 +115,8 @@ export function ReportStatusBadge({ status }: { status: string }) {
 }
 
 export function UserStatusBadge({ user }: { user: Pick<StaffUserRef, "status" | "status_until"> }) {
-  if (!user.status || user.status === "active") return <Badge variant="success">Active</Badge>;
+  // The normal state stays neutral; green is reserved for things that were verified or completed.
+  if (!user.status || user.status === "active") return <Badge variant="muted">Active</Badge>;
   const until = user.status_until ? ` until ${formatDate(user.status_until)}` : user.status === "suspended" ? " (disabled)" : "";
   return <Badge variant="destructive">{`${label(USER_STATUS_LABELS, user.status)}${until}`}</Badge>;
 }

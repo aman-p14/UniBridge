@@ -77,7 +77,11 @@ export function StatusBadge({ status }: { status?: string | null }) {
   return <Badge variant="warning">{status === "removed" ? "Removed by moderators" : "Hidden by moderators"}</Badge>;
 }
 
-/** A question in a list. The title is the link; counts never imply an answer is "correct". */
+/**
+ * A question in a list. The title is the link, stretched over the whole card so the card's hover
+ * matches what a click does; the author and university links sit above it and stay separately
+ * clickable. Counts never imply an answer is "correct".
+ */
 export function QuestionCard({
   question,
   showUniversity = true,
@@ -91,10 +95,11 @@ export function QuestionCard({
   const answers = question.answer_count ?? 0;
   const helpful = question.helpful_count ?? 0;
   return (
-    <article className="flex h-full flex-col rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-sm sm:p-5">
+    <article className="relative flex h-full flex-col rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-sm sm:p-5">
       <div className="flex items-start gap-2.5 text-sm">
         <AuthorAvatar author={question.author} />
-        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 pt-1 text-muted-foreground">
+        {/* Links and the badge's tooltip trigger stay above the stretched title link. */}
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 pt-1 text-muted-foreground [&_[tabindex]]:relative [&_[tabindex]]:z-10 [&_a]:relative [&_a]:z-10">
           <span className="sr-only">Asked by</span>
           <AuthorLine author={question.author} />
           <span aria-hidden="true">·</span>
@@ -103,7 +108,10 @@ export function QuestionCard({
         <StatusBadge status={question.status} />
       </div>
       <Heading className="mt-3 font-heading text-base leading-snug font-semibold text-pretty [overflow-wrap:anywhere] sm:text-lg">
-        <Link href={`/questions/${question.id}`} className="hover:text-primary-ink hover:underline">
+        <Link
+          href={`/questions/${question.id}`}
+          className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+        >
           {question.title}
         </Link>
       </Heading>
@@ -116,7 +124,7 @@ export function QuestionCard({
           {showUniversity && question.university ? (
             <Link
               href={`/universities/${question.university.slug}`}
-              className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border bg-background pr-2.5 pl-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary-ink"
+              className="relative z-10 inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border bg-background pr-2.5 pl-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary-ink"
             >
               <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-lavender text-primary-ink" aria-hidden="true">
                 <Landmark className="size-2.5" />
@@ -127,7 +135,8 @@ export function QuestionCard({
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
           {answers === 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-coral-soft px-2.5 py-0.5 text-xs font-medium text-coral-ink">
+            // Neutral, not an alarm: an unanswered question is an invitation, not an error.
+            <span className="inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               <MessageSquare className="size-3.5" aria-hidden="true" />
               No answers yet
             </span>
