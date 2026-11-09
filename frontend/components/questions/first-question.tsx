@@ -38,6 +38,7 @@ export function FirstQuestion({
   askHref,
   secondary,
   headingLevel = 2,
+  askVariant = "default",
   className,
 }: {
   title: string;
@@ -45,6 +46,8 @@ export function FirstQuestion({
   askHref: string;
   secondary?: ReactNode;
   headingLevel?: 2 | 3;
+  /** "outline" where the page header already carries the primary Ask (university pages). */
+  askVariant?: "default" | "outline";
   className?: string;
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
@@ -56,7 +59,7 @@ export function FirstQuestion({
           <Heading className="font-heading text-xl font-semibold text-balance">{title}</Heading>
           <p className="max-w-xl text-sm text-pretty text-muted-foreground">{description}</p>
           <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
-            <Button asChild>
+            <Button variant={askVariant} asChild>
               <Link href={askHref}>
                 <Plus /> Ask a question
               </Link>

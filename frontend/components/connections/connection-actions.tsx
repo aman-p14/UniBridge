@@ -1,10 +1,14 @@
 "use client";
 
-import { Check, Clock, UserCheck, UserPlus, UserX } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Clock, MailOpen, UserCheck, UserPlus, UserX } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormError } from "@/components/shared/form-error";
+import { RelativeTime } from "@/components/shared/relative-time";
+import { LineSkeleton } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useConnectionActions, type ConnectionFields } from "@/hooks/use-connections";
+import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
+import { qk } from "@/lib/api/query-keys";
 import type { ConnectionReason } from "@/lib/api/types";
 import { CANNOT_REQUEST_LABELS, CONNECTION_REASON_LABELS, label } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -163,11 +169,59 @@ function ConnectDialog({
   );
 }
 
+// Every pending request fits: the API caps how many a member can have waiting.
+const INCOMING_REQUESTS = { direction: "incoming" as const, limit: 100 };
+
+/** The incoming request's reason and note, read from the requests list (there's no single-request read). */
+function RequestNote({ requestId, name }: { requestId: string; name: string }) {
+  const requests = useQuery({
+    queryKey: qk.connections.requests(INCOMING_REQUESTS),
+    queryFn: () => unwrap(api.GET("/api/v1/connections/requests", { params: { query: INCOMING_REQUESTS } })),
+  });
+  const request = requests.data?.items.find((item) => item.id === requestId);
+  if (requests.isLoading) return <LineSkeleton lines={2} />;
+  if (requests.isError || !request) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {requests.isError ? "The note didn't load. " : "This request isn't in your list anymore. "}
+        <Link href="/connections?tab=received" className="font-medium text-primary-ink underline-offset-4 hover:underline">
+          Open your requests
+        </Link>
+      </p>
+    );
+  }
+  const university = request.university;
+  return (
+    <div className="space-y-1.5 text-sm">
+      <p className="text-xs text-muted-foreground">
+        {label(CONNECTION_REASON_LABELS, request.reason)}
+        {university ? ` · ${university.short_name || university.name}` : null}
+        {" · "}
+        <RelativeTime value={request.created_at} />
+      </p>
+      {request.message ? (
+        <p className="whitespace-pre-line text-pretty [overflow-wrap:anywhere]">{request.message}</p>
+      ) : (
+        <p className="text-muted-foreground">{name} didn&apos;t add a note.</p>
+      )}
+      {request.question ? (
+        <p className="whitespace-pre-line [overflow-wrap:anywhere]">
+          <span className="font-medium">Question: </span>
+          {request.question}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Connect / Request sent + Cancel request / Accept + Decline / Connected (+ Remove connection).
  * `state` comes from the API (card, profile viewer context or a request list) and is re-read
  * from the server after every action, so the buttons always match what's stored.
- * `compact` (cards) leaves out removal, which lives on the profile and the connections page.
+ * `compact` (cards) leaves out removal, which lives on the profile and the connections page, and
+ * keeps Connect quiet so contacting someone isn't the loudest thing on a card.
+ * An incoming request is accepted only after its note has been seen: where the note isn't already
+ * shown next to these buttons (`noteShown`, the requests list), "Review request" reveals it first.
  */
 export function ConnectionActions({
   userId,
@@ -175,6 +229,7 @@ export function ConnectionActions({
   state,
   universityId,
   compact = false,
+  noteShown = false,
   className,
 }: {
   userId: string;
@@ -182,11 +237,24 @@ export function ConnectionActions({
   state: Partial<ConnectionFields>;
   universityId?: string | null;
   compact?: boolean;
+  noteShown?: boolean;
   className?: string;
 }) {
   const actions = useConnectionActions(userId, name);
   const [connectOpen, setConnectOpen] = useState(false);
   const [confirm, setConfirm] = useState<"decline" | "cancel" | "remove" | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewPanel = useRef<HTMLDivElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (reviewing) {
+      reviewPanel.current?.focus(); // land on the note that was just revealed
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      reviewButton.current?.focus(); // back where you were after hiding it
+    }
+  }, [reviewing]);
   const status = state.connection_status ?? "none";
   const requestId = state.pending_request_id ?? null;
   const connectionId = state.connection_id ?? null;
@@ -226,8 +294,8 @@ export function ConnectionActions({
         ) : null}
       </>
     );
-  } else if (status === "pending_incoming") {
-    body = requestId ? (
+  } else if (status === "pending_incoming" && requestId) {
+    const respondButtons = (
       <>
         <Button size={compact ? "sm" : "default"} disabled={responding} onClick={() => respond("accept")}>
           {responding && actions.respond.variables?.action === "accept" ? <Spinner /> : <Check />}
@@ -237,10 +305,47 @@ export function ConnectionActions({
           Decline{sr(`${name}'s request`)}
         </Button>
       </>
-    ) : null;
+    );
+    if (noteShown) {
+      body = respondButtons;
+    } else if (reviewing) {
+      body = (
+        <div
+          ref={reviewPanel}
+          role="region"
+          aria-label={`${name}'s request`}
+          tabIndex={-1}
+          className="w-full basis-full space-y-3 rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-medium">{name} wants to connect</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-my-1 -mr-1.5 h-7 px-2 text-muted-foreground"
+              onClick={() => {
+                returnFocus.current = true;
+                setReviewing(false);
+              }}
+            >
+              Hide{sr("request")}
+            </Button>
+          </div>
+          <RequestNote requestId={requestId} name={name} />
+          <div className="flex flex-wrap items-center gap-2">{respondButtons}</div>
+        </div>
+      );
+    } else {
+      body = (
+        // Replaced by the note it reveals, which takes focus.
+        <Button ref={reviewButton} variant={compact ? "outline" : "default"} size={compact ? "sm" : "default"} onClick={() => setReviewing(true)}>
+          <MailOpen /> Review request{sr(`from ${name}`)}
+        </Button>
+      );
+    }
   } else if (state.can_request) {
     body = (
-      <Button size={compact ? "sm" : "default"} onClick={() => setConnectOpen(true)}>
+      <Button variant={compact ? "outline" : "default"} size={compact ? "sm" : "default"} onClick={() => setConnectOpen(true)}>
         <UserPlus /> Connect{sr(`with ${name}`)}
       </Button>
     );
@@ -250,7 +355,7 @@ export function ConnectionActions({
   if (!body) return null;
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div className={cn("flex flex-wrap items-center gap-2", reviewing && !noteShown && "w-full basis-full", className)}>
       {body}
       {state.can_request ? (
         <ConnectDialog

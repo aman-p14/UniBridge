@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RegisterForm } from "@/components/auth/register-form";
 import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
@@ -11,15 +11,21 @@ import { StudentCard } from "@/components/students/student-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UniversityCard, universityMonogram } from "@/components/universities/university-card";
 import { UniversityDetailView } from "@/components/universities/university-detail";
+import { UniversityResults } from "@/components/universities/university-directory";
 import { api } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
 import type { Me, StudentCard as StudentCardData, UniversityCard as UniversityCardData, UniversityDetail } from "@/lib/api/types";
 
+let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => searchParams,
 }));
+
+beforeEach(() => {
+  searchParams = new URLSearchParams();
+});
 
 // Radix Checkbox measures itself with ResizeObserver, which jsdom doesn't implement.
 beforeAll(() => {
@@ -109,22 +115,71 @@ describe("StudentCard", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("labels demo accounts", () => {
-    wrap(<StudentCard card={card({ user: { ...card().user, is_demo: true } })} />);
+  it("labels demo accounts, quietly (the Students page explains the label once)", () => {
+    const { container } = wrap(<StudentCard card={card({ user: { ...card().user, is_demo: true } })} />);
     expect(screen.getByText("Demo account")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="badge"][data-variant="warning"]')).toBeNull();
   });
 
-  it("doesn't color a card by the member's id, or react to hover when the card itself isn't a link", () => {
+  it("keeps every reason to connect together in one box", () => {
+    wrap(
+      <StudentCard
+        card={card({
+          shared_interests: [{ id: "i1", slug: "ml", name: "Machine Learning", category: "academic" }],
+          shared_courses: [{ id: "c1", code: "CS 3345", title: "Data Structures" }],
+        } as Partial<StudentCardData>)}
+      />,
+    );
+    const box = screen.getByText("Relevance 60").closest("p")!.parentElement!;
+    expect(box).toHaveTextContent("Recommended because you both study Computer Science.");
+    expect(box).toHaveTextContent("Shared interests: Machine Learning");
+    expect(box).toHaveTextContent("Shared courses: CS 3345");
+  });
+
+  it("doesn't color a card by the member's id; only a card that leads somewhere reacts to hover", () => {
     const { container } = wrap(
       <>
         <StudentCard card={card()} />
         <StudentCard card={card({ user: { ...card().user, id: "someone-else-entirely", display_name: "Riley" } })} />
+        <StudentCard card={card({ user: { id: "user-3", display_name: "Hidden", is_demo: false, masked: true } })} />
       </>,
     );
-    const [first, second] = Array.from(container.querySelectorAll("article"));
+    const [first, second, masked] = Array.from(container.querySelectorAll("article"));
     expect(first!.className).toBe(second!.className);
-    expect(first!.className).not.toMatch(/hover:/);
+    expect(first!.className).toMatch(/hover:/); // the card opens the profile, so the hover is honest
+    expect(masked!.className).not.toMatch(/hover:/); // a masked member's card leads nowhere
     expect(container.querySelector('article > [aria-hidden="true"]')).toBeNull(); // no decorative strip
+  });
+
+  it("leads with who the person is, and makes their profile the card's destination", () => {
+    wrap(<StudentCard card={card()} />);
+    const heading = screen.getByRole("heading", { level: 3, name: "Maya" });
+    expect(within(heading).getByRole("link", { name: "Maya" })).toHaveAttribute("href", "/students/user-1");
+    expect(screen.getByText("Current student · UT Dallas · Computer Science")).toBeInTheDocument();
+    // Contact is secondary to reading the profile.
+    expect(screen.getByRole("button", { name: "Connect with Maya" })).toHaveAttribute("data-variant", "outline");
+  });
+
+  it("explains the relevance score as shared ground, not a rating of the person", () => {
+    wrap(<StudentCard card={card()} />);
+    const score = screen.getByText("Relevance 60");
+    expect(score.closest("p")).toHaveTextContent(
+      "Relevance 60 · from the major, courses, interests and path you share. It isn't a rating of Maya.",
+    );
+    expect(score.closest("p")!.closest("div")).toHaveTextContent("Recommended because you both study Computer Science.");
+  });
+
+  it("puts the academic year in the affiliation line and leaves out a bare 'Other'", () => {
+    const { rerender } = wrap(<StudentCard card={card({ academic_year: "junior" })} />);
+    expect(screen.getByText("Current student · UT Dallas · Computer Science · Third year")).toBeInTheDocument();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <TooltipProvider>
+          <StudentCard card={card({ academic_year: "other" })} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/Other/)).toBeNull();
   });
 });
 
@@ -235,12 +290,61 @@ describe("university pages tell the truth about what's there", () => {
     expect(within(first as HTMLElement).queryByText(/Demo data/)).toBeInTheDocument();
   });
 
-  it("invites the first question only where none has been asked", () => {
-    const { rerender } = render(<UniversityCard university={universityCard({ question_count: 0 })} />);
-    expect(screen.getByText("No verified students yet · Ask the first question")).toBeInTheDocument();
-    rerender(<UniversityCard university={universityCard({ question_count: 3 })} />);
+  it("shows the facts that exist instead of a row of zeros, and says when nobody has asked yet", () => {
+    const { container, rerender } = render(<UniversityCard university={universityCard({ major_count: 1, course_count: 0, question_count: 0 })} />);
+    expect(screen.getByText("1 major")).toBeInTheDocument();
+    expect(screen.getByText(/No questions yet/)).toBeInTheDocument();
     expect(screen.getByText("No verified students yet")).toBeInTheDocument();
-    expect(screen.queryByText(/Ask the first question/)).toBeNull();
+    expect(container.querySelector("dl")).toBeNull(); // no boxed stat table
+    expect(container.textContent).not.toMatch(/\b0\b/); // no zeros anywhere on the card
+    rerender(<UniversityCard university={universityCard({ question_count: 3 })} />);
+    expect(screen.getByText("19 majors · 13 courses · 3 questions")).toBeInTheDocument();
+    expect(screen.queryByText(/No questions yet/)).toBeNull();
+  });
+
+  it("marks demo data with a quiet caption, and explains it once for the whole directory", () => {
+    const { container } = render(<UniversityCard university={universityCard()} />);
+    expect(screen.getByText("Demo data")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="badge"]')).toBeNull(); // a caption, not a warning badge
+
+    const items = [universityCard(), universityCard({ id: "uni2", slug: "rice", name: "Rice University", short_name: "Rice" })];
+    const { unmount } = render(<UniversityResults page={{ items, total: 2, limit: 20, offset: 0 }} status={200} />);
+    expect(screen.getAllByText(/use sample information that hasn't been checked against official university sources/)).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull(); // nothing to clear yet
+    unmount();
+  });
+
+  it("offers Clear filters next to the results once anything is filtered", () => {
+    searchParams = new URLSearchParams("state=TX&has_contributors=true");
+    render(<UniversityResults page={{ items: [universityCard()], total: 1, limit: 20, offset: 0 }} status={200} />);
+    expect(screen.getByText("1 university")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute("href", "/universities");
+  });
+
+  it("puts asking first on a university page, with what exists summarized under the name", async () => {
+    mockUniversityLists();
+    wrapAs(
+      null,
+      <UniversityDetailView
+        university={universityDetail({
+          majors: [
+            { id: "m1", slug: "cs", name: "Computer Science", field: null },
+            { id: "m2", slug: "math", name: "Mathematics", field: null },
+          ],
+          counts: { verified_contributors: 0, questions: 3, courses: 13 },
+        })}
+      />,
+    );
+    expect(await screen.findByRole("link", { name: "Ask a question about UT Dallas" })).toHaveAttribute("href", "/questions/ask?university=ut-dallas");
+    expect(screen.getByText("2 majors · 13 courses · 3 questions")).toBeInTheDocument();
+    expect(screen.queryByText("At a glance")).toBeNull(); // the old card of big numbers, zeros included
+  });
+
+  it("says plainly in the summary when nobody has asked or verified yet", async () => {
+    mockUniversityLists();
+    wrapAs(null, <UniversityDetailView university={universityDetail({ majors: [{ id: "m1", slug: "cs", name: "Computer Science", field: null }] })} />);
+    const summary = (await screen.findByText("1 major")).closest("p")!;
+    expect(summary).toHaveTextContent("1 major · No questions yet · No verified students yet");
   });
 
   it("doesn't promise students behind the sign-in when nobody has verified yet", async () => {

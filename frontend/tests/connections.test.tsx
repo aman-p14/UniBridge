@@ -145,11 +145,11 @@ describe("ConnectionActions", () => {
     );
   });
 
-  it("pending incoming: Accept right away, Decline after confirming", async () => {
+  it("pending incoming, next to its note (the requests list): Accept right away, Decline after confirming", async () => {
     const patch = vi.spyOn(api, "PATCH").mockImplementation(() => ok({ id: "r1" }));
     vi.spyOn(api, "GET").mockImplementation(() => ok(state({ connection_status: "connected", connection_id: "c1", can_request: false })));
     const { user } = setup(
-      <ConnectionActions userId="maya" name="Maya" state={{ connection_status: "pending_incoming", pending_request_id: "r1" }} />,
+      <ConnectionActions userId="maya" name="Maya" noteShown state={{ connection_status: "pending_incoming", pending_request_id: "r1" }} />,
     );
     await user.click(screen.getByRole("button", { name: "Decline Maya's request" }));
     expect(await screen.findByRole("alertdialog", { name: "Decline Maya's request?" })).toBeInTheDocument();
@@ -162,6 +162,70 @@ describe("ConnectionActions", () => {
       }),
     );
     expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("pending incoming on a card or profile: the note is shown before Accept is offered", async () => {
+    const patch = vi.spyOn(api, "PATCH").mockImplementation(() => ok({ id: "r1" }));
+    vi.spyOn(api, "GET").mockImplementation(((path: string, init?: { params?: { query?: { direction?: string } } }) => {
+      if (path === "/api/v1/connections/requests" && init?.params?.query?.direction === "incoming") {
+        return ok({
+          items: [
+            {
+              id: "r1",
+              direction: "incoming",
+              status: "pending",
+              reason: "study_partner",
+              message: "Want to study for CS 3345 together?",
+              question: null,
+              university: null,
+              user: { id: "maya", display_name: "Maya", is_demo: false, masked: false },
+              created_at: new Date().toISOString(),
+              responded_at: null,
+              connection_id: null,
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        });
+      }
+      return ok(state({ connection_status: "connected", connection_id: "c1", can_request: false }));
+    }) as never);
+    const { user } = setup(
+      <ConnectionActions compact userId="maya" name="Maya" state={{ connection_status: "pending_incoming", pending_request_id: "r1" }} />,
+    );
+    // No one-click accept: the request has to be opened first.
+    expect(screen.queryByRole("button", { name: "Accept Maya's request" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review request from Maya" }));
+    let request = await screen.findByRole("region", { name: "Maya's request" });
+    expect(within(request).getByText("Maya wants to connect")).toBeInTheDocument();
+    expect(await within(request).findByText("Want to study for CS 3345 together?")).toBeInTheDocument();
+    expect(within(request).getByText(/Study partner/)).toBeInTheDocument();
+    expect(request).toHaveFocus();
+    // It can be put away again, and focus returns to where it was opened.
+    await user.click(within(request).getByRole("button", { name: "Hide request" }));
+    expect(screen.queryByRole("region", { name: "Maya's request" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review request from Maya" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Review request from Maya" }));
+    request = await screen.findByRole("region", { name: "Maya's request" });
+    await user.click(within(request).getByRole("button", { name: "Accept Maya's request" }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/v1/connections/requests/{request_id}", {
+        params: { path: { request_id: "r1" } },
+        body: { action: "accept" },
+      }),
+    );
+  });
+
+  it("keeps Connect quiet on cards (outline) and primary on profiles", () => {
+    const { rerender } = setup(<ConnectionActions compact userId="maya" name="Maya" state={state()} />);
+    expect(screen.getByRole("button", { name: "Connect with Maya" })).toHaveAttribute("data-variant", "outline");
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectionActions userId="maya" name="Maya" state={state()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Connect with Maya" })).toHaveAttribute("data-variant", "default");
   });
 
   it("connected: removal needs confirmation and isn't offered on compact cards", async () => {

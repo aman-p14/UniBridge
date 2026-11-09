@@ -125,13 +125,27 @@ components/
   `CampusIllustration` remains only in the clearly labelled marketing previews. No university photos
   or logos are stored or borrowed, and the CSP (`img-src 'self' data: blob:`) would block remote
   ones anyway. Solid colors only: no gradients, glass/blur or glow.
-* **Directory cards** show only real facts from the API: overview, location, majors/courses/Q&A
-  counts and verified students ready to help (or "No verified students yet · Ask the first
-  question"). Nothing is estimated or invented.
-* **Q&A topics**: `CategoryBadge` gives each category an icon and a tone by group (studies in
-  lavender, admissions/money/careers in sky, campus life in coral, General muted). Question cards
-  lead with the author (avatar + AuthorLine + time), then the title, excerpt, topic and university
-  chip, and an answer pill ("No answers yet" in coral, otherwise "N answers" in lavender).
+* **Directory cards** show only real facts from the API: overview, location, a facts line of the
+  counts that aren't zero ("19 majors · 13 courses · 3 questions", plus "No questions yet" when
+  none were asked) and verified students ready to help (or "No verified students yet"). Nothing is
+  estimated or invented, and no row of zeros is shown. Seeded universities carry a quiet
+  "Demo data" caption; the directory explains it once above the results.
+* **University pages** lead with the name, location and a one-line summary of what exists, with
+  "Ask a question" as the main header action (Save beside it). Courses list 5 at a time.
+* **Discovery filters**: on `/universities` and `/students?tab=search`, filters sit under the search
+  box from 1024px; below that a "Filters" button (with the number in use) opens them in a bottom
+  sheet (`components/shared/filter-sheet.tsx`). Fields render in one place at a time so ids stay
+  unique. Student filters show the essentials (university, major, sort, verified only) with the
+  rest under "More filters". "Clear filters" sits beside the result count whenever anything is set.
+* **Student cards** read: avatar and name (the heading, and a link stretched over the card to the
+  profile), affiliation line with the year, verification badge, headline, then the "why you might
+  connect" box with the relevance score explained as shared ground, not a rating. Connect is an
+  outline button. An incoming request is never accepted unseen: outside the requests list,
+  "Review request" reveals its reason and note above Accept and Decline.
+* **Q&A topics**: `CategoryBadge` shows each category as the same neutral label with its own icon.
+  Question cards lead with the author (avatar + AuthorLine + time), then the title (a link stretched
+  over the card), excerpt, topic and university chip, and an answer pill ("No answers yet" as a
+  neutral dashed outline, otherwise "N answers" in lavender).
 * **Motion**: short functional transitions (hover, focus, dialogs, accordions, skeleton pulse); no
   decorative entrance animations; respects `prefers-reduced-motion`.
 * **States**: every data view has loading (skeletons shaped like the content), empty (EmptyState with

@@ -1,7 +1,7 @@
 import { ArrowRight, Landmark, MapPin, Users } from "lucide-react";
 import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
+import { DemoCaption } from "@/components/shared/badges";
 import type { UniversityCard as UniversityCardData } from "@/lib/api/types";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,21 @@ export function UniversityMonogram({
   return universityMonogram(university) ?? <Landmark className={cn("size-5", iconClassName)} aria-hidden="true" />;
 }
 
+/**
+ * The catalog facts that exist, in plain words ("19 majors", "13 courses", "328 questions"). Zeros are
+ * left out: a row of zeros says nothing and drowned out the facts that do exist.
+ */
+export function universityFacts(counts: { majors?: number | null; courses?: number | null; questions?: number | null }): string[] {
+  const facts: string[] = [];
+  if (counts.majors) facts.push(pluralize(counts.majors, "major"));
+  if (counts.courses) facts.push(pluralize(counts.courses, "course"));
+  if (counts.questions) facts.push(pluralize(counts.questions, "question"));
+  return facts;
+}
+
+/** Facts joined so a separator never ends a line: each "·" stays with the item after it. */
+export const FACT_SEPARATOR = " · ";
+
 /** The logo stand-in's tile: one brand tint for every university (no color is picked per name). */
 export const MONOGRAM_TILE = "flex shrink-0 items-center justify-center bg-lavender font-heading font-bold text-primary-ink";
 
@@ -61,11 +76,8 @@ export function UniversityCard({
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const location = formatLocation(university);
   const contributors = university.verified_contributor_count ?? 0;
-  const stats = [
-    { label: university.major_count === 1 ? "Major" : "Majors", value: university.major_count ?? 0 },
-    { label: university.course_count === 1 ? "Course" : "Courses", value: university.course_count ?? 0 },
-    { label: "Q&A", value: university.question_count ?? 0 },
-  ];
+  const questions = university.question_count ?? 0;
+  const facts = universityFacts({ majors: university.major_count, courses: university.course_count, questions });
   return (
     // The whole card is the link, so the hover is earned; it stays a hint (border tint, Raised shadow)
     // with no lift or zoom.
@@ -90,7 +102,7 @@ export function UniversityCard({
                     {location}
                   </p>
                 ) : null}
-                {university.data_source === "demo_seed" ? <Badge variant="warning">Demo data</Badge> : null}
+                {university.data_source === "demo_seed" ? <DemoCaption>Demo data</DemoCaption> : null}
               </div>
             ) : null}
           </div>
@@ -99,27 +111,24 @@ export function UniversityCard({
           <p className="line-clamp-2 text-sm text-pretty text-muted-foreground">{university.overview}</p>
         ) : null}
         {/* Facts and footer sit at the bottom, so they line up across a row whatever the name's length. */}
-        <div className="mt-auto flex flex-col gap-3">
-          <dl className="grid grid-cols-3 divide-x rounded-lg border bg-background text-center">
-            {stats.map((stat) => (
-              <div key={stat.label} className="px-2 py-2">
-                <dt className="text-xs text-muted-foreground">{stat.label}</dt>
-                <dd className="font-heading font-semibold tabular-nums">{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-1">
+        <div className="mt-auto flex flex-col gap-3 border-t pt-3">
+          <p className="text-sm">
+            {facts.length > 0 ? <span className="tabular-nums">{facts.join(FACT_SEPARATOR)}</span> : null}
+            {questions === 0 ? (
+              <span className="text-muted-foreground">{facts.length > 0 ? FACT_SEPARATOR : null}No questions yet</span>
+            ) : null}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             {contributors > 0 ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-xs font-medium text-success">
                 <Users className="size-3.5" aria-hidden="true" />
                 {pluralize(contributors, "verified student")} ready to help
               </span>
             ) : (
-              <span className="text-xs text-muted-foreground">
-                {(university.question_count ?? 0) > 0 ? "No verified students yet" : "No verified students yet · Ask the first question"}
-              </span>
+              <span className="text-xs text-muted-foreground">No verified students yet</span>
             )}
-            <span className="inline-flex items-center gap-1 text-sm font-medium text-primary-ink">
+            {/* ml-auto keeps the link on the right even when the line above wraps. */}
+            <span className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary-ink">
               View university
               <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </span>
