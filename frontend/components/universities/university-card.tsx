@@ -65,6 +65,20 @@ export const FACT_SEPARATOR = " · ";
 /** The logo stand-in's tile: one brand tint for every university (no color is picked per name). */
 export const MONOGRAM_TILE = "flex shrink-0 items-center justify-center bg-lavender font-heading font-bold text-primary-ink";
 
+/**
+ * "3 verified students ready to help", in green because it was checked. Only for a real count above
+ * zero: it counts members a visitor could actually contact (verified, in student search, accepting
+ * requests), as the API's `verified_contributor_count` does.
+ */
+export function VerifiedStudentCount({ count, className }: { count: number; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-xs font-medium text-success", className)}>
+      <Users className="size-3.5" aria-hidden="true" />
+      {pluralize(count, "verified student")} ready to help
+    </span>
+  );
+}
+
 /** Directory card. Every number is a real count; members are counted only if a visitor could contact them. */
 export function UniversityCard({
   university,
@@ -120,10 +134,7 @@ export function UniversityCard({
           </p>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             {contributors > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-xs font-medium text-success">
-                <Users className="size-3.5" aria-hidden="true" />
-                {pluralize(contributors, "verified student")} ready to help
-              </span>
+              <VerifiedStudentCount count={contributors} />
             ) : (
               <span className="text-xs text-muted-foreground">No verified students yet</span>
             )}

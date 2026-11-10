@@ -31,25 +31,31 @@ export function VerificationBadge({
   affiliation,
   className,
   compact = false,
+  inert = false,
 }: {
   affiliation: AffiliationLike;
   className?: string;
   compact?: boolean;
+  /** Static: no tooltip and not focusable. For illustrations and examples whose text already says what the tooltip would. */
+  inert?: boolean;
 }) {
   const school = affiliation.university_short_name || affiliation.university_name;
   const fit = cn(FITS_CONTAINER, !compact && WRAPS, className);
   const text = compact ? "truncate" : "min-w-0 [overflow-wrap:anywhere]";
+  const focusable = inert ? undefined : 0;
   if (!affiliation.verified || !affiliation.verified_domain) {
+    const badge = (
+      <Badge variant="muted" className={fit} tabIndex={focusable}>
+        <CircleDashed aria-hidden="true" />
+        <span className={text}>
+          {compact ? "Self-reported" : `Self-reported · ${label(RELATIONSHIP_LABELS, affiliation.relationship)}`}
+        </span>
+      </Badge>
+    );
+    if (inert) return badge;
     return (
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant="muted" className={fit} tabIndex={0}>
-            <CircleDashed aria-hidden="true" />
-            <span className={text}>
-              {compact ? "Self-reported" : `Self-reported · ${label(RELATIONSHIP_LABELS, affiliation.relationship)}`}
-            </span>
-          </Badge>
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{badge}</TooltipTrigger>
         <TooltipContent className="max-w-64">
           This member says they’re connected to {school}, but hasn’t verified a university email.
         </TooltipContent>
@@ -58,16 +64,18 @@ export function VerificationBadge({
   }
   const when = affiliation.verified_at ? formatMonthYear(affiliation.verified_at) : null;
   const past = affiliation.verification_current === false;
+  const badge = (
+    <Badge variant="success" className={fit} tabIndex={focusable}>
+      <BadgeCheck aria-hidden="true" />
+      <span className={text}>
+        {compact ? "Verified email" : `Verified ${affiliation.verified_domain} email${when ? ` · ${when}` : ""}`}
+      </span>
+    </Badge>
+  );
+  if (inert) return badge;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant="success" className={fit} tabIndex={0}>
-          <BadgeCheck aria-hidden="true" />
-          <span className={text}>
-            {compact ? "Verified email" : `Verified ${affiliation.verified_domain} email${when ? ` · ${when}` : ""}`}
-          </span>
-        </Badge>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
       <TooltipContent className="max-w-72">
         {past ? "Confirmed" : "This member confirmed"} access to a {affiliation.verified_domain} email
         address{when ? ` in ${when}` : ""}. UniBridge isn’t affiliated with or endorsed by{" "}

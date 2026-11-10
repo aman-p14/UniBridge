@@ -87,9 +87,10 @@ changes; its docs are in `frontend/node_modules/next/dist/docs/`. Commands need 
 
 ## 5. Honesty & privacy rules in UI
 
-* No fabricated testimonials, statistics, partnerships, endorsements or ratings. Illustrative
-  previews on marketing pages carry a visible "Illustrative preview" label and use clearly
-  fictional sample names.
+* No fabricated testimonials, statistics, partnerships, endorsements or ratings. Examples on
+  marketing pages carry a visible "Example · sample data" label, use clearly fictional names marked
+  "(example)" and the `sample.edu` domain, and follow the real interface. The homepage shows live
+  data only, apart from its labelled badge example.
 * University facts show `SourceLabel` with their `data_source`.
 * Verification wording is exact: "Verified utdallas.edu email · Mar 2026", or "Self-reported".
   Never "Verified student".

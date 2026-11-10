@@ -3,16 +3,14 @@ import type { ReactNode } from "react";
 import { Container } from "@/components/layout/container";
 import { cn } from "@/lib/utils";
 
+// Lavender is kept for one meaning on marketing pages: verification and privacy.
 const TONES = {
   plain: "",
-  white: "border-y bg-card",
-  sky: "bg-sky/60",
   lavender: "bg-lavender/70",
 } as const;
 
 export function Section({
   id,
-  eyebrow,
   title,
   description,
   children,
@@ -22,7 +20,6 @@ export function Section({
   action,
 }: {
   id?: string;
-  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   children: ReactNode;
@@ -42,10 +39,17 @@ export function Section({
           )}
         >
           <div className={cn("max-w-2xl space-y-3", align === "center" && "mx-auto")}>
-            {eyebrow ? <p className="text-sm font-semibold text-primary-ink">{eyebrow}</p> : null}
             <h2 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{title}</h2>
             {description ? (
-              <p className="text-base text-pretty text-muted-foreground sm:text-lg">{description}</p>
+              <p
+                className={cn(
+                  "text-base text-pretty sm:text-lg",
+                  // On a tint, secondary text takes the foreground's hue rather than gray.
+                  tone === "lavender" ? "text-foreground/80" : "text-muted-foreground",
+                )}
+              >
+                {description}
+              </p>
             ) : null}
           </div>
           {action ? <div className="shrink-0">{action}</div> : null}
@@ -56,8 +60,8 @@ export function Section({
   );
 }
 
-/** Small label for marketing mock-ups so nobody mistakes them for real data. */
-export function IllustrativeLabel({ className }: { className?: string }) {
+/** Marks illustrations built from sample data, so nobody mistakes them for real people or numbers. */
+export function ExampleLabel({ className, children = "Example · sample data" }: { className?: string; children?: string }) {
   return (
     <span
       className={cn(
@@ -65,7 +69,12 @@ export function IllustrativeLabel({ className }: { className?: string }) {
         className,
       )}
     >
-      Illustrative preview · sample data
+      {children}
     </span>
   );
+}
+
+/** The sign-in panel's label. It keeps its wording until that panel is reworked (redesign Phase 5). */
+export function IllustrativeLabel({ className }: { className?: string }) {
+  return <ExampleLabel className={className}>Illustrative preview · sample data</ExampleLabel>;
 }

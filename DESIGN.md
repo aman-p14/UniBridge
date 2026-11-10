@@ -335,7 +335,7 @@ Components should feel crisp and trustworthy: clear edges, predictable sizes and
 - **Destructive:** Red text on a light red tint, not a solid red block.
 
 ### Chips
-- **Style:** Fully rounded, 20px tall, 12px medium text, in brand, sky, coral, success, warning, info and muted tints. Filter chips on the landing page are white, 32px tall, with a hairline border.
+- **Style:** Fully rounded, 20px tall, 12px medium text, in brand, sky, coral, success, warning, info and muted tints.
 - **State:** Filter chips tint lavender on hover. Status badges are not interactive unless they open a tooltip.
 
 ### Cards / Containers
@@ -387,7 +387,7 @@ Leads with who asked (avatar, name, affiliation, time), then the title and excer
 
 ### Known Drift
 The shipped frontend predates this direction in these places. Don't copy these patterns into new work. They stay until someone chooses to change them.
-- **Pastel backgrounds:** Sky and lavender section bands (`components/marketing/section.tsx`), tinted card banners (`components/universities/university-card.tsx`, `components/students/student-card.tsx`) and the lavender sign-in panel (`app/(auth)/layout.tsx`).
-- **Large corners:** Cards at about 17px across the app, and panels at about 22px in the hero preview, How it works previews, closing call to action and first-question art.
-- **Floating decorative cards:** The hero preview (`components/marketing/app-preview.tsx`), How it works previews (`components/marketing/journey.tsx`), the sign-in panel preview, the sample students on the landing page (`components/marketing/sections.tsx`) and the generic campus scene (`components/universities/campus-illustration.tsx`). The mock-ups are labelled as illustrative, but they are still decoration.
+- **Pastel backgrounds:** The lavender sign-in panel (`app/(auth)/layout.tsx`). Marketing pages keep one lavender band each on purpose, for verification and privacy (`components/marketing/section.tsx`).
+- **Large corners:** Cards at about 17px across the app, and panels at about 22px in the sign-in preview and first-question art.
+- **Floating decorative cards:** The sign-in panel preview. How it works keeps labelled examples of the real interface (`components/marketing/journey.tsx`), flat on the page, because that page exists to explain the product. The homepage has none: its hero lists real universities.
 - **Hover lift:** University cards move up 2px and take the Floating shadow on hover, which is stronger than a hint.

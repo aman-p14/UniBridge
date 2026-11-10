@@ -32,7 +32,7 @@ Next.js (App Router, TypeScript strict) · React · Tailwind CSS v4 (CSS-first t
 app/
 ├── layout.tsx                 Root: fonts, ThemeProvider, QueryProvider, Toaster
 ├── (public)/layout.tsx        SiteHeader (auth-aware) + SiteFooter
-│   ├── page.tsx               Landing (spec §7, 12 sections)
+│   ├── page.tsx               Landing: search + the directory's real universities, questions, verification and privacy, FAQ
 │   ├── how-it-works/
 │   ├── universities/          Directory: search + filters (SSR first page)
 │   ├── universities/[slug]/   Detail: facts (with source labels), majors, courses, Q&A section, students CTA
@@ -76,7 +76,7 @@ components/
 ├── shared/        EmptyState, LoadingSkeleton(s), ErrorState, VerificationBadge, DemoBadge, UserAvatar,
 │                  Pagination, SearchInput, ConfirmDialog, ReportDialog, RelativeTime, SourceLabel
 ├── universities/  UniversityCard, UniversitySearch, UniversityFilters, SaveUniversityButton,
-│                  UniversityPicker (combobox), CampusIllustration (generic SVG campus scene)
+│                  UniversityPicker (combobox)
 ├── students/      StudentCard, StudentProfile, MatchingExplanation, StudentFilters, InterestSelector,
 │                  SkillSelector, CoursePicker
 ├── connections/   ConnectionRequestDialog, RequestCard, ConnectionCard
@@ -85,7 +85,7 @@ components/
 │                  and tone), FirstQuestion (empty state), QuestionsDirectory, QuestionDetailView
 │                  (AnswerItem, AnswerComposer, QuestionEditor), AskQuestionForm, UniversityQuestions,
 │                  ContributionsCard (data: hooks/use-questions.ts)
-├── marketing/     Hero, AppPreview, landing sections, Journey + JourneyNav (How it works)
+├── marketing/     Hero, UniversityPanel (real listings), BadgeExample, landing sections, Journey + JourneyNav (How it works)
 ├── notifications/ NotificationBell, NotificationItem
 ├── profile/       ProfileCompletion, ProfileForm, AffiliationManager, VerifyEmailDialog
 ├── onboarding/    Wizard steps
@@ -121,8 +121,7 @@ components/
   University cards and pages show a monogram tile in lavender beside the name; member cards show an
   initials avatar. A university monogram is a confirmed abbreviation (listed in
   `university-card.tsx`) or the university's own one-word short name; otherwise the tile shows a
-  building icon, never generated initials. Real university pages carry no banner or drawn campus;
-  `CampusIllustration` remains only in the clearly labelled marketing previews. No university photos
+  building icon, never generated initials. No page carries a banner or a drawn campus scene. No university photos
   or logos are stored or borrowed, and the CSP (`img-src 'self' data: blob:`) would block remote
   ones anyway. Solid colors only: no gradients, glass/blur or glow.
 * **Directory cards** show only real facts from the API: overview, location, a facts line of the
@@ -167,9 +166,12 @@ show inline alerts or toasts with friendly copy.
 
 ## Honesty rules for UI content
 
-No testimonials, statistics, partnerships, endorsements or ratings that aren't real. Landing-page,
-How it works and sign-in previews use illustrative UI with sample people marked "(sample)" and a
-visible "Illustrative preview · sample data" label. University facts show their
+No testimonials, statistics, partnerships, endorsements or ratings that aren't real. The landing
+page shows only live data (its university panel and counts come from the API, with no summed
+"verified students" total, which could count a member twice); its one example, the verification
+badge, is the real `VerificationBadge` with `sample.edu` and an "Example · sample data" label. How it
+works previews follow the real interface, name sample people "(example)" and carry the same label;
+the sign-in panel keeps "Illustrative preview · sample data" until it is reworked. University facts show their
 `data_source` ("Demo data, not yet verified against official sources"). Verification badges always say
 exactly what was verified and when.
 
