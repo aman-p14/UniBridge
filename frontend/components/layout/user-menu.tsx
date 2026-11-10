@@ -42,8 +42,15 @@ export function UserMenu({ me }: { me: Me }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-lg" className="rounded-full" aria-label="Account menu">
-          <UserAvatar name={me.display_name} seed={me.id} size="sm" />
+        {/*
+          Named by its text, not aria-label: the initials are the only visible text, and a label that
+          doesn't contain them fails "label in name" (WCAG 2.5.3). They're decorative, so they're hidden.
+        */}
+        <Button variant="ghost" size="icon-lg" className="rounded-full">
+          <span className="flex" aria-hidden="true">
+            <UserAvatar name={me.display_name} seed={me.id} size="sm" />
+          </span>
+          <span className="sr-only">Account menu</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
