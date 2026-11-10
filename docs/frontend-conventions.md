@@ -93,7 +93,10 @@ changes; its docs are in `frontend/node_modules/next/dist/docs/`. Commands need 
 * University facts show `SourceLabel` with their `data_source`.
 * Verification wording is exact: "Verified utdallas.edu email · Mar 2026", or "Self-reported".
   Never "Verified student".
-* Match scores are labelled "Relevance score", never "compatibility" or a percentage claim.
+* Match scores are never shown as a number, a percentage or "compatibility": they only order
+  results. Cards say what is shared instead ("3 things in common"), counted from the API's
+  `match_reasons` and shared courses and interests; complementary matches such as mentorship
+  aren't counted as shared.
 * Answers show "Student experience, not official information"; helpful marks read
   "Marked helpful by the asker".
 * Never display other members' emails. Never render user content as HTML

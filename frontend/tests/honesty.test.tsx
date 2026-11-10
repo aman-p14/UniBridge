@@ -74,12 +74,19 @@ const affiliation = {
   verified_at: "2026-03-14T12:00:00Z",
 };
 
+/** A complete course reference, as the API sends it. */
+function courseRef(id: string, code: string, title: string) {
+  const [subject = "", number = ""] = code.split(" ");
+  return { id, code, title, subject, number, university_id: "uni1", data_source: "demo_seed" as const };
+}
+
 function card(overrides: Partial<StudentCardData> = {}): StudentCardData {
   return {
     user: { id: "user-1", display_name: "Maya", headline: "CS junior", is_demo: false, masked: false, affiliation },
     affiliation,
     match_score: 60,
     match_explanation: "Recommended because you both study Computer Science.",
+    match_reasons: [{ type: "same_major", label: "You both study Computer Science" }],
     can_request: true,
     can_ask_question: true,
     connection_status: "none",
@@ -101,10 +108,10 @@ describe("verification wording (frontend conventions §5)", () => {
 });
 
 describe("StudentCard", () => {
-  it("calls the score a relevance score, never compatibility", () => {
+  it("describes what you share in words, never as a score, percentage or compatibility", () => {
     wrap(<StudentCard card={card()} />);
-    expect(screen.getByText("Relevance 60")).toBeInTheDocument();
-    expect(screen.queryByText(/compatib|%/i)).not.toBeInTheDocument();
+    expect(screen.getByText("1 thing in common")).toBeInTheDocument();
+    expect(screen.queryByText(/relevance|60|compatib|%/i)).not.toBeInTheDocument(); // the score only orders results
     expect(screen.getByRole("link", { name: /View profile/ })).toHaveAttribute("href", "/students/user-1");
   });
 
@@ -126,11 +133,11 @@ describe("StudentCard", () => {
       <StudentCard
         card={card({
           shared_interests: [{ id: "i1", slug: "ml", name: "Machine Learning", category: "academic" }],
-          shared_courses: [{ id: "c1", code: "CS 3345", title: "Data Structures" }],
+          shared_courses: [courseRef("c1", "CS 3345", "Data Structures")],
         } as Partial<StudentCardData>)}
       />,
     );
-    const box = screen.getByText("Relevance 60").closest("p")!.parentElement!;
+    const box = screen.getByText("3 things in common").parentElement!;
     expect(box).toHaveTextContent("Recommended because you both study Computer Science.");
     expect(box).toHaveTextContent("Shared interests: Machine Learning");
     expect(box).toHaveTextContent("Shared courses: CS 3345");
@@ -160,13 +167,38 @@ describe("StudentCard", () => {
     expect(screen.getByRole("button", { name: "Connect with Maya" })).toHaveAttribute("data-variant", "outline");
   });
 
-  it("explains the relevance score as shared ground, not a rating of the person", () => {
-    wrap(<StudentCard card={card()} />);
-    const score = screen.getByText("Relevance 60");
-    expect(score.closest("p")).toHaveTextContent(
-      "Relevance 60 · from the major, courses, interests and path you share. It isn't a rating of Maya.",
+  it("counts only what you actually share, from the API's reasons and shared lists", () => {
+    const { rerender } = wrap(
+      <StudentCard
+        card={card({
+          match_reasons: [
+            { type: "same_major", label: "You both study Computer Science" },
+            { type: "shared_courses", label: "2 shared courses: CS 3345 and CS 4349" },
+            { type: "same_academic_year", label: "You're both juniors" },
+            { type: "mentorship", label: "Offers the mentorship you're looking for" }, // complementary, not shared
+          ],
+          shared_courses: [courseRef("c1", "CS 3345", "Data Structures"), courseRef("c2", "CS 4349", "Algorithms")],
+          shared_interests: [],
+        } as Partial<StudentCardData>)}
+      />,
     );
-    expect(score.closest("p")!.closest("div")).toHaveTextContent("Recommended because you both study Computer Science.");
+    // Major + two courses + year = 4; mentorship isn't something in common.
+    expect(screen.getByText("4 things in common")).toBeInTheDocument();
+    // Nothing shared (a mentorship match alone, or no reasons): no count is shown at all.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <TooltipProvider>
+          <StudentCard
+            card={card({
+              match_score: 20,
+              match_explanation: null,
+              match_reasons: [{ type: "mentorship", label: "Offers the mentorship you're looking for" }],
+            })}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/in common/)).toBeNull();
   });
 
   it("puts the academic year in the affiliation line and leaves out a bare 'Other'", () => {
@@ -338,6 +370,56 @@ describe("university pages tell the truth about what's there", () => {
     expect(await screen.findByRole("link", { name: "Ask a question about UT Dallas" })).toHaveAttribute("href", "/questions/ask?university=ut-dallas");
     expect(screen.getByText("2 majors · 13 courses · 3 questions")).toBeInTheDocument();
     expect(screen.queryByText("At a glance")).toBeNull(); // the old card of big numbers, zeros included
+  });
+
+  it("links the verified-student count to those students, and says who is counted", async () => {
+    const withVerified = universityDetail({ counts: { verified_contributors: 4, questions: 3, courses: 13 } });
+    mockUniversityLists();
+    const { unmount } = wrapAs(null, <UniversityDetailView university={withVerified} />);
+    // Visitors go to this page's students section (which explains what they need to see them).
+    expect(await screen.findByRole("link", { name: "4 verified students to talk to" })).toHaveAttribute("href", "#students-heading");
+    expect(
+      screen.getByText(/counted only if they verified a university email as a current student or alum, chose to appear in student search, and accept connection requests/),
+    ).toBeInTheDocument();
+    unmount();
+
+    // Verified members go straight to the full list of verified students there.
+    vi.spyOn(api, "GET").mockImplementation(((path: string) => {
+      if (path === "/api/v1/universities/{slug}") return ok(withVerified);
+      if (path.endsWith("/students") || path === "/api/v1/questions" || path.endsWith("/courses")) {
+        return ok({ items: [], total: 0, limit: 10, offset: 0 });
+      }
+      throw new Error(`unexpected GET ${path}`);
+    }) as never);
+    wrapAs({}, <UniversityDetailView university={withVerified} />);
+    expect(await screen.findByRole("link", { name: "4 verified students to talk to" })).toHaveAttribute(
+      "href",
+      "/students?tab=search&university=ut-dallas&verified_only=true",
+    );
+  });
+
+  it("keeps the course list short at first, with a clear way to see them all", async () => {
+    const courseRow = (n: number) => ({ course: { id: `c${n}`, code: `CS ${3300 + n}`, title: `Course ${n}`, pending_review: false }, student_count: 0 });
+    const limits: number[] = [];
+    vi.spyOn(api, "GET").mockImplementation(((path: string, init?: { params?: { query?: { limit?: number } } }) => {
+      if (path === "/api/v1/questions") return ok({ items: [], total: 0, limit: 10, offset: 0 });
+      if (path.endsWith("/courses")) {
+        const limit = init?.params?.query?.limit ?? 0;
+        limits.push(limit);
+        return ok({ items: Array.from({ length: Math.min(limit, 13) }, (_, i) => courseRow(i + 1)), total: 13, limit, offset: 0 });
+      }
+      throw new Error(`unexpected GET ${path}`);
+    }) as never);
+    const { user } = { user: (await import("@testing-library/user-event")).default.setup() };
+    wrapAs(null, <UniversityDetailView university={universityDetail()} />);
+    const showAll = await screen.findByRole("button", { name: "Show all 13 courses" });
+    expect(screen.getAllByText(/^CS 33\d\d$/)).toHaveLength(5);
+    await user.click(showAll);
+    expect(await screen.findByText("CS 3313")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CS 33\d\d$/)).toHaveLength(13);
+    expect(limits).toEqual([5, 100]);
+    await user.click(screen.getByRole("button", { name: "Show fewer courses" }));
+    expect(await screen.findByRole("button", { name: "Show all 13 courses" })).toBeInTheDocument();
   });
 
   it("says plainly in the summary when nobody has asked or verified yet", async () => {

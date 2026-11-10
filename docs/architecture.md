@@ -177,8 +177,8 @@ trusted verification of the candidate's membership in that university (unless
 | Shared interests | 20 | `min(1, shared/3)` × weight |
 | Similar academic journey | 20 | Transfer↔transfer (10), transferred from the viewer's current university (5), mentorship complement, i.e. seeking↔offering (5), same academic year (5); capped at 20 |
 
-Results carry `match_score` (labelled "relevance score", explicitly *not* a compatibility
-percentage), structured `match_reasons`, and a sentence such as *"Recommended because you both
+Results carry `match_score` (used only to order results; the frontend never shows the number,
+and it is explicitly *not* a compatibility percentage), structured `match_reasons`, and a sentence such as *"Recommended because you both
 study Computer Science, share an interest in Artificial Intelligence, and this student has
 transfer experience."*
 

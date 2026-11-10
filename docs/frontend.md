@@ -139,7 +139,9 @@ components/
   rest under "More filters". "Clear filters" sits beside the result count whenever anything is set.
 * **Student cards** read: avatar and name (the heading, and a link stretched over the card to the
   profile), affiliation line with the year, verification badge, headline, then the "why you might
-  connect" box with the relevance score explained as shared ground, not a rating. Connect is an
+  connect" box: how many things you share ("3 things in common", counted only from shared
+  attributes the API reports), the reason sentence, then the shared interests and courses. The
+  relevance score only orders results and is never shown. Connect is an
   outline button. An incoming request is never accepted unseen: outside the requests list,
   "Review request" reveals its reason and note above Accept and Decline.
 * **Q&A topics**: `CategoryBadge` shows each category as the same neutral label with its own icon.

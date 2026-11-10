@@ -40,8 +40,13 @@ import { toastError } from "@/lib/forms";
 import { DATA_SOURCE_LABELS, label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
-// A short first look; the search box and pagination reach the rest.
+// A short first look; "Show all" lists the rest (up to the API's page maximum, then pages).
 const COURSES_PAGE_SIZE = 5;
+const COURSES_ALL = 100;
+
+/** What the verified-student count includes (backend `verified_contributor_count_stmt`). */
+const VERIFIED_COUNT_NOTE =
+  "Verified students are counted only if they verified a university email as a current student or alum, chose to appear in student search, and accept connection requests.";
 
 /**
  * Where majors and course listings came from. Only data from official sources is called the
@@ -234,7 +239,7 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
   return (
     <section aria-labelledby="students-heading" className="space-y-4">
       <div>
-        <h2 id="students-heading" className="text-xl font-semibold">Students you can contact</h2>
+        <h2 id="students-heading" className="scroll-mt-24 text-xl font-semibold">Students you can contact</h2>
         <p className="text-sm text-muted-foreground">
           Verified students who opted in to discovery. Badges show exactly what was verified.
         </p>
@@ -247,8 +252,9 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
 function UniversityCourses({ university }: { university: UniversityDetail }) {
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const term = useDebouncedValue(q.trim(), 250);
-  const params = { q: term || undefined, limit: COURSES_PAGE_SIZE, offset };
+  const params = { q: term || undefined, limit: showAll ? COURSES_ALL : COURSES_PAGE_SIZE, offset };
   const courses = useQuery({
     queryKey: qk.universities.courses(university.id, params),
     queryFn: () =>
@@ -307,7 +313,21 @@ function UniversityCourses({ university }: { university: UniversityDetail }) {
               </li>
             ))}
           </ul>
-          <Pagination total={courses.data.total} limit={courses.data.limit} offset={courses.data.offset} onChange={setOffset} />
+          {/* Compact by default; the full list on request. Pages only past the API's 100-item maximum. */}
+          {showAll ? (
+            <Pagination total={courses.data.total} limit={courses.data.limit} offset={courses.data.offset} onChange={setOffset} />
+          ) : null}
+          {courses.data.total > COURSES_PAGE_SIZE ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowAll(!showAll);
+                setOffset(0);
+              }}
+            >
+              {showAll ? "Show fewer courses" : `Show all ${courses.data.total} courses`}
+            </Button>
+          ) : null}
         </>
       )}
     </section>
@@ -326,22 +346,31 @@ function UniversitySummary({ university }: { university: UniversityDetail }) {
     questions: university.counts.questions,
   });
   const verified = university.counts.verified_contributors;
+  const { data: me } = useMeAfterHydration();
+  // Verified members go straight to the full list; everyone else to this page's students section,
+  // which shows them or explains what's needed to see them.
+  const studentsHref = me?.email_verified
+    ? `/students?tab=search&university=${encodeURIComponent(university.slug)}&verified_only=true`
+    : "#students-heading";
   return (
-    <p className="text-sm">
-      {facts.length > 0 ? <span className="tabular-nums">{facts.join(FACT_SEPARATOR)}</span> : null}
-      {university.counts.questions === 0 ? (
-        <span className="text-muted-foreground">{facts.length > 0 ? FACT_SEPARATOR : null}No questions yet</span>
-      ) : null}
-      {FACT_SEPARATOR}
-      {verified > 0 ? (
-        <span className="font-medium whitespace-nowrap text-success">
-          <BadgeCheck className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />
-          {pluralize(verified, "verified student")} to talk to
-        </span>
-      ) : (
-        <span className="text-muted-foreground">No verified students yet</span>
-      )}
-    </p>
+    <div className="space-y-1">
+      <p className="text-sm">
+        {facts.length > 0 ? <span className="tabular-nums">{facts.join(FACT_SEPARATOR)}</span> : null}
+        {university.counts.questions === 0 ? (
+          <span className="text-muted-foreground">{facts.length > 0 ? FACT_SEPARATOR : null}No questions yet</span>
+        ) : null}
+        {FACT_SEPARATOR}
+        {verified > 0 ? (
+          <Link href={studentsHref} className="font-medium whitespace-nowrap text-success underline-offset-4 hover:underline">
+            <BadgeCheck className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />
+            {pluralize(verified, "verified student")} to talk to
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">No verified students yet</span>
+        )}
+      </p>
+      <p className="text-xs text-pretty text-muted-foreground">{VERIFIED_COUNT_NOTE}</p>
+    </div>
   );
 }
 

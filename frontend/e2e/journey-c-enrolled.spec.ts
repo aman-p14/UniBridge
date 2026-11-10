@@ -34,7 +34,8 @@ test("Journey C: an enrolled student builds a profile, discovers peers and gets 
   // 1-2. Dashboard with peers at the student's university.
   await expect(page.getByRole("heading", { level: 1, name: "Welcome, Casey" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Suggested peers at UT Dallas" })).toBeVisible();
-  await expect(page.getByText(/Relevance \d+/).first()).toBeVisible();
+  // What they share, in words (the relevance score only orders the suggestions).
+  await expect(page.getByText(/^\d+ things? in common$/).first()).toBeVisible();
 
   // 3-4. View and edit the profile; the changes persist.
   await page.goto("/profile");
