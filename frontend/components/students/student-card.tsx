@@ -46,6 +46,20 @@ export function MemberIdentity({ user, size = "md" }: { user: UserSummary; size?
   );
 }
 
+// Shared attributes that count once each (courses and interests are counted from their lists).
+const SHARED_ONCE = new Set(["same_major", "same_academic_year", "transfer_experience", "transferred_from_your_university"]);
+
+/**
+ * How many things you and this member actually have in common, counted from what the API says you
+ * share: each shared course and interest, plus a shared major, academic year, transfer experience or
+ * university. Mentorship is a complementary match, not something shared, so it isn't counted (it still
+ * appears in the explanation). The relevance score itself only orders results; it isn't shown.
+ */
+export function thingsInCommon(card: Pick<StudentCardData, "match_reasons" | "shared_courses" | "shared_interests">): number {
+  const once = new Set((card.match_reasons ?? []).map((reason) => reason.type).filter((type) => SHARED_ONCE.has(type)));
+  return (card.shared_courses?.length ?? 0) + (card.shared_interests?.length ?? 0) + once.size;
+}
+
 /**
  * Discovery result (search, recommendations, university students). It reads in the order people
  * decide: who (avatar, name), what they are and what was verified, why you might connect, then what
@@ -68,9 +82,9 @@ export function StudentCard({
   // The year joins the affiliation line; "Other" says nothing on its own, so it's left out.
   const year = card.academic_year && card.academic_year !== "other" ? label(ACADEMIC_YEAR_LABELS, card.academic_year) : null;
   const details = [affiliationLine(affiliation), year].filter(Boolean).join(" · ");
-  const firstName = user.display_name.split(/\s+/)[0] ?? user.display_name;
   const sharedInterests = card.shared_interests ?? [];
   const sharedCourses = card.shared_courses ?? [];
+  const common = thingsInCommon(card);
   return (
     <article
       className={cn(
@@ -105,9 +119,12 @@ export function StudentCard({
         </div>
       ) : null}
       {!user.masked && user.headline ? <p className="line-clamp-2 text-sm text-pretty text-muted-foreground">{user.headline}</p> : null}
-      {/* Every reason to connect in one place: the explanation, what's shared, then the score. */}
-      {card.match_explanation || card.match_score > 0 || sharedInterests.length > 0 || sharedCourses.length > 0 ? (
+      {/* Every reason to connect in one place: how much you share, the explanation, then the specifics. */}
+      {card.match_explanation || common > 0 ? (
         <div className="space-y-1.5 rounded-lg bg-sky/70 p-3 text-sm">
+          {common > 0 ? (
+            <p className="text-xs font-semibold text-primary-ink">{common === 1 ? "1 thing" : `${common} things`} in common</p>
+          ) : null}
           {card.match_explanation ? (
             <p className="flex gap-2 text-pretty">
               <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
@@ -124,13 +141,6 @@ export function StudentCard({
             <p className="text-pretty">
               <span className="text-muted-foreground">Shared courses: </span>
               {sharedCourses.map((course) => course.code).join(", ")}
-            </p>
-          ) : null}
-          {/* The score explained where it's shown, as what it measures: overlap, not the person. */}
-          {card.match_score > 0 ? (
-            <p className="text-xs text-pretty text-muted-foreground">
-              <span className="font-medium text-foreground">Relevance {card.match_score}</span> · from the major, courses,
-              interests and path you share. It isn&apos;t a rating of {firstName}.
             </p>
           ) : null}
         </div>
