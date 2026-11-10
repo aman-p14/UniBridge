@@ -1,309 +1,38 @@
-import {
-  ArrowRight,
-  BadgeCheck,
-  BookOpen,
-  Compass,
-  EyeOff,
-  Flag,
-  GraduationCap,
-  HandHeart,
-  Lightbulb,
-  Lock,
-  MessageCircle,
-  MessagesSquare,
-  Search,
-  ShieldCheck,
-  UserPlus,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Flag, Lock, MessageCircle, ShieldCheck, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { Container } from "@/components/layout/container";
+import { BadgeExample } from "@/components/marketing/badge-example";
 import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
-import { IllustrativeLabel, Section } from "@/components/marketing/section";
+import { StartActions, VerifyEmailLink } from "@/components/marketing/member-aware";
+import { Section } from "@/components/marketing/section";
+import { loadDirectory, noneAvailable } from "@/components/marketing/university-panel";
 import { FirstQuestion } from "@/components/questions/first-question";
 import { QuestionCard } from "@/components/questions/question-card";
 import { GridSkeleton } from "@/components/shared/states";
-import { UniversityCard } from "@/components/universities/university-card";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { safeServerData, serverApi } from "@/lib/api/server";
-import type { UniversityCard as UniversityCardData } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
-// One brand tint for icon tiles. The only exception means something: coral marks reporting, as it
-// does on the Report action itself.
-function IconTile({ icon: Icon, report = false, className }: { icon: LucideIcon; report?: boolean; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-lg",
-        report ? "bg-coral-soft text-coral-ink" : "bg-lavender text-primary-ink",
-        className,
-      )}
-    >
-      <Icon className="size-5" aria-hidden="true" />
-    </span>
-  );
+/* ── What students are asking (real questions only; an invitation when there are none) ───── */
+
+const QUESTIONS_SHOWN = 3;
+
+/** Answered questions first (each group keeps the API's order), so the proof is a question that got an answer. */
+export function answeredFirst<T extends { answer_count?: number | null }>(questions: T[]): T[] {
+  const answered = (question: T) => ((question.answer_count ?? 0) > 0 ? 1 : 0);
+  return [...questions].sort((a, b) => answered(b) - answered(a));
 }
-
-function Feature({ icon, title, body, report }: { icon: LucideIcon; title: string; body: string; report?: boolean }) {
-  return (
-    <div className="flex gap-4">
-      <IconTile icon={icon} report={report} />
-      <div className="space-y-1">
-        <h3 className="font-heading font-semibold">{title}</h3>
-        <p className="text-sm leading-relaxed text-muted-foreground">{body}</p>
-      </div>
-    </div>
-  );
-}
-
-/* ── University discovery (real directory data) ─────────────────────────────────────────── */
-
-const QUICK_FILTERS = [
-  { href: "/universities?has_contributors=true", label: "Has verified students" },
-  { href: "/universities?state=TX", label: "In Texas" },
-  { href: "/universities?sort=contributors", label: "Most students to talk to" },
-  { href: "/universities?sort=name", label: "A–Z" },
-];
-
-const FEATURED_COUNT = 6;
-
-/** Most to show first: students to talk to, then questions, then courses (ties keep the API's order). */
-function byContent(a: UniversityCardData, b: UniversityCardData): number {
-  return (
-    (b.verified_contributor_count ?? 0) - (a.verified_contributor_count ?? 0) ||
-    (b.question_count ?? 0) - (a.question_count ?? 0) ||
-    (b.course_count ?? 0) - (a.course_count ?? 0)
-  );
-}
-
-async function FeaturedUniversities() {
-  // The API sorts only by students to talk to; while nobody is verified that leaves every
-  // university tied, so fetch a full page (the API's maximum) and rank by content here.
-  const { data } = await safeServerData(
-    serverApi.GET("/api/v1/universities", { params: { query: { limit: 100, sort: "contributors" } } }),
-  );
-  const items = [...(data?.items ?? [])].sort(byContent).slice(0, FEATURED_COUNT);
-  if (items.length === 0) {
-    return (
-      <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
-        The directory didn&apos;t load just now.{" "}
-        <Link href="/universities" className="font-medium text-primary-ink hover:underline">
-          Open the university directory
-        </Link>
-        .
-      </p>
-    );
-  }
-  return (
-    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((university) => (
-        <li key={university.id}>
-          <UniversityCard university={university} headingLevel={3} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function UniversitiesShowcase() {
-  return (
-    <Section
-      id="universities"
-      align="left"
-      eyebrow="Explore universities"
-      title="Find the right fit, and see where every fact comes from"
-      description="Each university page has course listings, public Q&A and the students you can talk to, and labels the source of its facts. Pages marked “Demo data” haven't been checked against official sources yet."
-      action={
-        <Button variant="outline" asChild>
-          <Link href="/universities">
-            Browse all universities <ArrowRight className="size-4" />
-          </Link>
-        </Button>
-      }
-    >
-      <nav aria-label="Quick university filters" className="mb-6">
-        <ul className="flex flex-wrap gap-2">
-          {QUICK_FILTERS.map((filter) => (
-            <li key={filter.href}>
-              <Link
-                href={filter.href}
-                className="inline-flex h-8 items-center rounded-full border bg-card px-3.5 text-sm font-medium shadow-xs transition-colors hover:border-primary/40 hover:bg-lavender/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                {filter.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <Suspense fallback={<GridSkeleton count={3} />}>
-        <FeaturedUniversities />
-      </Suspense>
-    </Section>
-  );
-}
-
-/* ── How it works: Discover → Connect → Communicate ─────────────────────────────────────── */
-
-const STEPS: { icon: LucideIcon; verb: string; title: string; body: string }[] = [
-  { icon: Search, verb: "Discover", title: "Explore universities", body: "Browse university facts labelled by source, course listings and questions answered by students." },
-  { icon: Users, verb: "Connect", title: "Meet the right students", body: "Find people by major, courses and interests, see why they're relevant, and send a request with context." },
-  { icon: MessageCircle, verb: "Communicate", title: "Talk and build community", body: "Message once connected, ask and answer in public, and help the next class when you're there." },
-];
-
-export function HowItWorksSteps() {
-  return (
-    <Section
-      id="how-it-works"
-      tone="white"
-      eyebrow="How it works"
-      title="From curious to connected in three steps"
-      description="UniBridge is built around one outcome: a useful, safe conversation with someone who knows the answer."
-    >
-      <ol className="grid gap-5 md:grid-cols-3">
-        {STEPS.map((step, index) => (
-          <li key={step.title} className="relative rounded-xl border bg-background p-6">
-            <div className="flex items-center gap-3">
-              <IconTile icon={step.icon} />
-              <span className="text-sm font-semibold text-primary-ink">
-                Step {index + 1} · {step.verb}
-              </span>
-            </div>
-            <h3 className="mt-5 font-heading text-lg font-semibold">{step.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-            {index < STEPS.length - 1 ? (
-              <span
-                className="absolute top-1/2 -right-[1.625rem] z-10 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full border bg-card text-primary-ink shadow-xs md:flex"
-                aria-hidden="true"
-              >
-                <ArrowRight className="size-4" />
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      <p className="mt-8 text-center">
-        <Link href="/how-it-works" className="inline-flex items-center gap-1 text-sm font-medium text-primary-ink underline-offset-4 hover:underline">
-          See the whole journey <ArrowRight className="size-3.5" aria-hidden="true" />
-        </Link>
-      </p>
-    </Section>
-  );
-}
-
-/* ── Student networking (illustrative profiles) ─────────────────────────────────────────── */
-
-const SAMPLE_STUDENTS = [
-  { initials: "PS", name: "Priya S. (sample)", school: "Sample State University", major: "Computer Science", year: "Sophomore", interests: ["Cybersecurity", "Hackathons"], verified: true, banner: "bg-lavender", avatar: "bg-sky" },
-  { initials: "JM", name: "Jordan M. (sample)", school: "Sample Tech", major: "Software Engineering", year: "Senior", interests: ["Mentoring", "Startups"], verified: true, banner: "bg-sky", avatar: "bg-lavender" },
-  { initials: "SL", name: "Sam L. (sample)", school: "Sample State University", major: "Biology", year: "Prospective", interests: ["Pre-med", "Research"], verified: false, banner: "bg-coral-soft", avatar: "bg-lavender" },
-];
-
-function SampleProfileCard({ student }: { student: (typeof SAMPLE_STUDENTS)[number] }) {
-  return (
-    <div className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-      <div className={cn("h-12", student.banner)} />
-      <div className="flex flex-1 flex-col gap-3 px-4 pb-4">
-        <span className={cn("-mt-6 flex size-12 items-center justify-center rounded-full border-2 border-card font-heading font-semibold text-primary-ink", student.avatar)}>
-          {student.initials}
-        </span>
-        <div>
-          <p className="font-heading font-semibold">{student.name}</p>
-          <p className="text-sm text-muted-foreground">{student.school}</p>
-          <p className="text-sm text-muted-foreground">
-            {student.major} · {student.year}
-          </p>
-        </div>
-        {student.verified ? (
-          <Badge variant="success">
-            <BadgeCheck /> Verified sample.edu email
-          </Badge>
-        ) : (
-          <Badge variant="muted">Self-reported · Prospective</Badge>
-        )}
-        <div className="flex flex-wrap gap-1.5">
-          {student.interests.map((interest, index) => (
-            <Badge key={interest} variant={index === 0 ? "brand" : "sky"}>
-              {interest}
-            </Badge>
-          ))}
-        </div>
-        <span className="mt-auto inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-primary/40 text-sm font-medium text-primary-ink">
-          <UserPlus className="size-4" /> Connect
-        </span>
-      </div>
-    </div>
-  );
-}
-
-const MATCH_REASONS = [
-  ["Same major", "Majors are shared across universities, so intended and current majors match."],
-  ["Relevant courses", "Students who took the courses you're taking or planning."],
-  ["Shared interests", "From AI and research to music and fitness."],
-  ["Similar journey", "Transfer paths, mentorship and academic year."],
-];
-
-export function StudentNetworking() {
-  return (
-    <Section
-      id="students"
-      eyebrow="Student networking"
-      title="Meet students who've been where you're going"
-      description="Recommendations come from what you share, with a plain-language reason. No black box, and no compatibility scores pretending to be science."
-    >
-      <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.35fr]">
-        <div className="space-y-6">
-          <ul className="space-y-4">
-            {MATCH_REASONS.map(([title, body]) => (
-              <li key={title} className="flex gap-3">
-                <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary-ink" aria-hidden="true" />
-                <span className="text-sm">
-                  <span className="font-semibold">{title}.</span> <span className="text-muted-foreground">{body}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="grid gap-4 rounded-xl border bg-card p-5 shadow-xs">
-            <Feature icon={UserPlus} title="Requests with context" body="Every request says why, so you can decide quickly. Decline freely; cool-downs stop repeat asks." />
-            <Feature icon={MessageCircle} title="Messaging after acceptance" body="No unsolicited messages from strangers. Conversations open only when both people agree." />
-            <Feature icon={EyeOff} title="Discovery is opt-in" body="You appear in student search only if you turn it on, and you choose who can see your profile." />
-          </div>
-          <Button asChild>
-            <MeetStudentsLink>
-              Meet students <ArrowRight className="size-4" />
-            </MeetStudentsLink>
-          </Button>
-        </div>
-        <div aria-hidden="true">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {SAMPLE_STUDENTS.map((student) => (
-              <SampleProfileCard key={student.initials} student={student} />
-            ))}
-          </div>
-          <div className="mt-3 flex justify-end">
-            <IllustrativeLabel />
-          </div>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-/* ── Questions & conversations (real questions only; an invitation when there are none) ───── */
 
 async function RecentQuestions() {
   const { data } = await safeServerData(
-    serverApi.GET("/api/v1/questions", { params: { query: { limit: 3, sort: "activity" } } }),
+    serverApi.GET("/api/v1/questions", { params: { query: { limit: 12, sort: "activity" } } }),
   );
   if (!data) {
     return (
@@ -328,11 +57,13 @@ async function RecentQuestions() {
   }
   return (
     <ul className="grid gap-5 lg:grid-cols-3">
-      {data.items.map((question) => (
-        <li key={question.id}>
-          <QuestionCard question={question} />
-        </li>
-      ))}
+      {answeredFirst(data.items)
+        .slice(0, QUESTIONS_SHOWN)
+        .map((question) => (
+          <li key={question.id}>
+            <QuestionCard question={question} />
+          </li>
+        ))}
     </ul>
   );
 }
@@ -341,15 +72,13 @@ export function QuestionsShowcase() {
   return (
     <Section
       id="questions"
-      tone="sky"
       align="left"
-      eyebrow="Questions & answers"
-      title="Ask in public, learn from everyone"
-      description="Real questions about universities, courses and student life, answered by students from their own experience. Answers are personal experiences, not official information, and we say so on every answer."
+      title="What students are asking"
+      description="Real questions about universities, courses and student life, answered from students’ own experience. Answers aren’t official information, and every answer says so."
       action={
         <Button variant="outline" asChild>
           <Link href="/questions">
-            Browse questions <ArrowRight className="size-4" />
+            Browse all questions <ArrowRight className="size-4" />
           </Link>
         </Button>
       }
@@ -361,56 +90,33 @@ export function QuestionsShowcase() {
   );
 }
 
-/* ── Before and after you enroll ───────────────────────────────────────────────────────── */
+/* ── Verification and privacy ──────────────────────────────────────────────────────────── */
 
-export function AudienceBenefits() {
-  return (
-    <Section
-      eyebrow="Before and after you enroll"
-      title="One account for your whole student journey"
-      description="Start as a prospective student, keep your account when you enroll, and give back as an alum. You can be enrolled at one school while exploring another."
-    >
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="rounded-xl border bg-card p-6 shadow-xs sm:p-7">
-          <Badge variant="brand">Prospective students</Badge>
-          <h3 className="mt-4 text-xl font-semibold">Make your decision with real context</h3>
-          <div className="mt-6 grid gap-5">
-            <Feature icon={Compass} title="See where every fact comes from" body="University information is labelled with its source, kept separate from student opinions." />
-            <Feature icon={Users} title="Talk to current students" body="Find students in your intended major who opted in to help, including transfer and international students." />
-            <Feature icon={MessagesSquare} title="Ask in public, learn from everyone" body="Questions and answers stay public so the next student benefits too." />
-          </div>
-        </div>
-        <div className="rounded-xl border bg-card p-6 shadow-xs sm:p-7">
-          <Badge variant="sky">Current students & alumni</Badge>
-          <h3 className="mt-4 text-xl font-semibold">Find your people on campus</h3>
-          <div className="mt-6 grid gap-5">
-            <Feature icon={BookOpen} title="Classmates by course" body="Meet people taking the same courses for study groups and projects." />
-            <Feature icon={GraduationCap} title="Collaborators and teammates" body="Match on skills, interests and goals: hackathons, research, side projects." />
-            <Feature icon={HandHeart} title="Help the next class" body="Answer questions and mentor when you have time. Pause requests whenever you need." />
-          </div>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-/* ── Trust, verification & privacy ─────────────────────────────────────────────────────── */
-
-const TRUST_ITEMS: { icon: LucideIcon; title: string; body: string; report?: boolean }[] = [
-  { icon: BadgeCheck, title: "What a badge means", body: "A badge means the member confirmed access to a university email at that domain, and when. It isn't an endorsement by the university." },
-  { icon: EyeOff, title: "We never show your university email", body: "We keep only the domain and a one-way fingerprint, never the address itself." },
-  { icon: Lock, title: "Private by default", body: "Profile visibility, per-affiliation privacy, course visibility and opt-in discovery are all yours to control." },
-  { icon: Flag, title: "Block and report anytime", body: "Moderators review reports. For message reports you choose exactly which messages to share.", report: true },
+// Each rule is something the product enforces (privacy defaults, required request reasons, the
+// 30-day decline cool-down, messaging only after acceptance, moderation).
+const PRIVACY_RULES: { icon: LucideIcon; text: string; report?: boolean }[] = [
+  { icon: Lock, text: "Profiles are private by default. You appear in student search only if you turn it on." },
+  {
+    icon: UserPlus,
+    text: "Every connection request says why it was sent. Decline without explaining: they aren’t told, and can’t send you another request for 30 days.",
+  },
+  { icon: MessageCircle, text: "Messages open only after you accept a request." },
+  { icon: Flag, text: "Block or report anyone, at any time. Moderators review reports.", report: true },
 ];
 
-export function TrustPoints({ className }: { className?: string }) {
+/** The privacy rules that make contacting someone safe, in one card. */
+export function PrivacyRules({ className, columns = false }: { className?: string; columns?: boolean }) {
   return (
-    <div className={cn("grid gap-5 sm:grid-cols-2", className)}>
-      {TRUST_ITEMS.map((item) => (
-        <div key={item.title} className="rounded-xl border bg-card p-6 shadow-xs">
-          <Feature icon={item.icon} report={item.report} title={item.title} body={item.body} />
-        </div>
-      ))}
+    <div className={cn("rounded-xl border bg-card p-5 shadow-xs sm:p-6", className)}>
+      <h3 className="font-heading text-lg font-semibold">Before anyone can message you</h3>
+      <ul className={cn("mt-4 grid gap-4 text-sm", columns && "lg:grid-cols-2 lg:gap-x-8")}>
+        {PRIVACY_RULES.map(({ icon: Icon, text, report }) => (
+          <li key={text} className="flex gap-3">
+            <Icon className={cn("mt-0.5 size-4 shrink-0", report ? "text-coral-ink" : "text-primary-ink")} aria-hidden="true" />
+            <span className="text-pretty">{text}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -427,80 +133,100 @@ export function TrustFootnote({ className }: { className?: string }) {
   );
 }
 
-export function TrustSection() {
+const TEXT_LINK =
+  "inline-flex min-h-11 items-center gap-1.5 font-medium text-primary-ink underline-offset-4 hover:underline sm:min-h-0";
+
+/**
+ * Where to go from here. "Find students to talk to" appears only when someone can actually be
+ * contacted: while nobody is available, it would lead through sign-up to an empty search.
+ */
+export function VerificationActions({ studentsAvailable }: { studentsAvailable: boolean }) {
   return (
+    <ul className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap sm:gap-y-2">
+      {studentsAvailable ? (
+        <li>
+          <MeetStudentsLink className={TEXT_LINK}>
+            Find students to talk to <ArrowRight className="size-4" aria-hidden="true" />
+          </MeetStudentsLink>
+        </li>
+      ) : null}
+      <li>
+        <VerifyEmailLink className={TEXT_LINK}>
+          Verify your university email <ArrowRight className="size-4" aria-hidden="true" />
+        </VerifyEmailLink>
+      </li>
+      <li>
+        <Link href="/how-it-works#verification" className={TEXT_LINK}>
+          How verification works <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
+/** Reads the same directory load as the hero's panel (one request), so both always agree. */
+async function LoadedVerificationActions() {
+  const directory = await loadDirectory();
+  return <VerificationActions studentsAvailable={directory ? !noneAvailable(directory.universities) : false} />;
+}
+
+/** The homepage's one tinted band: what a badge says, and the rules that protect you. */
+export function VerificationSection() {
+  return (
+    // Not "verification": How it works owns that id (the footer links to it), and Next keeps a page
+    // mounted after navigating away, so the same id on both would send the hash to the hidden one.
     <Section
       id="trust"
       tone="lavender"
-      eyebrow="Trust & safety"
+      align="left"
       title="Verification that says exactly what it means"
-      description="Students should be able to trust who they're talking to, and trust that their information stays theirs."
+      description="Students verify by confirming a code or link sent to their university email. Their badge then shows that email’s domain and the month it was confirmed, and nothing more."
     >
-      <TrustPoints />
-      <TrustFootnote className="mt-8" />
+      {/* Each column keeps its own height; the actions sit under the rules they relate to. */}
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+        <BadgeExample />
+        <div className="space-y-5">
+          <PrivacyRules />
+          {/* Until the directory is known, show the actions that are true either way. */}
+          <Suspense fallback={<VerificationActions studentsAvailable={false} />}>
+            <LoadedVerificationActions />
+          </Suspense>
+          <TrustFootnote className="text-left text-foreground/80" />
+        </div>
+      </div>
     </Section>
   );
 }
 
-/* ── FAQ ───────────────────────────────────────────────────────────────────────────────── */
+/* ── Questions, answered, and how to start ─────────────────────────────────────────────── */
 
+// Questions the sections above don't already answer: messaging rules and the status of answers are
+// stated where they apply (the verification band and the questions section), so they aren't repeated here.
 const FAQS = [
   ["Is UniBridge affiliated with universities?", "No. UniBridge is an independent student community. Verification badges confirm a member had access to a university email address. They don't imply the university endorses anyone."],
   ["Who can see my profile?", "You choose: all members, only your verified university community, or only your connections. You appear in student search only if you turn discovery on, and each university affiliation can be public or private."],
-  ["Can strangers message me?", "No. Messages open only after you accept a connection request. You can pause requests, decline without explanation, block, and report."],
   ["Do I need a university email?", "Not to join. Prospective students can use a personal email. Current students and alumni can verify a university email to earn a badge, and we never display that address."],
-  ["Are answers official information?", "No. Answers are personal experiences from students. Always confirm requirements, deadlines and costs with the university."],
   ["What does it cost?", "UniBridge is free for students during the pilot. We will never sell personal data or monetize private conversations."],
 ];
 
-export function Faq() {
+/** The FAQ, then one place to act. Shared by the homepage and How it works. */
+/** `id` must differ per page (How it works links to "#faq"; the homepage uses its own). */
+export function StartSection({ id = "faq" }: { id?: string }) {
   return (
-    <Section id="faq" eyebrow="FAQ" title="Questions, answered">
-      <Accordion type="single" collapsible className="mx-auto max-w-3xl rounded-xl border bg-card px-5 shadow-xs">
-        {FAQS.map(([question, answer]) => (
-          <AccordionItem key={question} value={question}>
-            <AccordionTrigger className="text-left text-base">{question}</AccordionTrigger>
-            <AccordionContent className="text-muted-foreground">{answer}</AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
-    </Section>
-  );
-}
-
-/* ── Final call to action ──────────────────────────────────────────────────────────────── */
-
-export function FinalCta() {
-  return (
-    <section className="py-16 sm:py-20">
-      <Container>
-        <div className="flex flex-col gap-8 rounded-2xl bg-primary px-6 py-12 text-primary-foreground sm:px-12 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl space-y-3">
-            <h2 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-              Your next great question deserves a real answer
-            </h2>
-            <p className="text-lg">
-              Join UniBridge to explore universities and connect with students who’ve been where
-              you’re going.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-            <Button size="xl" className="bg-card text-primary-ink shadow-none hover:bg-lavender" asChild>
-              <Link href="/register">
-                Create your free account <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-            <Button
-              size="xl"
-              variant="ghost"
-              className="border border-primary-foreground/70 text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground"
-              asChild
-            >
-              <Link href="/universities">Browse universities</Link>
-            </Button>
-          </div>
+    <Section id={id} align="left" title="Questions, answered">
+      <div className="max-w-3xl">
+        <Accordion type="single" collapsible className="rounded-xl border bg-card px-5 shadow-xs">
+          {FAQS.map(([question, answer]) => (
+            <AccordionItem key={question} value={question}>
+              <AccordionTrigger className="text-left text-base">{question}</AccordionTrigger>
+              <AccordionContent className="text-muted-foreground">{answer}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+        <div className="mt-10 border-t pt-8">
+          <StartActions />
         </div>
-      </Container>
-    </section>
+      </div>
+    </Section>
   );
 }

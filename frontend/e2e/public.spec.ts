@@ -149,6 +149,39 @@ test("university discovery: search, filters, sorting, empty state and detail pag
   await expect(page.getByText("No courses match")).toBeVisible();
 });
 
+test("the homepage leads with search and the directory's real universities, on phones too", async ({ page }) => {
+  const api = (await (await fetch(`${API_URL}/api/v1/universities?limit=100`)).json()) as { items: { name: string }[]; total: number };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Search universities" })).toBeVisible();
+
+  // Every listed university is one the API knows, and the first is on the first phone screen.
+  const panel = page.getByRole("region", { name: "Universities in the directory" });
+  const links = panel.getByRole("listitem").getByRole("link");
+  await expect(links.first()).toBeVisible();
+  const names = await links.allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  for (const name of names) expect(api.items.map((u) => u.name)).toContain(name);
+  const first = await links.first().boundingBox();
+  expect(first!.y + first!.height).toBeLessThanOrEqual(844);
+
+  // Real totals only: no summed "verified students" figure, and no sample people.
+  const summary = panel.locator("p").first();
+  await expect(summary).toContainText(`${api.total} universities`);
+  expect(await summary.textContent()).not.toMatch(/verified/i);
+  await expect(page.getByText(/\(sample\)/)).toHaveCount(0);
+
+  // The one example is labelled, and the details are a link away.
+  await expect(page.getByText("Example · sample data")).toBeVisible();
+  await page.locator("#trust").getByRole("link", { name: "How verification works" }).click();
+  await expect(page).toHaveURL(/\/how-it-works#verification$/);
+  // Next keeps the homepage mounted (hidden), so ids must not repeat across the two pages.
+  await expect(page.locator("#verification")).toHaveCount(1);
+  await expect(page.locator("#verification")).toBeInViewport();
+  // Student search needs an account, so visitors are sent to sign-up rather than a sign-in wall.
+  await expect(page.getByRole("link", { name: /Meet students/ })).toHaveAttribute("href", "/register?next=%2Fstudents");
+});
+
 test("unknown universities and routes show the not-found page", async ({ page, guard }) => {
   await page.goto("/universities/no-such-university");
   await expect(page.getByRole("heading", { name: "We couldn’t find that page" })).toBeVisible();

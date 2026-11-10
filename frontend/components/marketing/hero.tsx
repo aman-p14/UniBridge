@@ -1,100 +1,49 @@
-import { ArrowRight, BadgeCheck, Lock, MessageCircle } from "lucide-react";
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
-import { AppPreview } from "@/components/marketing/app-preview";
-import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
+import { UniversityPanel, UniversityPanelSkeleton } from "@/components/marketing/university-panel";
 import { UniversitySearch } from "@/components/universities/university-search";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { safeServerData, serverApi } from "@/lib/api/server";
-
-const TRUST_POINTS = [
-  { icon: BadgeCheck, text: "University email verification" },
-  { icon: Lock, text: "Private by default" },
-  { icon: MessageCircle, text: "Messages only after you connect" },
-];
 
 /**
- * Social proof from live directory data only: nothing is shown that the database doesn't say,
- * zero counts are left out, and nothing renders if the API is unavailable.
+ * Says what you can do and what verification shows, without implying verified students already
+ * exist: the panel beside it states the real counts.
  */
-async function SocialProof() {
-  const [universities, questions] = await Promise.all([
-    safeServerData(serverApi.GET("/api/v1/universities", { params: { query: { limit: 100 } } })),
-    safeServerData(serverApi.GET("/api/v1/questions", { params: { query: { limit: 1 } } })),
-  ]);
-  const verified = (universities.data?.items ?? []).reduce((sum, u) => sum + (u.verified_contributor_count ?? 0), 0);
-  const facts = [
-    { count: universities.data?.total ?? 0, label: (n: number) => (n === 1 ? "university" : "universities") },
-    { count: verified, label: (n: number) => (n === 1 ? "verified student ready to help" : "verified students ready to help") },
-    { count: questions.data?.total ?? 0, label: (n: number) => (n === 1 ? "question asked" : "questions asked") },
-  ].filter((fact) => fact.count > 0);
-  if (facts.length === 0) return null;
-  return (
-    <ul aria-label="In the directory now" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-      {facts.map((fact) => (
-        <li key={fact.label(2)}>
-          <span className="font-semibold text-foreground tabular-nums">{fact.count.toLocaleString()}</span>{" "}
-          {fact.label(fact.count)}
-        </li>
-      ))}
-    </ul>
-  );
-}
+export const HERO_LEAD =
+  "Explore universities, ask questions, and connect with students. When a student has verified a university email, you’ll see exactly what was checked before you connect.";
 
+/**
+ * Search first, then real universities: the panel lists the directory's own listings and counts, so
+ * the first screen shows the product working rather than a picture of it. On phones the panel follows
+ * the search directly.
+ */
 export function Hero() {
   return (
     <section className="border-b bg-card">
-      <Container size="wide" className="grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:py-20">
-        <div className="min-w-0 space-y-7">
-          <p className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-sm font-medium text-muted-foreground">
-            <span className="size-2 rounded-full bg-coral" aria-hidden="true" />
-            Now in pilot with students in Texas
-          </p>
+      {/*
+        The default container, like every section below and the footer, so the page has one left edge.
+        The text starts at the top and the panel hangs beside it, so reading starts with the headline.
+      */}
+      <Container className="grid gap-8 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-start lg:gap-12 lg:py-14">
+        <div className="min-w-0 space-y-6 lg:pt-6">
           <div className="space-y-4">
-            <h1 className="text-4xl leading-[1.1] font-bold tracking-tight text-balance sm:text-5xl">
+            {/* One size down between 1024 and 1280px, where the column is too narrow for the first line. */}
+            <h1 className="text-4xl leading-[1.1] font-bold tracking-tight text-balance sm:text-5xl lg:text-4xl xl:text-5xl">
               <span className="block">Discover Your University.</span>{" "}
               <span className="block text-primary-ink">Find Your People.</span>
             </h1>
-            <p className="max-w-xl text-lg text-pretty text-muted-foreground">
-              Connect with real students, explore authentic university experiences, and build
-              meaningful connections before and after you enroll.
+            <p className="max-w-xl text-lg text-pretty text-muted-foreground">{HERO_LEAD}</p>
+          </div>
+          <div className="max-w-xl space-y-3">
+            <UniversitySearch placeholder="University, city or state" />
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span className="size-2 shrink-0 rounded-full bg-coral" aria-hidden="true" />
+              Now in pilot with students in Texas
             </p>
           </div>
-          <UniversitySearch className="max-w-xl" />
-          <div className="space-y-3">
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="xl" asChild>
-                <Link href="/universities">
-                  Explore Universities <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-              <Button size="xl" variant="outline" asChild>
-                <MeetStudentsLink>Meet Students</MeetStudentsLink>
-              </Button>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              New here?{" "}
-              <Link href="/register" className="font-medium text-primary-ink underline-offset-4 hover:underline">
-                Create a free profile
-              </Link>{" "}
-              so students with your major and interests can find you.
-            </p>
-          </div>
-          <Suspense fallback={<Skeleton className="h-5 w-72 max-w-full" />}>
-            <SocialProof />
-          </Suspense>
-          <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-5 text-sm text-muted-foreground">
-            {TRUST_POINTS.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-2">
-                <Icon className="size-4 text-primary-ink" aria-hidden="true" /> {text}
-              </li>
-            ))}
-          </ul>
         </div>
-        <AppPreview />
+        <Suspense fallback={<UniversityPanelSkeleton />}>
+          <UniversityPanel />
+        </Suspense>
       </Container>
     </section>
   );
