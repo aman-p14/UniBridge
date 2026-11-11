@@ -138,7 +138,7 @@ export function QuestionCard({
         <Link
           href={`/questions/${question.id}`}
           className={cn(
-            "after:absolute after:inset-0 after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50",
+            "after:absolute after:inset-0 after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus",
             row ? "focus-visible:after:ring-inset" : "after:rounded-xl",
           )}
         >

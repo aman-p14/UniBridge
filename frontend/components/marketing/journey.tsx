@@ -297,7 +297,7 @@ export function JourneyNav() {
           <li key={link.href}>
             <a
               href={link.href}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border sm:h-9 bg-card px-3 text-sm font-medium transition-colors duration-150 hover:border-primary/40 hover:bg-lavender/60 hover:text-primary-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="inline-flex h-11 items-center gap-2 rounded-lg border sm:h-9 bg-card px-3 text-sm font-medium transition-colors duration-150 hover:border-primary/40 hover:bg-lavender/60 hover:text-primary-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
             >
               {link.step ? (
                 <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">

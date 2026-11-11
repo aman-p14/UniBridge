@@ -53,6 +53,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  /* Keyboard focus, always at full strength (never ring/50): 4.5–5.0:1 light, 6.7–8.0:1 dark (WCAG 1.4.11). */
+  --color-focus: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -205,11 +207,27 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus;
+  }
+  /* Anything without its own focus style (plain links, the skip link) gets a solid 2px outline. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
   }
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
+    /* Focused elements and anchors scroll clear of the sticky 64px header (WCAG 2.4.11/2.4.12). */
+    scroll-padding-top: 5rem;
+  }
+  /* …and clear of the phone tab bar, except in an open conversation, where it's hidden. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+    html:has([data-thread-open]) {
+      scroll-padding-bottom: 0;
+    }
   }
   body {
     @apply bg-background text-foreground antialiased;

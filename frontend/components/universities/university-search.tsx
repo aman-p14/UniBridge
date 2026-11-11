@@ -96,7 +96,7 @@ export function UniversitySearch({
     <div className={cn("relative w-full", className)}>
       <div
         className={cn(
-          "flex items-center gap-2 rounded-lg border border-input bg-card pr-2 pl-4 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25",
+          "flex items-center gap-2 rounded-lg border border-input bg-card pr-2 pl-4 focus-within:border-ring focus-within:ring-2 focus-within:ring-focus",
           size === "lg" ? "h-14" : "h-11",
         )}
       >

@@ -43,7 +43,7 @@ export function ChoiceCards<T extends string>({
               else onChange(on ? value.filter((item) => item !== choice.value) : [...value, choice.value]);
             }}
             className={cn(
-              "flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none",
               on && "border-primary bg-brand-soft/60 hover:bg-brand-soft/80",
             )}
           >

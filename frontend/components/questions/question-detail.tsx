@@ -107,7 +107,7 @@ function AnswerItem({ question, answer, signedIn }: { question: QuestionDetail; 
       id={`answer-${answer.id}`}
       tabIndex={-1}
       aria-label={`Answer by ${answer.author?.display_name ?? "a former member"}`}
-      className={cn("scroll-mt-24 space-y-3 rounded-xl border bg-card p-4 shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-5", answer.is_accepted && "border-success/60")}
+      className={cn("scroll-mt-24 space-y-3 rounded-xl border bg-card p-4 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-focus sm:p-5", answer.is_accepted && "border-success/60")}
     >
       {answer.is_accepted ? (
         <p className="inline-flex items-center gap-1.5 text-sm font-medium text-success">

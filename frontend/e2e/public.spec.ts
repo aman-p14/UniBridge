@@ -187,9 +187,16 @@ test("unknown universities and routes show the not-found page", async ({ page, g
   await expect(page.getByRole("heading", { name: "We couldn’t find that page" })).toBeVisible();
   await expect(page).toHaveTitle(/University not found/);
   guard.allow(/\/no-such-route$/);
+  // Exactly one main landmark, so screen-reader users and the skip link can reach the content.
+  await expect(page.getByRole("main")).toHaveCount(1);
   const response = await page.goto("/no-such-route");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "We couldn’t find that page" })).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
 });
 
 test("labels and the skip link target the visible page after client-side navigation", async ({ page }) => {
