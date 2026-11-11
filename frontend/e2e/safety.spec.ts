@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { apiJson, apiSend, createMember, field, grantRole, PASSWORD, signIn, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
+import { watchHydration, withUrl } from "./support/diagnostics";
 
 type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: string[] };
 
@@ -10,9 +11,10 @@ async function member(browser: Browser, tag: string, name: string, allowed: RegE
   const context = await browser.newContext();
   const page = await context.newPage();
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchHydration(page);
+  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });
   page.on("response", (r) => {
     const url = r.url();

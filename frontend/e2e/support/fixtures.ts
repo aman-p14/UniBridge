@@ -1,9 +1,12 @@
 import { expect, test as base } from "@playwright/test";
 
+import { flushHydrationEvidence, watchHydration, withUrl } from "./diagnostics";
+
 /**
  * Every test fails on unexpected browser problems: uncaught exceptions, console errors or
  * warnings (hydration mismatches show up here), and HTTP responses >= 400. Tests that provoke
- * an error on purpose declare it first with `guard.allow(/pattern/)`.
+ * an error on purpose declare it first with `guard.allow(/pattern/)`. Each recorded error carries the
+ * page URL, and hydration errors also attach the page HTML and a screenshot (`./diagnostics`).
  */
 export interface Guard {
   allow: (pattern: RegExp) => void;
@@ -29,15 +32,16 @@ export const test = base.extend<{ guard: Guard }>({
       // Signed-out visitors' `/auth/me` check answers 401 by design (useMe treats it as "nobody").
       const allowed: RegExp[] = [/\/api\/v1\/auth\/me$/];
       const problems: string[] = [];
+      watchHydration(page);
       page.on("console", (message) => {
         if (message.type() !== "error" && message.type() !== "warning") return;
         const text = message.text();
         // Chrome's "Failed to load resource" lines are covered by the response check below.
         if (text.startsWith("Failed to load resource")) return;
         if (FIREFOX_ADVISORIES.some((advisory) => text.includes(advisory))) return;
-        problems.push(`console.${message.type()}: ${text.slice(0, 300)}`);
+        problems.push(withUrl(page, `console.${message.type()}: ${text.slice(0, 300)}`));
       });
-      page.on("pageerror", (error) => problems.push(`uncaught: ${error.message.slice(0, 300)}`));
+      page.on("pageerror", (error) => problems.push(withUrl(page, `uncaught: ${error.message.slice(0, 300)}`)));
       page.on("response", (response) => {
         const url = response.url();
         if (response.status() >= 400 && !allowed.some((pattern) => pattern.test(url))) {
@@ -45,6 +49,7 @@ export const test = base.extend<{ guard: Guard }>({
         }
       });
       await use({ allow: (pattern) => allowed.push(pattern) });
+      await flushHydrationEvidence();
       expect(problems, "unexpected browser errors during the test").toEqual([]);
     },
     { auto: true },

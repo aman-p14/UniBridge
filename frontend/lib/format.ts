@@ -24,8 +24,13 @@ export function formatDate(iso: string | Date, options?: Intl.DateTimeFormatOpti
   return new Intl.DateTimeFormat("en", options ?? { dateStyle: "medium" }).format(date);
 }
 
+/**
+ * "Mar 2026" for a stored UTC timestamp, read in UTC: identical on the server and in every browser.
+ * Server-rendered text that depends on the reader's time zone fails hydration for anyone outside the
+ * server's zone (reproduced in hardening batch 2), and a month is coarse enough to state in UTC.
+ */
 export function formatMonthYear(iso: string | Date): string {
-  return formatDate(iso, { month: "short", year: "numeric" });
+  return formatDate(iso, { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export function formatTime(iso: string | Date): string {

@@ -1,10 +1,18 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import GlobalError from "@/app/error";
+import { Journey } from "@/components/marketing/journey";
+import { VerificationBadge } from "@/components/shared/badges";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { formatMonthYear } from "@/lib/format";
 import PublicNotFound from "@/app/(public)/not-found";
 import NotFound from "@/app/not-found";
 
@@ -82,5 +90,71 @@ describe("landmarks on pages outside the layouts", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+// Batch 2: server-rendered dates must not depend on the machine's time zone. With the server in UTC
+// and a visitor in Texas, "Mar 2026" vs "Feb 2026" failed hydration (reproduced before the fix).
+describe("dates that are server-rendered", () => {
+  const ORIGINAL_TZ = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = ORIGINAL_TZ;
+  });
+  // 02:00 UTC on 1 March is 20:00 on 28 February in Chicago.
+  const nearMonthEnd = {
+    university_name: "The University of Texas at Dallas",
+    university_short_name: "UT Dallas",
+    relationship: "enrolled",
+    verified: true,
+    verification_current: true,
+    verified_domain: "utdallas.edu",
+    verified_at: "2026-03-01T02:00:00Z",
+  };
+  const Badge = () => (
+    <TooltipProvider>
+      <VerificationBadge affiliation={nearMonthEnd} />
+    </TooltipProvider>
+  );
+
+  it("verification month reads the same in every time zone", () => {
+    const months = ["UTC", "America/Chicago", "Pacific/Kiritimati", "Pacific/Honolulu"].map((tz) => {
+      process.env.TZ = tz;
+      return formatMonthYear(nearMonthEnd.verified_at);
+    });
+    expect(new Set(months)).toEqual(new Set(["Mar 2026"]));
+  });
+
+  it("a badge rendered by a UTC server hydrates cleanly for a visitor in Chicago", async () => {
+    process.env.TZ = "UTC";
+    const html = renderToString(<Badge />);
+    process.env.TZ = "America/Chicago";
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const errors: string[] = [];
+    await act(async () => {
+      hydrateRoot(container, <Badge />, { onRecoverableError: (error) => errors.push(String((error as Error).message ?? error)) });
+    });
+    expect(errors).toEqual([]);
+    expect(container).toHaveTextContent("Verified utdallas.edu email · Mar 2026");
+    container.remove();
+  });
+
+  it("the How it works example shows the same times whatever the server's time zone", () => {
+    const texts = ["UTC", "America/Chicago", "Asia/Tokyo"].map((tz) => {
+      process.env.TZ = tz;
+      const { container, unmount } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Journey />
+        </QueryClientProvider>,
+      );
+      const text = container.textContent ?? "";
+      unmount();
+      return text;
+    });
+    expect(texts[0]).toContain("2:12 PM");
+    expect(texts[0]).toContain("2:20 PM");
+    expect(texts[1]).toBe(texts[0]);
+    expect(texts[2]).toBe(texts[0]);
   });
 });

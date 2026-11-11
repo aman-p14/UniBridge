@@ -2,6 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 
 import { apiJson, createMember, PASSWORD, signIn, signOut, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
+import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
  * The whole platform in one chain, as two real students would use it (master audit, phase 4):
@@ -16,7 +17,8 @@ async function enrolledMember(browser: Browser, name: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchHydration(page);
+  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
   const { email } = await createMember(page, { tag: "pf-enrolled", name, goal: /Already attending university/, universities: [UT_DALLAS] });
   const id = (await apiJson<{ id: string }>(page, "/auth/me")).body.id;
   return { context, page, email, name, id, errors };

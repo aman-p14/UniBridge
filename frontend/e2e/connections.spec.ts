@@ -2,13 +2,15 @@ import type { Browser, Page } from "@playwright/test";
 
 import { apiJson, createMember } from "./support/app";
 import { expect, test } from "./support/fixtures";
+import { watchHydration, withUrl } from "./support/diagnostics";
 
 /** Collect uncaught errors on a second page (the `guard` fixture watches only `page`). */
 function watch(page: Page): string[] {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchHydration(page);
+  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });
   page.on("response", (r) => {
     if (r.status() >= 400 && !/\/api\/v1\/auth\/me$/.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`);
