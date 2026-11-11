@@ -4,6 +4,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { API_URL, apiJson, apiSend, createMember, grantRole, PASSWORD, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
+import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
  * Direct messaging between two fresh accounts per journey (docs: UNIBRIDGE_MESSAGING_IMPLEMENTATION_REPORT.md):
@@ -21,9 +22,10 @@ async function member(browser: Browser, tag: string, name: string, allowed: RegE
   const context = await browser.newContext();
   const page = await context.newPage();
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchHydration(page);
+  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });
   page.on("response", (r) => {
     const url = r.url();

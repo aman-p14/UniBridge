@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { API_URL, apiJson, apiSend, createMember, grantRole, readEmail, UT_DALLAS, WEB_URL } from "./support/app";
 import { expect, test } from "./support/fixtures";
+import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
  * University Q&A end to end (docs: UNIBRIDGE_QA_IMPLEMENTATION_REPORT.md): A asking from a
@@ -20,9 +21,10 @@ const ENROLLED = /Already attending university/;
 
 function track(page: Page, allowed: RegExp[]): string[] {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchHydration(page);
+  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });
   page.on("response", (r) => {
     const url = r.url();

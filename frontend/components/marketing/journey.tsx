@@ -30,7 +30,7 @@ import { DemoCaption, VerificationBadge } from "@/components/shared/badges";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { FACT_SEPARATOR, MONOGRAM_TILE, universityFacts, VerifiedStudentCount } from "@/components/universities/university-card";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*
@@ -41,6 +41,9 @@ import { cn } from "@/lib/utils";
  */
 
 const CARD = "rounded-xl border bg-card shadow-xs";
+// Example times are shown as a Texas pilot member would see them, in one fixed zone, so the server
+// (which renders this page) and every visitor agree whatever the machine's time zone is.
+const EXAMPLE_TIME_ZONE = "America/Chicago";
 const REQUEST_SENT = "2026-03-18T15:00:00Z";
 const REPLY_SENT = "2026-03-18T19:12:00Z";
 const THANKS_SENT = "2026-03-18T19:20:00Z";
@@ -139,7 +142,7 @@ function ConversationPreview() {
         {/* The request note stays pinned at the top of the conversation. */}
         <div className="mx-auto max-w-md rounded-xl border bg-muted/40 px-4 py-3 text-sm">
           <p className="text-xs font-medium text-muted-foreground">
-            You asked to connect with Alex R. · Ask a question · {formatDate(REQUEST_SENT)}
+            You asked to connect with Alex R. · Ask a question · {formatDate(REQUEST_SENT, { dateStyle: "medium", timeZone: EXAMPLE_TIME_ZONE })}
           </p>
           <p className="mt-1.5 text-pretty">
             I&apos;m planning to transfer into CS at Sample State. Could I ask about the workload in CS 2336?
@@ -148,11 +151,11 @@ function ConversationPreview() {
         <div className="space-y-2 text-sm">
           <div className="max-w-[85%]">
             <p className="inline-block rounded-xl rounded-bl-md bg-muted px-3.5 py-2">Happy to help. It&apos;s about 10 hours a week with the projects.</p>
-            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatTime(REPLY_SENT)}</p>
+            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatDate(REPLY_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
           </div>
           <div className="ml-auto max-w-[85%] text-right">
             <p className="inline-block rounded-xl rounded-br-md bg-primary px-3.5 py-2 text-left text-primary-foreground">That helps a lot. Thank you!</p>
-            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatTime(THANKS_SENT)}</p>
+            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatDate(THANKS_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
           </div>
         </div>
       </div>
