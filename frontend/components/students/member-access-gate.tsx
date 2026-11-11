@@ -34,7 +34,7 @@ export function VerifyEmailPrompt() {
       title="Verify your email to see members"
       description={
         me
-          ? `To keep members safe from scraping and spam, browsing profiles needs a confirmed email. Open the link we sent to ${me.email}.`
+          ? `To keep members safe from scraping and spam, browsing profiles needs a confirmed email. Look for the confirmation email for ${me.email}, or request a new link.`
           : "To keep members safe, browsing profiles needs a confirmed email address."
       }
       action={<ResendVerificationButton email={me?.email} />}

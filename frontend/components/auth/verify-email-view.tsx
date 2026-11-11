@@ -41,20 +41,20 @@ export function VerifyEmailView() {
 
   if (token === undefined || (token === null && meLoading)) return <TokenLoading />;
 
+  const alreadyConfirmed = (
+    <TokenProblem
+      title="Your email is already confirmed"
+      description="There's nothing more to do here."
+      action={
+        <Button asChild>
+          <Link href="/dashboard">Go to your dashboard</Link>
+        </Button>
+      }
+    />
+  );
+
   if (token === null) {
-    if (me && me.email_verified) {
-      return (
-        <TokenProblem
-          title="Your email is already verified"
-          description="You're all set."
-          action={
-            <Button asChild>
-              <Link href="/dashboard">Go to your dashboard</Link>
-            </Button>
-          }
-        />
-      );
-    }
+    if (me && me.email_verified) return alreadyConfirmed;
     if (me) {
       return (
         <div className="space-y-6">
@@ -63,12 +63,22 @@ export function VerifyEmailView() {
             title="Confirm your email"
             description={
               <>
-                We sent a confirmation link to <span className="font-medium text-foreground">{me.email}</span>.
-                Open it to unlock browsing members and other social features.
+                To confirm <span className="font-medium text-foreground">{me.email}</span>, open the link in the
+                confirmation email. If it hasn&apos;t arrived after a few minutes, check your spam folder or request a
+                new link.
               </>
             }
           />
           <ResendVerificationButton email={me.email} />
+          <div className="space-y-2 border-t pt-6">
+            <p className="text-sm text-muted-foreground">
+              Meanwhile you can explore universities and set up your profile. Asking, answering and contacting
+              students need a confirmed email.
+            </p>
+            <Button variant="outline" asChild>
+              <Link href="/dashboard">Continue to UniBridge</Link>
+            </Button>
+          </div>
         </div>
       );
     }
@@ -86,10 +96,12 @@ export function VerifyEmailView() {
   }
 
   if (verify.isError && isApiError(verify.error) && verify.error.code === "invalid_token") {
+    // A spent link from a member who has since confirmed isn't a problem: say they're done.
+    if (me?.email_verified) return alreadyConfirmed;
     return (
       <TokenProblem
         title="This link is invalid or expired"
-        description="Confirmation links work once and expire after 48 hours. Sending a new link makes earlier ones stop working."
+        description="Confirmation links work once and expire after 48 hours, and requesting a new link makes earlier ones stop working. If you already confirmed your email, just sign in."
         action={
           me ? (
             <ResendVerificationButton email={me.email} variant="default" />
@@ -111,7 +123,7 @@ export function VerifyEmailView() {
         title="Confirm your email"
         description="Confirm your address to finish creating your account. You'll be signed in on this device."
       />
-      <FormError message={verify.isError ? errorMessage(verify.error) : undefined} />
+      <FormError message={verify.isError ? `Your email isn't confirmed yet. ${errorMessage(verify.error)}` : undefined} />
       <Button size="lg" className="w-full" disabled={pending} onClick={() => verify.mutate(token)}>
         {pending ? <Spinner /> : null}
         Confirm my email

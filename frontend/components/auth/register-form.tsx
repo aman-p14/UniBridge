@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Info, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { AuthHeader } from "@/components/auth/auth-header";
@@ -31,11 +31,22 @@ import { PASSWORD_MIN, registerSchema, type RegisterValues } from "@/lib/validat
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Signing in, then the page where a signed-in member can request a new confirmation link. */
+const RESEND_AFTER_SIGN_IN = `/login?next=${encodeURIComponent("/verify-email")}`;
+
 export function RegisterForm() {
   // Where the visitor was headed (e.g. a university page); used after verification + onboarding.
   const next = useSearchParams().get("next");
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : "/login";
   const [sentTo, setSentTo] = useState<string | null>(null);
+  // The form is replaced by "Check your inbox": move focus to its heading so it's announced.
+  const sentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sentTo) return;
+    const heading = sentRef.current?.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus();
+  }, [sentTo]);
   // Unique per instance: Next keeps recently visited pages mounted (hidden), so fixed ids
   // like "email" would collide between /login, /register and /forgot-password.
   const uid = useId();
@@ -71,25 +82,42 @@ export function RegisterForm() {
   });
 
   if (sentTo) {
+    // The API accepting the request doesn't mean the email arrived: say what was done, how long it
+    // usually takes, and what to do if nothing comes. Resending needs a session (sign in first).
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" ref={sentRef}>
         <AuthHeader
           icon={MailCheck}
           title="Check your inbox"
           description={
             <>
-              We sent a confirmation link to <span className="font-medium text-foreground">{sentTo}</span>.
-              Open it on this device to confirm your email and sign in. The link expires in 48 hours.
+              We&apos;ve asked our email service to send a confirmation link to{" "}
+              <span className="font-medium text-foreground [overflow-wrap:anywhere]">{sentTo}</span>. It usually
+              arrives within a few minutes. The link works for 48 hours, and opening it signs you in on that device.
             </>
           }
         />
-        <p className="text-sm text-muted-foreground">
-          If this address already has an account, we emailed it a reminder instead. Nothing arrived?
-          Check your spam folder, or sign in to send a new link.
-        </p>
+        <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+          <h2 className="font-medium">Nothing yet?</h2>
+          <ul className="list-disc space-y-1 pl-5 text-pretty text-muted-foreground">
+            <li>Give it a few minutes, and check your spam or junk folder.</li>
+            <li>Check the address above. If it&apos;s wrong, use a different email.</li>
+            <li>
+              Still nothing?{" "}
+              <Link href={RESEND_AFTER_SIGN_IN} className="font-medium text-primary-ink underline-offset-4 hover:underline">
+                Sign in to request a new link
+              </Link>
+              . Earlier links stop working when you do.
+            </li>
+          </ul>
+          <p className="text-pretty text-muted-foreground">
+            If this address already has an account, it gets a reminder instead of a new link.
+          </p>
+        </div>
+        {/* Signing in works before confirming; requesting a new link cancels the one on its way, so it isn't the main action. */}
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button asChild>
-            <Link href={loginHref}>Go to sign in</Link>
+            <Link href={loginHref}>Sign in and start setting up</Link>
           </Button>
           <Button variant="outline" onClick={() => setSentTo(null)}>
             Use a different email
@@ -129,7 +157,7 @@ export function RegisterForm() {
               aria-invalid={Boolean(errors.display_name) || undefined}
               {...form.register("display_name")}
             />
-            <FieldDescription>Shown to other members. You can use a nickname.</FieldDescription>
+            <FieldDescription>Shown on your profile and posts. Use the name classmates know you by.</FieldDescription>
             <FieldError errors={[errors.display_name]} />
           </Field>
           <Field data-invalid={Boolean(errors.email) || undefined}>

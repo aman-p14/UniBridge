@@ -34,6 +34,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // richColors' default text tints fall below 4.5:1 on their own backgrounds (success green was
+          // 4.25:1); the design tokens meet AA in both themes.
+          "--success-text": "var(--success)",
+          "--error-text": "var(--destructive)",
+          // A theme-aware token (CSS, not render-time), so server and client markup always match.
+          "--warning-text": "var(--warning-ink)",
+          "--info-text": "var(--info)",
         } as React.CSSProperties
       }
       toastOptions={{

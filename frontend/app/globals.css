@@ -117,6 +117,8 @@
   --success-foreground: #ffffff;
   --warning: #f5b54a;
   --warning-foreground: #6b4100;
+  /* Amber text on a light surface (toasts); dark mode uses the amber itself. */
+  --warning-ink: #6b4100;
   --info: #1a6399;
   --info-foreground: #ffffff;
   --info-strong: #1a6399;
@@ -174,6 +176,7 @@
   --success-foreground: #0e1424;
   --warning: #f5c26b;
   --warning-foreground: #0e1424;
+  --warning-ink: #f5c26b;
   --info: #7cc2f2;
   --info-foreground: #0e1424;
   --info-strong: #7cc2f2;

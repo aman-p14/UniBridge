@@ -9,6 +9,7 @@ import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/query-keys";
 import type { Me } from "@/lib/api/types";
 import { toastError } from "@/lib/forms";
+import { clearOnboardingDraft } from "@/lib/onboarding-draft";
 
 /** The signed-in member, or `null` when signed out. The API is the source of truth. */
 export function useMe() {
@@ -46,6 +47,8 @@ export function useLogout() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const signedOut = () => {
+    // Unfinished onboarding answers belong to this account only: forget them with the session.
+    clearOnboardingDraft();
     queryClient.clear();
     queryClient.setQueryData(qk.me, null);
     router.push("/");

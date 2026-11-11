@@ -1,17 +1,16 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Bookmark, EyeOff, GraduationCap, Lightbulb, MailWarning, Users } from "lucide-react";
+import { ArrowRight, Bookmark, GraduationCap, Lightbulb, Users } from "lucide-react";
 import Link from "next/link";
 
-import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
+import { NextSteps, WaitingOnYou } from "@/components/dashboard/next-steps";
 import { Container } from "@/components/layout/container";
 import { PageHeader } from "@/components/layout/page-header";
 import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
-import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
+import { MemberAccessError } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
 import { formatLocation } from "@/components/universities/university-card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,18 +89,35 @@ function Recommendations({ me, active }: { me: Me; active: MembershipOut | null 
     queryFn: () => unwrap(api.GET("/api/v1/students/recommendations", { params: { query: params } })),
     enabled: me.email_verified,
   });
+  // Nobody to suggest at the active university: ask across all universities instead, and say so.
+  const emptyHere = Boolean(active) && recommendations.isSuccess && recommendations.data.items.length === 0;
+  const overall = useQuery({
+    queryKey: qk.students.recommendations({ limit: 4, context: null }),
+    queryFn: () => unwrap(api.GET("/api/v1/students/recommendations", { params: { query: { limit: 4 } } })),
+    enabled: me.email_verified && emptyHere,
+  });
   const copy = recommendationCopy(active);
+  const school = active ? active.university.short_name || active.university.name : null;
+  const cards = emptyHere ? overall.data?.items : recommendations.data?.items;
   let body;
-  if (!me.email_verified) body = <VerifyEmailPrompt />;
-  else if (recommendations.isLoading) body = <CardListSkeleton count={2} />;
-  else if (recommendations.isError) {
-    body = <MemberAccessError error={recommendations.error} onRetry={() => void recommendations.refetch()} />;
-  } else if (!recommendations.data || recommendations.data.items.length === 0) {
+  // "Confirm your email" (with its resend button) is the first next step, so it isn't repeated here.
+  if (!me.email_verified) {
+    body = (
+      <p className="rounded-xl border border-dashed bg-card px-5 py-6 text-sm text-pretty text-muted-foreground">
+        Suggestions appear here once your email is confirmed.
+      </p>
+    );
+  }
+  else if (recommendations.isLoading || (emptyHere && overall.isLoading)) body = <CardListSkeleton count={2} />;
+  else if (recommendations.isError || (emptyHere && overall.isError)) {
+    const failed = recommendations.isError ? recommendations : overall;
+    body = <MemberAccessError error={failed.error} onRetry={() => void failed.refetch()} />;
+  } else if (!cards || cards.length === 0) {
     body = (
       <EmptyState
         icon={Users}
         title="No suggestions yet"
-        description="Suggestions appear as more members join and opt in to discovery. Adding interests and courses to your profile helps too."
+        description="Suggestions come from members who chose to appear in student search and share your majors, courses or interests. Adding courses and interests to your profile widens them."
         action={
           <Button variant="outline" asChild>
             <Link href="/students?tab=search">Search all members</Link>
@@ -111,13 +127,20 @@ function Recommendations({ me, active }: { me: Me; active: MembershipOut | null 
     );
   } else {
     body = (
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {recommendations.data.items.map((card) => (
-          <li key={card.user.id}>
-            <StudentCard card={card} />
-          </li>
-        ))}
-      </ul>
+      <div className="space-y-3">
+        {emptyHere ? (
+          <p className="text-sm text-pretty text-muted-foreground">
+            No suggestions at {school} yet, so these are from all universities.
+          </p>
+        ) : null}
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {cards.map((card) => (
+            <li key={card.user.id}>
+              <StudentCard card={card} />
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
   return (
@@ -159,7 +182,7 @@ function ProfileCompletionCard() {
   if (profile.isError || !profile.data) {
     return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
   }
-  const { completion, preferences } = profile.data;
+  const { completion } = profile.data;
   return (
     <>
       <Card>
@@ -174,30 +197,12 @@ function ProfileCompletionCard() {
         </CardHeader>
         <CardContent className="space-y-4">
           <Progress value={completion.percent} aria-label="Profile completion" />
-          {completion.missing.length > 0 ? (
-            <ul className="space-y-2.5">
-              {completion.missing.slice(0, 4).map((item) => (
-                <li key={item.key} className="text-sm">
-                  <span className="font-medium">{item.label}</span>
-                  <span className="block text-muted-foreground">{item.hint}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
+          {/* What's missing is a next step (left); this card only shows how far along the profile is. */}
+          {completion.missing.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nice work. Your profile has everything people look for.</p>
-          )}
+          ) : null}
         </CardContent>
       </Card>
-      {!preferences.discoverable ? (
-        <Alert>
-          <EyeOff aria-hidden="true" />
-          <AlertTitle>You’re hidden from search</AlertTitle>
-          <AlertDescription>
-            Other members can’t find you in search or recommendations.{" "}
-            <Link href="/settings/privacy">Change in privacy settings</Link>.
-          </AlertDescription>
-        </Alert>
-      ) : null}
     </>
   );
 }
@@ -233,9 +238,8 @@ function UniversitiesCard({ me }: { me: Me }) {
                     {m.verification_status === "verified" ? (
                       <Badge variant="success">Verified {m.verified_domain} email</Badge>
                     ) : unverified ? (
-                      <Link href="/settings/affiliations" className="font-medium text-primary-ink hover:underline">
-                        {m.verification_status === "expired" ? "Renew verification" : "Verify your university email"}
-                      </Link>
+                      // The action is a next step; here it's just the status.
+                      <span className="text-muted-foreground">{m.verification_status === "expired" ? "Verification expired" : "Not verified"}</span>
                     ) : (
                       <span className="text-muted-foreground">{label(VERIFICATION_STATUS_LABELS, m.verification_status)}</span>
                     )}
@@ -302,32 +306,30 @@ function SavedUniversitiesCard() {
 
 export function DashboardView() {
   const { data: me } = useMe();
+  const profile = useQuery({
+    queryKey: qk.profile.me,
+    queryFn: () => unwrap(api.GET("/api/v1/profiles/me")),
+    enabled: Boolean(me),
+  });
   if (!me) return null; // AuthGuard renders a skeleton until `me` is known.
   const active = activeMembership(me);
   const firstName = me.display_name.split(/\s+/)[0] ?? me.display_name;
   return (
     <Container className="py-8 sm:py-10">
       <PageHeader
-        eyebrow={active ? `${label(RELATIONSHIP_LABELS, active.relationship)} · ${active.university.name}` : "Dashboard"}
         title={`Welcome, ${firstName}`}
-        description="Your universities, suggested people and next steps in one place."
+        description={
+          active
+            ? `${label(RELATIONSHIP_LABELS, active.relationship)} · ${active.university.name}`
+            : "Your next steps, people to meet and universities in one place."
+        }
         actions={<ContextSwitcher me={me} active={active} />}
       />
-      {!me.email_verified ? (
-        <Alert className="mb-8">
-          <MailWarning aria-hidden="true" />
-          <AlertTitle>Confirm your email to unlock UniBridge</AlertTitle>
-          <AlertDescription>
-            <p>
-              We sent a link to {me.email}. Until you confirm it, you can explore universities and edit your profile,
-              but not browse members.
-            </p>
-            <ResendVerificationButton email={me.email} size="sm" className="mt-2" />
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0">
+        {/* What to do first: steps from this account's own state, then anything waiting on the member. */}
+        <div className="min-w-0 space-y-8">
+          <NextSteps me={me} profile={profile.data ?? null} />
+          <WaitingOnYou me={me} />
           <Recommendations me={me} active={active} />
         </div>
         <aside className="space-y-6">

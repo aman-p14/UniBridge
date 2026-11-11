@@ -42,8 +42,9 @@ export function ForgotPasswordForm() {
           title="Check your inbox"
           description={
             <>
-              If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, we sent
-              it a link to reset your password. The link works once and expires in 60 minutes.
+              If an account exists for <span className="font-medium text-foreground [overflow-wrap:anywhere]">{sentTo}</span>,
+              we&apos;ve asked our email service to send it a link to reset your password. It usually arrives within a
+              few minutes; check your spam folder if it doesn&apos;t. The link works once and expires in 60 minutes.
             </>
           }
         />
