@@ -19,7 +19,7 @@ export function UnreadMessagesBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.6rem] leading-4 font-semibold text-primary-foreground tabular-nums",
+        "flex min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[0.6875rem] leading-[1.125rem] font-semibold text-primary-foreground tabular-nums",
         className,
       )}
     >

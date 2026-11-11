@@ -37,12 +37,12 @@ export function NotificationBell() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative"
+          className="relative max-sm:size-11"
           aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
         >
           <Bell className="size-5" />
           {count ? (
-            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.6rem] leading-4 font-semibold text-primary-foreground">
+            <span className="absolute top-0.5 right-0.5 flex min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[0.6875rem] leading-[1.125rem] font-semibold text-primary-foreground tabular-nums max-sm:top-1.5 max-sm:right-1.5">
               {count > 9 ? "9+" : count}
             </span>
           ) : null}

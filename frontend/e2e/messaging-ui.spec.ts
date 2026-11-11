@@ -150,8 +150,11 @@ test("a real conversation is clean at desktop and phone widths, in light and dar
       await expect(composer).toBeInViewport();
       const box = (await composer.boundingBox())!;
       if (width === 375) {
-        const tabBar = (await page.getByRole("navigation", { name: "Primary" }).boundingBox())!;
-        expect(box.y + box.height, `composer above the tab bar ${where}`).toBeLessThanOrEqual(tabBar.y + 1);
+        // An open thread hides the bottom tab bar (the back button is the way out), so nothing
+        // covers the composer and it sits at the bottom of the screen.
+        await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+        expect(box.y + box.height, `composer at the bottom, on screen ${where}`).toBeLessThanOrEqual(800);
+        expect(box.y + box.height, `composer at the bottom, on screen ${where}`).toBeGreaterThan(800 - 80);
         await expect(page.getByRole("link", { name: "Back to conversations" })).toBeVisible();
         await expect(page.getByRole("navigation", { name: "Conversations" })).toBeHidden();
       } else {

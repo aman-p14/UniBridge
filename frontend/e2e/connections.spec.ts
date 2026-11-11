@@ -99,8 +99,11 @@ test("Journey C 9-11: A finds B, sends a request, B accepts from the notificatio
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(nameB) })).toBeVisible();
   await expect(page.getByText("Connected", { exact: true }).filter({ visible: true })).toBeVisible();
 
-  // A removes the connection (after confirming); it's gone for both, and A may reconnect.
-  await page.getByRole("button", { name: `Remove connection with ${nameB}` }).click();
+  // A removes the connection from the profile's "…" menu (after confirming); it's gone for both,
+  // and A may reconnect. Message is the profile's main action, so removal isn't a button beside it.
+  await expect(page.getByRole("button", { name: `Remove connection with ${nameB}` })).toHaveCount(0);
+  await page.getByRole("button", { name: `More actions for ${nameB}` }).click();
+  await page.getByRole("menuitem", { name: "Remove connection" }).click();
   const confirm = page.getByRole("alertdialog", { name: `Remove ${nameB} from your connections?` });
   await confirm.getByRole("button", { name: "Remove connection" }).click();
   await expect(page.getByText(`Removed ${nameB} from your connections.`)).toBeVisible();

@@ -15,7 +15,7 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-14 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-medium text-muted-foreground transition-colors",
+        "relative flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors",
         active && "text-primary-ink before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-primary",
       )}
     >
@@ -44,12 +44,12 @@ function StaticTabs() {
   ));
 }
 
-/** Bottom navigation for signed-in members on small screens (spec §3 mobile navigation). */
+/** Bottom navigation for signed-in members on small screens (spec §3 mobile navigation). Hidden inside an open conversation, which has its own back button. */
 export function MobileTabBar() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card group-has-[[data-thread-open]]/app:hidden lg:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5">

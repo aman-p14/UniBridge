@@ -25,7 +25,7 @@ import { MESSAGE_MAX_LENGTH, useConversation, useMarkRead, useSendMessage, useTh
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import type { ConversationDetail, MessageOut } from "@/lib/api/types";
 import { formatDate, formatTime } from "@/lib/format";
-import { CANNOT_SEND_LABELS, CONNECTION_REASON_LABELS, label } from "@/lib/labels";
+import { CANNOT_SEND_LABELS, CONNECTION_REASON_PHRASES, label } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 /** Unsent text per conversation, kept while you switch conversations (memory only). */
@@ -73,7 +73,7 @@ function Header({ conversation, headingId }: { conversation: ConversationDetail;
   }, [conversation.id]);
   return (
     <header className="flex items-center gap-3 border-b px-3 py-2.5 sm:px-4">
-      <Button variant="ghost" size="icon" asChild className="lg:hidden">
+      <Button variant="ghost" size="icon" asChild className="max-sm:size-11 lg:hidden">
         <Link href="/messages" aria-label="Back to conversations">
           <ArrowLeft />
         </Link>
@@ -115,7 +115,7 @@ function RequestContext({ conversation }: { conversation: ConversationDetail }) 
     <div className="mx-auto mb-4 max-w-md rounded-xl border bg-muted/40 px-4 py-3 text-sm">
       <p className="text-xs font-medium text-muted-foreground">
         {context.sent_by_me ? `You asked to connect with ${name}` : `${name} asked to connect with you`} ·{" "}
-        {label(CONNECTION_REASON_LABELS, context.reason)} · {formatDate(context.created_at)}
+        Reason: {label(CONNECTION_REASON_PHRASES, context.reason)} · {formatDate(context.created_at)}
       </p>
       {context.message ? <p className="mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{context.message}</p> : null}
       {context.question ? (
@@ -152,7 +152,7 @@ function Bubble({
           <span className="sr-only">{`${mine ? "You" : name}: `}</span>
           {message.body}
         </p>
-        <div className={cn("mt-0.5 flex items-center gap-1 px-1 text-[0.7rem] text-muted-foreground", mine ? "justify-end" : "justify-start")}>
+        <div className={cn("mt-0.5 flex items-center gap-1 px-1 text-xs text-muted-foreground", mine ? "justify-end" : "justify-start")}>
           <time dateTime={message.created_at} title={formatDate(message.created_at, { dateStyle: "medium", timeStyle: "short" })}>
             {formatTime(message.created_at)}
           </time>
@@ -160,7 +160,7 @@ function Bubble({
             <button
               type="button"
               onClick={() => onReport(message)}
-              className="inline-flex items-center gap-0.5 rounded px-1 hover:text-foreground focus-visible:outline-2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+              className="inline-flex min-h-6 items-center gap-1 rounded px-1.5 hover:text-foreground focus-visible:outline-2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
             >
               <Flag className="size-3" aria-hidden="true" />
               Report <span className="sr-only">this message</span>
@@ -394,7 +394,7 @@ function Composer({ conversation }: { conversation: ConversationDetail }) {
   }
 
   return (
-    <form onSubmit={submit} className="border-t p-3" noValidate>
+    <form onSubmit={submit} className="border-t p-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]" noValidate>
       <label htmlFor={`${id}-body`} className="sr-only">
         Message {name}
       </label>

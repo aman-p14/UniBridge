@@ -52,12 +52,12 @@ export function SiteFooter() {
         {COLUMNS.map((column) => (
           <nav key={column.title} aria-label={column.title} className="space-y-3">
             <h2 className="text-sm font-semibold text-foreground">{column.title}</h2>
-            <ul className="space-y-2">
+            <ul className="space-y-1">
               {column.links.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-muted-foreground transition-colors hover:text-primary-ink"
+                    className="inline-flex min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-primary-ink"
                   >
                     {link.label}
                   </Link>
@@ -67,11 +67,14 @@ export function SiteFooter() {
           </nav>
         ))}
       </Container>
-      <Container className="flex flex-col gap-2 border-t py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
-        <p>
-          © <CurrentYear /> {siteConfig.name}. Built for students.
-        </p>
-        <p>Questions? {siteConfig.supportEmail}</p>
+      <Container>
+        {/* The divider starts where the text does (not at the container's padding edge). */}
+        <div className="flex flex-col gap-2 border-t py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
+          <p>
+            © <CurrentYear /> {siteConfig.name}. Built for students.
+          </p>
+          <p>Questions? {siteConfig.supportEmail}</p>
+        </div>
       </Container>
     </footer>
   );

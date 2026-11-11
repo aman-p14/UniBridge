@@ -4,6 +4,7 @@ import { MessageSquare, Search } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useId, useState } from "react";
 
+import { VerificationBadge } from "@/components/shared/badges";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { EmptyState, ErrorState, LineSkeleton } from "@/components/shared/states";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -33,7 +34,13 @@ function Row({ conversation, selected }: { conversation: ConversationSummary; se
         <UserAvatar name={other.display_name} seed={other.masked ? null : other.id} size="md" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className={cn("truncate text-sm", unread ? "font-semibold" : "font-medium")}>{other.display_name}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className={cn("truncate text-sm", unread ? "font-semibold" : "font-medium")}>{other.display_name}</span>
+              {/* What was verified, at first contact too. Inert: the row is a link, so no tooltip inside it. */}
+              {!other.masked && other.affiliation ? (
+                <VerificationBadge affiliation={other.affiliation} compact inert className="shrink-0" />
+              ) : null}
+            </span>
             <RelativeTime value={last?.created_at ?? conversation.last_message_at} className="shrink-0 text-xs text-muted-foreground" />
           </span>
           <span className="mt-0.5 flex items-center justify-between gap-2">

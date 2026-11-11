@@ -374,7 +374,7 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
+        <CardTitle as="h3" className="flex flex-wrap items-center gap-2">
           <Link href={`/universities/${membership.university.slug}`} className="hover:text-primary-ink hover:underline">
             {membership.university.name}
           </Link>

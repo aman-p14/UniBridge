@@ -8,6 +8,9 @@ import { LineSkeleton } from "@/components/shared/states";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useContributions } from "@/hooks/use-questions";
 
+/** Matches the profile's sections (same surface, same padding). */
+const CARD = "[--card-spacing:--spacing(5)]";
+
 /**
  * A member's public Q&A activity, as the viewer may see it (the API applies profile privacy,
  * blocks and moderation). Plain counts, no ranking. Hidden when there's nothing to show.
@@ -16,7 +19,7 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
   const data = useContributions(userId);
   if (data.isLoading) {
     return (
-      <Card>
+      <Card className={CARD}>
         <CardContent className="pt-6">
           <LineSkeleton lines={3} />
         </CardContent>
@@ -26,9 +29,9 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
   const c = data.data;
   if (!c || (c.questions === 0 && c.answers === 0)) {
     return own ? (
-      <Card>
+      <Card className={CARD}>
         <CardHeader>
-          <CardTitle>Questions &amp; answers</CardTitle>
+          <CardTitle className="font-semibold">Questions &amp; answers</CardTitle>
           <CardDescription>
             Questions you ask and answers you write show up here. <Link href="/questions" className="font-medium text-primary-ink hover:underline">Browse questions</Link>.
           </CardDescription>
@@ -43,9 +46,9 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
     [c.helpful_votes, c.helpful_votes === 1 ? "helpful vote" : "helpful votes"],
   ] as const;
   return (
-    <Card>
+    <Card className={CARD}>
       <CardHeader>
-        <CardTitle>Questions &amp; answers</CardTitle>
+        <CardTitle className="font-semibold">Questions &amp; answers</CardTitle>
         <CardDescription>{own ? "Your public contributions." : `${name}'s public contributions.`}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -69,8 +72,14 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
                   <Link href={`/questions/${q.id}`} className="hover:text-primary-ink hover:underline [overflow-wrap:anywhere]">
                     {q.title}
                   </Link>{" "}
+                  {/* Each "·" travels with the item after it, so a wrapped line never starts or ends on one. */}
                   <span className="text-muted-foreground">
-                    · {q.university?.short_name || q.university?.name} · <RelativeTime value={q.created_at} />
+                    {q.university ? (
+                      <span className="whitespace-nowrap">· {q.university.short_name || q.university.name}</span>
+                    ) : null}{" "}
+                    <span className="whitespace-nowrap">
+                      · <RelativeTime value={q.created_at} />
+                    </span>
                   </span>
                 </li>
               ))}
@@ -91,7 +100,7 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
                       <CheckCircle2 className="size-3.5" aria-hidden="true" /> Accepted
                     </span>
                   ) : null}{" "}
-                  <span className="text-muted-foreground">
+                  <span className="whitespace-nowrap text-muted-foreground">
                     · <RelativeTime value={a.created_at} />
                   </span>
                 </li>

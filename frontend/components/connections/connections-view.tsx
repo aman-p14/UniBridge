@@ -258,6 +258,50 @@ function useRequestCount(direction: "incoming" | "outgoing", enabled: boolean) {
   return query.data?.total;
 }
 
+/**
+ * Phones only: Messages and Requests side by side, so requests are reachable from the Messages
+ * tab (the tab bar has no room for a sixth item). Two links, not ARIA tabs: each one changes the
+ * page. The count is pending incoming requests, from the same query as the Received tab (no extra
+ * request); on the connections page itself the Received tab already shows it, so it isn't repeated.
+ */
+export function InboxSwitch({ current, className }: { current: "messages" | "requests"; className?: string }) {
+  const { data: me } = useMe();
+  const pending = useRequestCount("incoming", Boolean(me?.email_verified)) ?? 0;
+  const items = [
+    { key: "messages", href: "/messages", label: "Messages", count: 0 },
+    { key: "requests", href: "/connections?tab=received", label: "Requests", count: current === "requests" ? 0 : pending },
+  ] as const;
+  return (
+    <nav aria-label="Messages and connections" className={cn("lg:hidden", className)}>
+      <ul className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+        {items.map((item) => {
+          const active = current === item.key;
+          return (
+            <li key={item.key}>
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2",
+                  active && "bg-card text-foreground shadow-xs",
+                )}
+              >
+                {item.label}
+                {item.count ? (
+                  <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                    <span aria-hidden="true">{item.count > 99 ? "99+" : item.count}</span>
+                    <span className="sr-only">{item.count === 1 ? ", 1 pending request" : `, ${item.count} pending requests`}</span>
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 function Count({ value }: { value: number | undefined }) {
   if (!value) return null;
   return <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">{value}</span>;
@@ -276,6 +320,7 @@ export function ConnectionsView() {
 
   return (
     <Container className="py-8 sm:py-10">
+      <InboxSwitch current="requests" className="-mt-4 mb-5 sm:-mt-6" />
       <PageHeader
         title="Connections"
         description="Requests you've received and sent, and the students you're connected with. Only you see this page."

@@ -54,8 +54,8 @@ import { cn } from "@/lib/utils";
 function Edited({ at }: { at?: string | null }) {
   if (!at) return null;
   return (
-    <span>
-      {" · "}edited <RelativeTime value={at} />
+    <span className="whitespace-nowrap">
+      edited&nbsp;<RelativeTime value={at} />
     </span>
   );
 }
@@ -116,11 +116,17 @@ function AnswerItem({ question, answer, signedIn }: { question: QuestionDetail; 
       ) : null}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <AuthorAvatar author={answer.author} />
-        <AuthorLine author={answer.author} compact={false} />
-        <span>
-          · <RelativeTime value={answer.created_at} />
-          <Edited at={answer.edited_at} />
-        </span>
+        <AuthorLine
+          author={answer.author}
+          compact={false}
+          className="flex-1"
+          after={
+            <>
+              <RelativeTime value={answer.created_at} className="whitespace-nowrap" />
+              <Edited at={answer.edited_at} />
+            </>
+          }
+        />
         <StatusBadge status={answer.status} />
       </div>
       {editing ? (
@@ -451,9 +457,18 @@ export function QuestionDetailView({ questionId }: { questionId: string }) {
             </h1>
             <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
               <AuthorAvatar author={data.author} />
-              <p className="flex flex-wrap items-center gap-1">
-                Asked by <AuthorLine author={data.author} compact={false} /> · <RelativeTime value={data.created_at} />
-                <Edited at={data.edited_at} />
+              <p className="min-w-0 flex-1">
+                <AuthorLine
+                  author={data.author}
+                  compact={false}
+                  lead="Asked by"
+                  after={
+                    <>
+                      <RelativeTime value={data.created_at} className="whitespace-nowrap" />
+                      <Edited at={data.edited_at} />
+                    </>
+                  }
+                />
               </p>
             </div>
             <p className="leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{data.body}</p>
@@ -522,12 +537,22 @@ export function QuestionDetailView({ questionId }: { questionId: string }) {
         {viewer.can_answer ? (
           <AnswerComposer question={data} onPosted={setFocusAnswer} />
         ) : !signedIn ? (
-          <p className="text-sm text-muted-foreground">
-            <Link href={`/login?next=${encodeURIComponent(`/questions/${data.id}`)}`} className="font-medium text-primary-ink hover:underline">
-              Sign in
-            </Link>{" "}
-            to answer. Answers need an account with a confirmed email.
-          </p>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              <Link href={`/login?next=${encodeURIComponent(`/questions/${data.id}`)}`} className="font-medium text-primary-ink hover:underline">
+                Sign in
+              </Link>{" "}
+              to answer. Answers need an account with a confirmed email.
+            </p>
+            {/* A next step from a helpful answer, without promising any particular member will reply. */}
+            <p>
+              New to UniBridge?{" "}
+              <Link href={`/register?next=${encodeURIComponent(`/questions/${data.id}`)}`} className="font-medium text-primary-ink hover:underline">
+                Create a free account
+              </Link>{" "}
+              to ask your own question, or ask to connect with the students who answer.
+            </p>
+          </div>
         ) : me && !me.email_verified ? (
           <p className="text-sm text-muted-foreground">Confirm your email address to answer questions.</p>
         ) : data.status !== "visible" ? (

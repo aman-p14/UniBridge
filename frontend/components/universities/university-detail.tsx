@@ -447,7 +447,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
         <aside className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Majors offered</CardTitle>
+              <CardTitle as="h3">Majors offered</CardTitle>
               <CardDescription>{catalogSource(university)}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -467,7 +467,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
           {university.accepted_email_domains.length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle as="h3" className="flex items-center gap-2">
                   <Mail className="size-4" aria-hidden="true" /> Email verification
                 </CardTitle>
                 <CardDescription>

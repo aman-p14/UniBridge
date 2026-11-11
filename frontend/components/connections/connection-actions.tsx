@@ -36,12 +36,45 @@ const SILENT_REASONS = new Set(["self", "unavailable", "request_pending", "rever
 
 type Actions = ReturnType<typeof useConnectionActions>;
 
+/** A state, not a control: quiet text, so it never reads as a disabled button. */
 function StatusChip({ icon: Icon, children }: { icon: typeof Check; children: string }) {
   return (
-    <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-2.5 text-sm font-medium text-muted-foreground">
+    <span className="inline-flex h-8 items-center gap-1.5 text-sm font-medium text-muted-foreground">
       <Icon className="size-4" aria-hidden="true" />
       {children}
     </span>
+  );
+}
+
+/** Confirmation for removing a connection; shared by the visible button and the profile's "…" menu. */
+export function RemoveConnectionDialog({
+  userId,
+  name,
+  connectionId,
+  open,
+  onOpenChange,
+}: {
+  userId: string;
+  name: string;
+  connectionId: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const actions = useConnectionActions(userId, name);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Remove ${name} from your connections?`}
+      description={`${name} isn't notified. Profile details shown only to connections stop being visible to each of you, and ${name} can't send you a new request for 30 days.`}
+      confirmLabel="Remove connection"
+      cancelLabel="Keep connection"
+      destructive
+      pending={actions.remove.isPending}
+      onConfirm={() =>
+        connectionId ? actions.remove.mutate(connectionId, { onSettled: () => onOpenChange(false) }) : undefined
+      }
+    />
   );
 }
 
@@ -220,6 +253,8 @@ function RequestNote({ requestId, name }: { requestId: string; name: string }) {
  * from the server after every action, so the buttons always match what's stored.
  * `compact` (cards) leaves out removal, which lives on the profile and the connections page, and
  * keeps Connect quiet so contacting someone isn't the loudest thing on a card.
+ * `removeInMenu` (the profile) also leaves the Remove button out: the profile offers it in its
+ * "…" menu instead (`RemoveConnectionDialog`), so it never competes with Message.
  * An incoming request is accepted only after its note has been seen: where the note isn't already
  * shown next to these buttons (`noteShown`, the requests list), "Review request" reveals it first.
  */
@@ -230,6 +265,7 @@ export function ConnectionActions({
   universityId,
   compact = false,
   noteShown = false,
+  removeInMenu = false,
   className,
 }: {
   userId: string;
@@ -238,6 +274,7 @@ export function ConnectionActions({
   universityId?: string | null;
   compact?: boolean;
   noteShown?: boolean;
+  removeInMenu?: boolean;
   className?: string;
 }) {
   const actions = useConnectionActions(userId, name);
@@ -276,7 +313,7 @@ export function ConnectionActions({
     body = (
       <>
         <StatusChip icon={UserCheck}>Connected</StatusChip>
-        {!compact && connectionId ? (
+        {!compact && !removeInMenu && connectionId ? (
           <Button variant="outline" disabled={actions.remove.isPending} onClick={() => setConfirm("remove")}>
             <UserX /> Remove connection{sr(`with ${name}`)}
           </Button>
@@ -389,19 +426,15 @@ export function ConnectionActions({
         pending={responding}
         onConfirm={() => respond("cancel")}
       />
-      <ConfirmDialog
-        open={confirm === "remove"}
-        onOpenChange={(open) => setConfirm(open ? "remove" : null)}
-        title={`Remove ${name} from your connections?`}
-        description={`${name} isn't notified. Profile details shown only to connections stop being visible to each of you, and ${name} can't send you a new request for 30 days.`}
-        confirmLabel="Remove connection"
-        cancelLabel="Keep connection"
-        destructive
-        pending={actions.remove.isPending}
-        onConfirm={() =>
-          connectionId ? actions.remove.mutate(connectionId, { onSettled: () => setConfirm(null) }) : undefined
-        }
-      />
+      {!compact && !removeInMenu && connectionId ? (
+        <RemoveConnectionDialog
+          userId={userId}
+          name={name}
+          connectionId={connectionId}
+          open={confirm === "remove"}
+          onOpenChange={(open) => setConfirm(open ? "remove" : null)}
+        />
+      ) : null}
     </div>
   );
 }
