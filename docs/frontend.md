@@ -40,56 +40,70 @@ app/
 │   ├── questions/[id]/        Question + answers (accepted first) + votes, accept, save, report, answer composer
 │   ├── questions/ask/         Ask a question (sign-in required: AuthGuard + proxy; `?university=<slug>` preselects)
 │   └── terms/ privacy/ guidelines/   (clearly marked drafts)
-├── (auth)/layout.tsx          Centered card layout with brand panel
+├── (auth)/layout.tsx          Form column + lavender aside on desktop (real badge example on /register); top-aligned with a trust line on phones
 │   ├── login/ register/ forgot-password/ reset-password/ verify-email/
-├── onboarding/                6-step wizard (auth required, own minimal layout)
+├── onboarding/                6-step wizard (auth required, own minimal layout with Finish later / Sign out); draft saved per tab and account
 └── (app)/layout.tsx           AppShell: SiteHeader (app nav, NotificationBell, UserMenu) + MobileTabBar + guard
     ├── dashboard/             Context switcher → Prospective | Campus | Alumni dashboard
     ├── students/              Recommendations + search with filters (URL-synced)
-    ├── students/[id]/         StudentProfile + actions (connect, message, save, block, report)
-    ├── connections/           Tabs: Connections · Received · Sent (+ pause requests switch)
-    ├── messages/              ConversationList (+ empty state)
-    ├── messages/[id]/         Thread: MessageList + MessageComposer (+ block/report)
+    ├── students/[id]/         Profile: one primary action (Message / Connect / Review request), Save, "…" menu (Remove connection, Report, Block); main column + sidebar
+    ├── connections/           Tabs: Received · Sent · Connections (+ pause requests switch); phones: Messages | Requests switch
+    ├── messages/              Inbox (+ empty state); phones: Messages | Requests switch
+    ├── messages/[id]/         Thread (+ block/report); phones: full-bleed, bottom tab bar hidden
     ├── notifications/         Notification center
     ├── profile/               Own profile preview + completion
     ├── profile/edit/          Profile, academic info, interests, skills, courses
     ├── saved/                 Universities · Questions · Profiles
     ├── verify-university/     Confirms institutional email link tokens
     ├── settings/              account · affiliations (verification) · privacy · notifications · blocked
-    └── admin/                 overview metrics · reports · users · universities/domains · moderation log
+    └── admin/                 overview · reports (queue + detail) · users (+ detail) · activity (moderation history, audit log). No university/domain management yet
 ```
 
 Navigation follows spec §3. **Public:** Home · Explore Universities · How It Works · Sign In · Get Started.
 **Authenticated:** Dashboard · Explore · Students · Questions · Connections · Messages, with Profile/Settings
-in the user menu. On mobile, a bottom tab bar (Home, Explore, Students, Q&A, Messages); Saved,
-Connections, Notifications, Profile and Settings stay in the account menu. Admin appears in the user menu for moderators and admins.
+in the user menu. On mobile, a bottom tab bar (Home, Explore, Students, Q&A, Messages; Messages stays
+active on `/connections`), hidden inside an open conversation. `/messages` and `/connections` share a
+Messages | Requests switch on phones (pending count from the Received tab's query). Saved,
+Notifications, Profile and Settings stay in the account menu. Admin appears in the user menu for moderators and admins.
 
 ## Components
 
 ```text
 components/
-├── ui/            shadcn/ui primitives (button, card, input, textarea, select, dialog, sheet, tabs,
-│                  badge, avatar, dropdown-menu, tooltip, skeleton, switch, checkbox, label, form,
-│                  command, popover, separator, scroll-area, alert, progress, radio-group, sonner)
-├── layout/        SiteHeader, SiteFooter, MobileTabBar, UserMenu, AppShell, PageHeader, Logo, ThemeToggle
-├── auth/          Login/Register/Reset forms, PasswordInput (show/hide toggle, Caps Lock hint)
-├── shared/        EmptyState, LoadingSkeleton(s), ErrorState, VerificationBadge, DemoBadge, UserAvatar,
-│                  Pagination, SearchInput, ConfirmDialog, ReportDialog, RelativeTime, SourceLabel
-├── universities/  UniversityCard, UniversitySearch, UniversityFilters, SaveUniversityButton,
-│                  UniversityPicker (combobox)
-├── students/      StudentCard, StudentProfile, MatchingExplanation, StudentFilters, InterestSelector,
-│                  SkillSelector, CoursePicker
-├── connections/   ConnectionRequestDialog, RequestCard, ConnectionCard
-├── messaging/     ConversationList, MessageList, MessageComposer, ConversationHeader
-├── questions/     QuestionCard + AuthorLine + AuthorAvatar + StatusBadge, CategoryBadge (topic icon
-│                  and tone), FirstQuestion (empty state), QuestionsDirectory, QuestionDetailView
-│                  (AnswerItem, AnswerComposer, QuestionEditor), AskQuestionForm, UniversityQuestions,
-│                  ContributionsCard (data: hooks/use-questions.ts)
-├── marketing/     Hero, UniversityPanel (real listings), BadgeExample, landing sections, Journey + JourneyNav (How it works)
-├── notifications/ NotificationBell, NotificationItem
-├── profile/       ProfileCompletion, ProfileForm, AffiliationManager, VerifyEmailDialog
-├── onboarding/    Wizard steps
-└── admin/         MetricsGrid, ReportsTable, ReportDetail, ModerationActionDialog, DomainManager
+├── ui/            shadcn/ui primitives (accordion, alert, alert-dialog, avatar, badge, button, card,
+│                  checkbox, command, dialog, dropdown-menu, empty, field, input, input-group, label,
+│                  popover, progress, radio-group, select, separator, sheet, skeleton, sonner, spinner,
+│                  switch, tabs, textarea, tooltip; kbd, scroll-area, table, toggle and toggle-group
+│                  are not imported by the app; input-group is used through command).
+│                  `CardTitle` renders a heading (h2 by default, `as` for h3/h4)
+├── layout/        SiteHeader, SiteFooter, MobileTabBar, SignedInTabBar, UserMenu, PageHeader, Container,
+│                  Logo, ThemeToggle, SkipLink, LegalPage, OnboardingReminder, nav-config
+├── auth/          Login/Register/Forgot/Reset forms, PasswordInput (show/hide, Caps Lock hint), AuthHeader,
+│                  AuthPanel, AuthGuard, VerifyEmailView + TokenStates, ResendVerificationButton (inline
+│                  status, never claims delivery), ConfirmEmailChangeView
+├── shared/        states (EmptyState, ErrorState, skeletons), badges (VerificationBadge with `inert`
+│                  mode for use inside links, DemoBadge, SourceLabel), UserAvatar, Pagination,
+│                  SearchCombobox, FilterSheet, ConfirmDialog, ChoiceCards, SwitchRow, FormError,
+│                  RelativeTime, CurrentYear
+├── universities/  UniversityCard, UniversityDirectory, UniversityDetail, UniversitySearch
+├── students/      StudentCard (+ MemberIdentity), StudentsView, StudentProfileView, MemberAccessGate
+├── connections/   ConnectionActions (+ RemoveConnectionDialog), ConnectionsView (+ InboxSwitch)
+├── messages/      MessagesShell, ConversationList, ConversationView, MessageButton, UnreadBadge
+├── questions/     QuestionCard (`card` | `row`) + AuthorLine + AuthorAvatar + StatusBadge, CategoryBadge,
+│                  FirstQuestion, QuestionsDirectory, QuestionDetailView, AskQuestionForm,
+│                  UniversityQuestions, ContributionsCard (data: hooks/use-questions.ts)
+├── catalog/       InterestSelector, pickers (university/major/course), SkillInput
+├── profile/       OwnProfileView, ProfileEditView, ProfileSections (`main` slot; `part` all|main|sidebar)
+├── dashboard/     DashboardView (context switcher), NextSteps, WaitingOnYou
+├── onboarding/    OnboardingWizard, OnboardingExit (draft: lib/onboarding-draft.ts)
+├── marketing/     Hero, UniversityPanel (real listings), BadgeExample, Section, landing sections,
+│                  Journey (How it works), MeetStudentsLink, MemberAware
+├── notifications/ NotificationBell, NotificationItem, NotificationsView
+├── safety/        MemberSafetyMenu (Report, Block; Remove connection on profiles), ReportDialog, BlockDialog
+├── saved/         SavedView
+├── settings/      Account, Affiliations, Privacy/Notification preferences, Blocked, SettingsNav,
+│                  VerifyUniversityView
+└── admin/         OverviewView, ReportQueue, ReportDetailView, MemberViews, ActivityView, moderation forms
 ```
 
 ## Design system
@@ -146,7 +160,14 @@ components/
 * **Q&A topics**: `CategoryBadge` shows each category as the same neutral label with its own icon.
   Question cards lead with the author (avatar + AuthorLine + time), then the title (a link stretched
   over the card), excerpt, topic and university chip, and an answer pill ("No answers yet" as a
-  neutral dashed outline, otherwise "N answers" in lavender).
+  neutral dashed outline, otherwise "N answers" in lavender). `/questions` uses the `row` variant:
+  rows divided inside one shared surface; other pages keep cards. Inline metadata ("name · role at
+  university · time") uses `.meta-line > .meta-items` (`globals.css`): each item draws its own "·"
+  and the one that would start a wrapped line is clipped, so no line begins or ends on a separator.
+* **Profiles**: header with avatar, name, affiliations (verified first) and one primary action; body
+  is a main column (About, Q&A contributions, Projects, Career goals) and a 20rem sidebar (Open to,
+  Courses, Interests, Skills, Clubs), all on the same card surface. My profile renders the short
+  facts inside its existing side column (`ProfileSections part`).
 * **Motion**: short functional transitions (hover, focus, dialogs, accordions, skeleton pulse); no
   decorative entrance animations; respects `prefers-reduced-motion`.
 * **States**: every data view has loading (skeletons shaped like the content), empty (EmptyState with
@@ -156,7 +177,9 @@ components/
   can't pass for activity. The landing page never falls back to sample questions.
 * **Accessibility**: Radix primitives (focus management, ARIA), visible focus rings, labelled form
   controls, `aria-live` for new messages/toasts, AA contrast in both themes, keyboard-navigable menus
-  and tab bars, skip-to-content link.
+  and tab bars, skip-to-content link. Card titles are real headings. On phones, icon-only buttons
+  in headers and threads are 44px (`max-sm:size-11`), footer links at least 24px, and no text is
+  smaller than 11px (tab labels and message times 12px).
 
 ## Forms & validation
 
@@ -170,8 +193,8 @@ No testimonials, statistics, partnerships, endorsements or ratings that aren't r
 page shows only live data (its university panel and counts come from the API, with no summed
 "verified students" total, which could count a member twice); its one example, the verification
 badge, is the real `VerificationBadge` with `sample.edu` and an "Example · sample data" label. How it
-works previews follow the real interface, name sample people "(example)" and carry the same label;
-the sign-in panel keeps "Illustrative preview · sample data" until it is reworked. University facts show their
+works previews follow the real interface, name sample people "(example)" and carry the same label.
+The sign-in aside has no mock interface: on `/register` it shows the same real `BadgeExample`. University facts show their
 `data_source` ("Demo data, not yet verified against official sources"). Verification badges always say
 exactly what was verified and when.
 
@@ -181,8 +204,10 @@ exactly what was verified and when.
   URL, so reload, back/forward and shared links keep them. "Best match" appears only with words.
 * Posts render as plain text. Authors link to a profile only when the API sends an `id` with
   `profile_visible`; signed-out visitors never get one. Academic context shows only when the author
-  shared it on that post, with a badge saying exactly what was verified ("Verified email") or
-  "Self-reported". Every Q&A surface says answers come from students' experience, not the university.
+  shared it on that post, with a badge saying exactly what was verified or "Self-reported": the
+  short form ("Verified email") in lists, the full form ("Verified utdallas.edu email · Sep 2026") on
+  question and answer pages. Signed-out visitors are offered "Create a free account" under the answer
+  form, without naming anyone or promising a reply. Every Q&A surface says answers come from students' experience, not the university.
 * Buttons follow the API's `viewer` block (`can_answer`, `can_vote`, `can_accept`, `can_edit`):
   the browser never decides eligibility. Counts after a vote come from the server's response.
 * The composer keeps the text on any failure and clears only once the answer is stored; the new

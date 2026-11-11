@@ -68,7 +68,8 @@ changes; its docs are in `frontend/node_modules/next/dist/docs/`. Commands need 
   **success** (sonner `toast.success(...)` for mutations).
 * Use design tokens only (`bg-card`, `text-muted-foreground`, `bg-brand-soft`, `text-primary`,
   `border`, …), never raw hex values or arbitrary palette colors. Radius: cards `rounded-xl`,
-  pills `rounded-full`. Subtle elevation: `shadow-xs`/`hover:shadow-md`. Motion: `transition-*`
+  pills `rounded-full`. Subtle elevation: `shadow-xs` at rest; a card that is itself a link may tint its
+  border and take `shadow-sm` on hover (no lift). See `DESIGN.md`. Motion: `transition-*`
   150–250 ms; the global CSS respects reduced motion.
 * Layout primitives: `Container` (`size="narrow" | "default" | "wide"`) and `PageHeader`.
   Typography: headings use `font-heading` (Geist) automatically. Use
@@ -82,8 +83,17 @@ changes; its docs are in `frontend/node_modules/next/dist/docs/`. Commands need 
 * Accessibility: semantic landmarks, labelled controls, `aria-current` on nav, `aria-live="polite"`
   on new-message regions, visible focus rings (built into shadcn), keyboard-operable dialogs and
   menus (Radix), and AA contrast in both themes. Icon-only buttons need `aria-label`.
-* Responsive: mobile-first. Test 375 px, 768 px and 1280 px mentally. The mobile tab bar
-  occupies the bottom 64 px on app pages (already padded in the `(app)` layout).
+* Responsive: mobile-first. Test 375 px, 768 px and 1280 px. The mobile tab bar is 56 px plus the
+  safe area; the `(app)` layout pads `main` by 96 px below 1024 px. An open conversation on a phone
+  hides the tab bar and drops that padding (`data-thread-open`, read with `group-has-*` in the layout).
+* One primary (solid) action per view or header; destructive and rare actions (remove connection,
+  report, block) live in the "…" menu or behind `ConfirmDialog`. On phones, icon-only buttons in
+  headers and threads are `max-sm:size-11` (44 px); text and footer links are at least 24 px tall.
+* `CardTitle` renders a heading: h2 by default, `as="h3"` when the card sits under a section h2.
+* Inline metadata separated by "·" uses `<span class="meta-line"><span class="meta-items">…</span></span>`
+  with one element per item; never type "·" between flex items (it dangles when the line wraps).
+* `VerificationBadge` is a focusable tooltip trigger; inside a link or a stretched-link card use
+  `inert` so there's no nested interactive element.
 
 ## 5. Honesty & privacy rules in UI
 
@@ -98,8 +108,9 @@ changes; its docs are in `frontend/node_modules/next/dist/docs/`. Commands need 
   results. Cards say what is shared instead ("3 things in common"), counted from the API's
   `match_reasons` and shared courses and interests; complementary matches such as mentorship
   aren't counted as shared.
-* Answers show "Student experience, not official information"; helpful marks read
-  "Marked helpful by the asker".
+* Q&A says answers come from students' own experience and aren't official information from the
+  university; an accepted answer reads "Accepted by the person who asked", and counts never call an
+  answer correct.
 * Never display other members' emails. Never render user content as HTML
   (no `dangerouslySetInnerHTML`). External links: `rel="nofollow noopener noreferrer ugc"`, and
   the link text shows the hostname.

@@ -91,11 +91,11 @@ typography:
     fontWeight: 400
     lineHeight: 1.33
 rounded:
-  sm: "7.2px"
-  md: "9.6px"
-  lg: "12px"
-  xl: "16.8px"
-  2xl: "21.6px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "14px"
+  2xl: "18px"
   full: "9999px"
 spacing:
   "1": "4px"
@@ -119,9 +119,17 @@ components:
     padding: "0 10px"
   button-primary-hover:
     backgroundColor: "{colors.verified-blue-hover}"
+  button-primary-large:
+    backgroundColor: "{colors.verified-blue}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+    height: "40px"
+    padding: "0 16px"
   button-primary-hero:
     backgroundColor: "{colors.verified-blue}"
     textColor: "{colors.on-primary}"
+    typography: "{typography.body}"
     rounded: "{rounded.lg}"
     height: "44px"
     padding: "0 20px"
@@ -144,11 +152,23 @@ components:
   button-ghost-hover:
     backgroundColor: "{colors.mist-gray}"
     textColor: "{colors.deep-navy}"
+  button-icon:
+    rounded: "{rounded.lg}"
+    size: "32px"
+  button-icon-phone:
+    rounded: "{rounded.lg}"
+    size: "44px"
   input:
     backgroundColor: "transparent"
     textColor: "{colors.deep-navy}"
     rounded: "{rounded.lg}"
     height: "32px"
+    padding: "4px 10px"
+  input-auth:
+    backgroundColor: "transparent"
+    textColor: "{colors.deep-navy}"
+    rounded: "{rounded.lg}"
+    height: "40px"
     padding: "4px 10px"
   select-trigger:
     backgroundColor: "transparent"
@@ -156,12 +176,28 @@ components:
     typography: "{typography.body-small}"
     rounded: "{rounded.lg}"
     height: "36px"
+    padding: "8px 8px 8px 10px"
   card:
     backgroundColor: "{colors.card-white}"
     textColor: "{colors.deep-navy}"
     typography: "{typography.body-small}"
     rounded: "{rounded.xl}"
     padding: "16px"
+  card-small:
+    backgroundColor: "{colors.card-white}"
+    rounded: "{rounded.xl}"
+    padding: "12px"
+  dialog:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.deep-navy}"
+    typography: "{typography.body-small}"
+    rounded: "{rounded.xl}"
+    padding: "16px"
+  dropdown-menu:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.deep-navy}"
+    rounded: "{rounded.lg}"
+    padding: "4px"
   badge-brand:
     backgroundColor: "{colors.soft-lavender}"
     textColor: "{colors.verified-blue-ink}"
@@ -199,6 +235,18 @@ components:
     rounded: "{rounded.full}"
     height: "20px"
     padding: "2px 8px"
+  answer-count-pill:
+    backgroundColor: "{colors.soft-lavender}"
+    textColor: "{colors.verified-blue-ink}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: "2px 10px"
+  no-answers-pill:
+    backgroundColor: "transparent"
+    textColor: "{colors.slate-gray}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: "2px 10px"
   nav-link:
     textColor: "{colors.slate-gray}"
     typography: "{typography.label}"
@@ -208,6 +256,27 @@ components:
   nav-link-active:
     backgroundColor: "{colors.soft-lavender}"
     textColor: "{colors.verified-blue-ink}"
+  tab-bar-item:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.slate-gray}"
+    typography: "{typography.caption}"
+    height: "56px"
+  tab-bar-item-active:
+    textColor: "{colors.verified-blue-ink}"
+  inbox-switch-item:
+    backgroundColor: "{colors.mist-gray}"
+    textColor: "{colors.slate-gray}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: "40px"
+    padding: "0 12px"
+  inbox-switch-item-active:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.deep-navy}"
+  footer-link:
+    textColor: "{colors.slate-gray}"
+    typography: "{typography.body-small}"
+    height: "24px"
 ---
 
 # Design System: UniBridge
@@ -235,34 +304,36 @@ This file records two things. The tokens in the frontmatter are what ships today
 A restrained palette: navy text on near-white and white surfaces, one saturated blue for action, and small amounts of lavender, sky and coral as supporting tints.
 
 ### Primary
-- **Verified Blue** (#4263eb): Primary buttons, focus rings, the logo tile and the active tab indicator. White text on it reaches 4.98:1. Hovers to **Verified Blue Hover** (#3651d6).
-- **Verified Blue Ink** (#3451d1): All blue text: links, eyebrows, selected navigation and text on tinted badges.
+- **Verified Blue** (#4263eb): Primary buttons, focus rings, the logo tile, the active tab-bar indicator and unread/request count pills. White text on it reaches 4.98:1. Hovers to **Verified Blue Hover** (#3651d6).
+- **Verified Blue Ink** (#3451d1): All blue text: links, selected navigation, link hovers and text on tinted badges and pills.
 
 ### Secondary
-- **Soft Lavender** (#f0edff): Selected navigation, brand badges and the secondary button. Also used for icon tiles.
+- **Soft Lavender** (#f0edff): Selected navigation, brand badges, answer-count pills, the secondary button and small icon tiles.
 - **Pale Sky** (#e9f4ff): Sky badges and the plain-language "why you might connect" explanation on student cards.
 
 ### Tertiary
-- **Warm Coral** (#ff806b): Small emphasis only, such as the pilot status dot and the logo's bridge pillars.
-- **Warm Coral Soft** (#ffede9) and **Warm Coral Ink** (#b53a27): The coral badge pair, and "No answers yet" on question cards.
+- **Warm Coral** (#ff806b): Small emphasis only, such as the pilot status dot in the footer and the logo's bridge pillars.
+- **Warm Coral Soft** (#ffede9) and **Warm Coral Ink** (#b53a27): The coral badge pair.
 
 ### Neutral
 - **Deep Navy** (#182338): All primary text.
-- **Near-White Page** (#fafbff): The page background.
-- **Card White** (#ffffff): Cards, popovers, the site header and the mobile tab bar.
-- **Mist Gray** (#f2f4fa): Quiet fills such as hover states, skeletons and muted badges.
-- **Slate Gray** (#5b6478): Secondary text, descriptions and metadata.
+- **Near-White Page** (#fafbff): The page background. Signed-in pages lay a faint Mist Gray wash (30%) over it, so white cards separate a little more.
+- **Card White** (#ffffff): Cards, popovers, dialogs, the site header, the footer and the mobile tab bar.
+- **Mist Gray** (#f2f4fa): Quiet fills such as hover states, skeletons, muted badges, tab lists and the phone inbox switch track.
+- **Slate Gray** (#5b6478): Secondary text, descriptions, metadata and the "·" metadata separators.
 - **Hairline Gray** (#e2e6f0): Dividers and card borders.
 - **Field Border Gray** (#7c87a3): Form-field outlines, dark enough (3:1) that fields stay identifiable.
 
 ### Semantic
 - **Success Green** (#176b43): Verified emails, accepted answers and "verified students ready to help".
 - **Alert Red** (#b42f26): Destructive actions and failures.
-- **Caution Amber** (#f5b54a) with **Caution Amber Ink** (#6b4100): Demo and unverified data labels.
-- **Info Blue** (#1a6399): Informational badges.
+- **Caution Amber** (#f5b54a) with **Caution Amber Ink** (#6b4100): Demo and unverified data labels, and warning toast text in light mode (dark mode uses the amber itself).
+- **Info Blue** (#1a6399): Informational badges and info toast text.
+
+Toasts keep their own text colors mapped to these theme tokens (success, destructive, warning ink, info) rather than the toast library's defaults, which fell below 4.5:1.
 
 ### Dark Theme
-Every role has a dark counterpart on navy surfaces: page (#0e1424), cards (#151d31), and lighter ink (#93a6ff) for blue text. The button blue stays the same in both themes so white text keeps its contrast.
+Every role has a dark counterpart on navy surfaces: page (#0e1424), cards (#151d31), and lighter ink (#93a6ff) for blue text and the focus ring. The button blue stays the same in both themes so white text keeps its contrast.
 
 ### Named Rules
 **The Ink Rule.** Blue text uses Verified Blue Ink, never raw Verified Blue, because raw blue drops below 4.5:1 on lavender and sky.
@@ -279,15 +350,15 @@ Every role has a dark counterpart on navy surfaces: page (#0e1424), cards (#151d
 **Character:** A single modern, neutral sans-serif, self-hosted as a variable font. It reads as precise and engineered, and it stays friendly at small sizes.
 
 ### Hierarchy
-- **Display** (700, 3rem, 1.1): The landing-page headline only. Steps down to 2.25rem on phones.
+- **Display** (700, 3rem, 1.1): The landing-page headline only. Steps down to 2.25rem on phones and while the hero is two-column between 1024px and 1280px.
 - **Headline** (700, 2.25rem, 1.11): Marketing section headings. Steps down to 1.875rem on phones.
 - **Title** (700, 1.875rem, 1.2): Page headings in the app. Steps down to 1.5rem on phones.
 - **Section** (600, 1.25rem, 1.4): Section headings inside a page.
-- **Card Title** (600, 1.125rem, 1.375): Headings on university, student and question cards. Card primitives use a smaller 1rem at weight 500.
-- **Body** (400, 1rem, 1.5): Reading text such as descriptions and intros. Long copy, such as university overviews, keeps a readable line length.
+- **Card Title** (600, 1.125rem, 1.375): Headings on university, student and question cards, 1rem on phones. The Card primitive's title uses a smaller 1rem at weight 500 and renders a real heading (h2 by default; an `as` prop sets h3, h4 or div so the outline stays in order without changing the look).
+- **Body** (400, 1rem, 1.5): Reading text such as descriptions and intros. Long copy, such as university overviews, keeps a readable line length. Text inputs use 16px on phones (so iOS doesn't zoom) and 14px from 768px.
 - **Body Small** (400, 0.875rem, 1.43): The default interface text, and by far the most used size.
 - **Label** (500, 0.875rem, 1.43): Buttons, navigation and form labels.
-- **Caption** (400, 0.75rem, 1.33): Badges, timestamps and source labels.
+- **Caption** (400, 0.75rem, 1.33): Badges, timestamps, source labels and the mobile tab-bar labels (12px, weight 500).
 
 ### Named Rules
 **The One Family Rule.** Geist carries everything. Hierarchy comes from size and weight, never from a second typeface.
@@ -296,11 +367,15 @@ Every role has a dark counterpart on navy surfaces: page (#0e1424), cards (#151d
 
 ## Layout
 
-Pages sit in a centered container with gutters of 16px, 24px and 32px as the screen widens. There are three widths: narrow (768px) for focused reading and forms, default (1152px) for most pages, and wide (1280px) for the site header.
+Pages sit in a centered container with gutters of 16px, 24px and 32px as the screen widens. There are three widths: narrow (768px) for focused reading and forms, default (1152px) for most pages and the footer, and wide (1280px) for the site header and the messages layout.
 
 Spacing follows a 4px base. Gaps of 8px, 12px and 16px do most of the work inside components. Marketing sections are separated by 64px to 80px, with 40px to 48px between a section's heading and its content. App pages use 32px to 40px of vertical padding.
 
-The header is a sticky 64px bar. Below 1024px, signed-in pages gain a fixed 56px bottom tab bar. Directories move from one to two to three columns as space allows, and pages with a sidebar give it a fixed width from 1024px up. Every public page must fit a 320px screen without sideways scrolling.
+The header is a sticky 64px bar. Below 1024px, signed-in pages gain a fixed 56px bottom tab bar, and the page reserves 96px of bottom padding for it. Directories move from one to two to three columns as space allows. Pages with a sidebar give it a fixed 20rem (320px) column from 1024px up: profiles pair a main column with a 20rem side column, and the member's own profile puts its short facts (completion, details) in that side column. Every public page must fit a 320px screen without sideways scrolling.
+
+**Messages on phones.** The inbox and the Connections page share a two-segment Messages | Requests switch at the top (a Mist Gray track with 40px segments; the current one turns white with the Hint shadow, and a blue count pill shows pending requests). Opening a conversation goes full-bleed under the header: no side gutters, the thread fills the remaining screen height, and the bottom tab bar and its padding are removed so the composer stays in view. A back button returns to the inbox.
+
+**Auth pages.** A two-column split from 1024px: a lavender side panel (logo, tagline and one sentence; on registration also the real verification badge labelled as an example and three privacy promises) beside the form column, capped at 448px. On phones the panel is hidden, the form starts near the top, fields grow to 40px, and the panel's reassurance appears as a small line under the form.
 
 ## Elevation & Depth
 
@@ -308,15 +383,15 @@ Depth comes from borders first, with shadow only as a hint. Soft shadows tinted 
 
 ### Shadow Vocabulary
 - **Hint** (`box-shadow: 0 1px 2px 0 rgb(24 35 56 / 0.05)`): The most a resting card or button gets.
-- **Raised** (`box-shadow: 0 1px 3px 0 rgb(24 35 56 / 0.07), 0 1px 2px -1px rgb(24 35 56 / 0.05)`): Slightly stronger hover and preview surfaces.
-- **Floating** (`box-shadow: 0 12px 28px -10px rgb(24 35 56 / 0.18), 0 4px 10px -4px rgb(24 35 56 / 0.08)`): Popovers such as search suggestions.
+- **Raised** (`box-shadow: 0 1px 3px 0 rgb(24 35 56 / 0.07), 0 1px 2px -1px rgb(24 35 56 / 0.05)`): Hover on question and university cards, and the active tab.
+- **Floating** (`box-shadow: 0 12px 28px -10px rgb(24 35 56 / 0.18), 0 4px 10px -4px rgb(24 35 56 / 0.08)`): Things that float over content: university search suggestions and the "jump to newest" button in a conversation.
 
 ### Named Rules
 **The Border First Rule.** A border defines the surface. If a card disappears when its shadow is removed, it needs a border, not a bigger shadow.
 
 ## Shapes
 
-Corners are curved consistently by role: controls at 12px, cards at about 17px. Full rounding is reserved for small labels and people. University monograms sit in rounded square tiles and member initials in circles, because no photos or logos are stored.
+Corners are curved consistently by role: controls (buttons, inputs, selects, menus, nav links) at 10px, cards, dialogs and shared list surfaces at 14px, and tab triggers and menu items at 8px. The two smallest button sizes keep their corners at 8px. Full rounding is reserved for small labels and people. University monograms sit in rounded square tiles and member initials in circles, because no photos or logos are stored.
 
 ### Named Rules
 **The Pill Is for Labels Rule.** Full rounding belongs only to badges, filter chips, avatars and status dots. Buttons, inputs and cards keep their defined corners.
@@ -326,43 +401,55 @@ Corners are curved consistently by role: controls at 12px, cards at about 17px. 
 Components should feel crisp and trustworthy: clear edges, predictable sizes and states that are easy to tell apart.
 
 ### Buttons
-- **Shape:** Gently curved (12px), with smaller corners on the two smallest sizes.
-- **Primary:** White on Verified Blue, 32px tall by default, 40px at large and 44px for hero actions.
-- **Hover / Focus:** Primary darkens to Verified Blue Hover. Focus shows a 3px ring of the focus color at 50% opacity. Pressing nudges the button down 1px.
-- **Outline:** Navy on white with a hairline border, tinting lavender on hover.
-- **Secondary:** Blue ink on Soft Lavender.
+- **Shape:** Gently curved (10px), with 8px corners on the two smallest sizes.
+- **Primary:** White on Verified Blue with the Hint shadow, 32px tall by default, 28px small, 40px large and 44px (16px text) for hero actions.
+- **Hover / Focus:** Primary darkens to Verified Blue Hover. Focus shows a 3px ring of the focus color at 50% opacity. Pressing nudges the button down 1px. Disabled buttons dim to 50%.
+- **Outline:** Navy on white with a hairline border and the Hint shadow, tinting lavender (60%) with a faint blue border on hover.
+- **Secondary:** Blue ink on Soft Lavender, deepening by a 10% blue mix on hover.
 - **Ghost:** Transparent, filling with Mist Gray on hover.
 - **Destructive:** Red text on a light red tint, not a solid red block.
+- **Icon buttons:** 32px squares. Where they are the main control on a phone (the notification bell, a conversation's back button, a member's actions menu) they grow to 44px below 640px.
 
 ### Chips
 - **Style:** Fully rounded, 20px tall, 12px medium text, in brand, sky, coral, success, warning, info and muted tints.
 - **State:** Filter chips tint lavender on hover. Status badges are not interactive unless they open a tooltip.
+- **University chip:** A 24px outlined pill on the page color with a small lavender circle holding a landmark icon; the border and text turn blue on hover.
 
 ### Cards / Containers
-- **Corner Style:** About 17px.
+- **Corner Style:** 14px.
 - **Background:** Card White on the near-white page.
-- **Shadow Strategy:** The Hint shadow at most, per The Border First Rule.
-- **Border:** Hairline Gray on hand-built cards. The Card primitive uses an equally faint navy ring instead.
-- **Internal Padding:** 16px to 24px, depending on density.
+- **Shadow Strategy:** The Hint shadow at rest, per The Border First Rule. Linked cards (questions, universities) shift their border toward blue and take the Raised shadow on hover; they don't move.
+- **Border:** Hairline Gray on hand-built cards. The Card primitive, dialogs and shared list surfaces use an equally faint navy ring (8%; 10% on dialogs and menus) instead.
+- **Internal Padding:** 16px on the Card primitive (12px at its small size), 20px to 24px on hand-built cards.
+- **Card titles** are real headings (see Typography), so lists of cards build a proper outline.
 
 ### Inputs / Fields
-- **Style:** Transparent fill, Field Border Gray outline, 12px corners. Text fields are 32px tall by default, and selects and pickers are 36px.
+- **Style:** Transparent fill, Field Border Gray outline, 10px corners. Text fields are 32px tall by default (40px on auth pages), and selects are 36px (28px small).
 - **Focus:** The border shifts to the focus color with a 3px ring at 50% opacity.
 - **Error / Disabled:** Errors use a red border and ring, with a message below the field. Disabled fields dim to 50% opacity.
 - **Password fields:** Include a show/hide toggle and a Caps Lock hint.
 
+### Menus, Dialogs and Toasts
+- **Menus and selects:** White, 10px corners, a faint navy ring, 4px inner padding; items are 8px-cornered and fill with Pale Sky on focus.
+- **Dialogs:** White, 14px corners, a faint ring and 16px padding, with a Mist Gray footer band for actions. 384px wide from 640px.
+- **Toasts:** White with a hairline border and 10px corners; status text uses the theme's success, destructive, warning-ink and info tokens in both themes.
+
 ### Navigation
 - **Desktop:** A sticky white 64px header with a hairline bottom border. Links are 14px medium Slate Gray, 36px tall, filling Mist Gray on hover. The current page uses Soft Lavender with blue ink.
-- **Mobile:** A white bottom tab bar on signed-in pages, with an icon above a small label. The current tab uses blue ink and a 2px blue indicator along its top edge. Signed-out visitors get a slide-over menu.
+- **Mobile:** A white bottom tab bar on signed-in pages, with a 20px icon above a 12px medium label in each 56px tab. The current tab uses blue ink and a 2px blue indicator along its top edge. It respects the safe-area inset and hides inside an open conversation. Signed-out visitors get a slide-over menu.
+- **Footer:** White with a hairline top border. Column headings are 14px semibold; links are 14px Slate Gray, at least 24px tall, turning blue ink on hover.
 
 ### Verification Badge
-The signature component. It says exactly what was checked and when: "Verified utdallas.edu email · Mar 2026", in Success Green with a check-badge icon. Unverified members get a muted "Self-reported · Current student" with a dashed circle icon. A tooltip adds the detail and states that UniBridge isn't affiliated with or endorsed by the university.
+The signature component. It says exactly what was checked and when: "Verified utdallas.edu email · Mar 2026", in Success Green with a check-badge icon. Unverified members get a muted "Self-reported · Current student" with a dashed circle icon. A tooltip adds the detail and states that UniBridge isn't affiliated with or endorsed by the university. The full form wraps to a second line instead of cutting off the domain or date; the compact form ("Verified email") stays on one line. An `inert` mode drops the tooltip and the tab stop, for places where the badge sits inside a link (inbox rows) or in a labelled example whose text already says what the tooltip would.
 
 ### Source Label
 A small caption with an info icon that sits beside university facts and names where they came from. Unverified data shows in amber: "Demo data, not yet verified against official sources".
 
+### Metadata Line
+Inline metadata ("Maya · Current student at UT Dallas · 2 hours ago") is a wrapping row in which each item draws its own leading Slate Gray "·" separator. The row is pulled 16px left inside a clipping wrapper, so the separator of whichever item starts a line is cut off and a wrapped line never begins or ends on a dangling dot. The wrapper's 4px padding keeps focus rings inside the clip.
+
 ### Question Card
-Leads with who asked (avatar, name, affiliation, time), then the title and excerpt, then a footer with the topic badge, university chip and answer count. "No answers yet" is shown plainly in coral, and counts never imply that an answer is correct.
+Leads with who asked (avatar, name, affiliation, verification badge, time on one metadata line), then the title (the link, stretched over the whole card) and a two-line excerpt, then a footer with the topic badge, university chip and answer count. The count is a lavender pill in blue ink; "No answers yet" is a neutral dashed outline pill in Slate Gray, an invitation rather than an alarm. An accepted answer adds a small green "Accepted answer", and counts never imply that an answer is correct. It comes in two forms: the `/questions` directory uses a `row` variant, rows divided by hairlines inside one shared white surface that fill Mist Gray (50%) on hover; everywhere else it is a standalone card.
 
 ## Do's and Don'ts
 
@@ -387,7 +474,8 @@ Leads with who asked (avatar, name, affiliation, time), then the title and excer
 
 ### Known Drift
 The shipped frontend predates this direction in these places. Don't copy these patterns into new work. They stay until someone chooses to change them.
-- **Pastel backgrounds:** The lavender sign-in panel (`app/(auth)/layout.tsx`). Marketing pages keep one lavender band each on purpose, for verification and privacy (`components/marketing/section.tsx`).
-- **Large corners:** Cards at about 17px across the app, and panels at about 22px in the sign-in preview and first-question art.
-- **Floating decorative cards:** The sign-in panel preview. How it works keeps labelled examples of the real interface (`components/marketing/journey.tsx`), flat on the page, because that page exists to explain the product. The homepage has none: its hero lists real universities.
-- **Hover lift:** University cards move up 2px and take the Floating shadow on hover, which is stronger than a hint.
+- **Pastel backgrounds:** The lavender side panel on desktop sign-in and registration pages (`app/(auth)/layout.tsx`). The lavender "Know your university?" callout panel beside the Q&A list (`components/questions/questions-directory.tsx`). Marketing pages keep one lavender band each on purpose, for verification and privacy (`components/marketing/section.tsx`, used by `components/marketing/sections.tsx` and `app/(public)/how-it-works/page.tsx`).
+- **Large corners:** The first-question illustration tile uses 18px, above the 14px card radius (`components/questions/first-question.tsx`).
+- **Eyebrows above page titles:** "Community Q&A" above the /questions heading (`components/questions/questions-directory.tsx`) and "University directory" above /universities (`app/(public)/universities/page.tsx`), both through the `eyebrow` slot of `components/layout/page-header.tsx`. The title already says where you are; don't add eyebrows to new pages.
+- **Header and page edges don't line up:** The site header uses the wide container (1280px, `components/layout/site-header.tsx`), while most pages and the footer use the default (1152px, `components/layout/container.tsx`, `components/layout/site-footer.tsx`). At 1440px wide the logo starts 64px left of the page content.
+- **Untinted menu shadows:** Dropdown menus and select popovers use a generic black-tinted medium shadow instead of the navy-tinted Floating shadow (`components/ui/dropdown-menu.tsx`, `components/ui/select.tsx`).

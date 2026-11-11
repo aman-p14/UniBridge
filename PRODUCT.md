@@ -10,7 +10,7 @@ web
 
 **Secondary:** Admitted and enrolled students who want to meet classmates before and after arrival. Alumni and near-graduates who can mentor and answer questions. Moderators and admins who maintain safety and content quality.
 
-**Requirement:** All accounts require 18+ attestation. Email verification is required for social features. Staff accounts (Moderator, Admin) are created via CLI only, never via UI.
+**Requirement:** All accounts require 18+ attestation, stated before the registration form; people under 18 can still browse universities and read Q&A without an account. Email verification is required for social features. Staff accounts (Moderator, Admin) are created via CLI only, never via UI.
 
 ## Product Purpose
 
@@ -32,18 +32,19 @@ Institutional email verification is the mechanism no anonymous platform can copy
 
 ## Capabilities and Constraints
 
-- University directory (10 curated universities at launch; catalog management via admin UI is not yet built).
+- University directory (10 curated universities; all 10 currently carry `data_source = demo_seed` and are labelled as demo data, not yet verified against official sources; catalog management via admin UI is not yet built).
 - University Q&A: public reading (SSR); verified email required to ask or answer; 15 categories.
 - Student discovery and recommendations: SQL-based relevance scoring by major, courses, interests, skills.
 - Connections system with rate limits (40 requests/day, 25 pending cap) and 30-day removal cool-down.
 - Direct messaging via REST + polling (WebSocket upgrade deferred).
-- 6-step onboarding wizard; account spans Prospective → Enrolled → Alumni lifecycle without re-registration.
+- 6-step onboarding wizard (steps 3–5 optional) with progress saved per browser tab and per account (sessionStorage, no secrets), "Finish later", and a reminder on public pages; account spans Prospective → Enrolled → Alumni lifecycle without re-registration.
+- First-user dashboard: next steps derived from real account state (email confirmation, university, profile, discovery) and "Waiting on you" (pending incoming requests, unread messages).
 - Safety layer: blocking, reporting, moderation queue, audit log, role-based staff actions.
 - Notifications: in-app + configurable email.
 - Saved items: universities, questions, profiles.
 - **Not yet built:** catalog administration UI for approving user-submitted universities/courses; analytics dashboard; avatar file upload; HTML email templates; WebSocket messaging.
 - Institutional email addresses are never stored (HMAC only); no date of birth collected.
-- Demo data is clearly labeled ("Sample data, not yet verified") throughout the UI; no fabricated testimonials, statistics, or ratings exist anywhere in the product.
+- Demo data is clearly labeled ("Demo data, not yet verified against official sources"; seeded demo members carry a "Demo" badge) throughout the UI; no fabricated testimonials, statistics, or ratings exist anywhere in the product.
 
 ## Brand Commitments
 
@@ -58,12 +59,19 @@ Institutional email verification is the mechanism no anonymous platform can copy
 
 ## Evidence on Hand
 
-- 313 backend pytest tests (auth, discovery, connections, Q&A, safety, messaging, concurrency).
-- 43 Playwright E2E tests across three full user journeys (prospective discovery, registration, enrolled member).
-- 40 Vitest frontend unit tests.
-- 8 security tests (CSRF, authorization, privacy, XSS, SQL injection).
-- 3 consecutive clean E2E runs confirmed before this session.
-- **No real user testimonials, press coverage, or case study data exists yet** — future marketing must not fabricate any.
+Measured on 2026-11-11 against commit `ff5b5a8` (branch `redesign`), on a local machine. "Collected" is what each runner found; "passed" is what actually ran and passed. Nothing below has run in CI or against a deployed environment.
+
+| Suite | Collected | Executed and passed |
+| --- | --- | --- |
+| Backend (pytest, isolated test database) | 438 | 438 passed (ruff lint and format clean) |
+| Frontend unit (Vitest + Testing Library) | 187 in 16 files | 187 passed |
+| End-to-end, desktop Chromium (Playwright) | 73 in 16 files | 73 passed |
+| End-to-end, Firefox and phone emulation (Playwright) | 30 in 4 files (15 per project) | 30 passed |
+| Accessibility (axe-core, WCAG 2.2 A/AA tags) | 44 views × 3 widths × 2 themes = 264 checks | 0 violations |
+
+- The end-to-end suites include 8 security tests (cookies, CSRF, CORS, security headers, dev endpoints, injection, email privacy) and the four user journeys (prospective, registration, enrolled member, failures).
+- Not verified: Safari/WebKit (the runner needs macOS 15+), real screen readers (results are inferred from the accessibility tree), and the GitHub Actions workflow (the repository has no remote, so it has never run).
+- **No real user testimonials, press coverage, or case study data exists yet**: future marketing must not fabricate any.
 
 ## Product Principles
 
@@ -75,7 +83,7 @@ Institutional email verification is the mechanism no anonymous platform can copy
 
 ## Accessibility & Inclusion
 
-- Light and dark themes supported (next-themes, system-default respected).
+- Light and dark themes supported (next-themes). The default is light; members can choose dark or follow the system setting (`defaultTheme="light"`, `enableSystem`).
 - Minimum contrast targets met for primary interactive elements (4.98:1 on primary blue).
 - Motion suppressed when `prefers-reduced-motion` is active.
 - No specific WCAG level formally committed yet; WCAG 2.1 AA is the working target.
