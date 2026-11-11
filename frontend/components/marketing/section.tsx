@@ -73,8 +73,3 @@ export function ExampleLabel({ className, children = "Example · sample data" }:
     </span>
   );
 }
-
-/** The sign-in panel's label. It keeps its wording until that panel is reworked (redesign Phase 5). */
-export function IllustrativeLabel({ className }: { className?: string }) {
-  return <ExampleLabel className={className}>Illustrative preview · sample data</ExampleLabel>;
-}

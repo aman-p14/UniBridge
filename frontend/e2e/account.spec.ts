@@ -56,8 +56,9 @@ test("resend verification: the newest link works and older ones stop working", a
   await signIn(page, email);
   await page.waitForURL(/\/onboarding$/);
   await page.goto("/verify-email");
-  await page.getByRole("button", { name: "Resend verification email" }).click();
-  await expect(page.getByText(`We sent a new link to ${email}.`)).toBeVisible();
+  await page.getByRole("button", { name: "Send a new confirmation link" }).click();
+  // Says a new link was requested, never that it arrived.
+  await expect(page.getByRole("status").filter({ hasText: `New link requested for ${email}` })).toBeVisible();
   await expect.poll(async () => (await emailLink(email, "/verify-email")) !== first).toBe(true);
   const second = await emailLink(email, "/verify-email");
 

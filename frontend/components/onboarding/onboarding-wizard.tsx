@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, MailWarning, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 import { CoursePicker, MajorPicker, UniversityPicker, type UniversityOption } from "@/components/catalog/pickers";
 import { InterestSelector } from "@/components/catalog/interest-selector";
 import { SkillInput } from "@/components/catalog/skill-input";
@@ -13,6 +14,7 @@ import { ChoiceCards, choicesFrom } from "@/components/shared/choice-cards";
 import { FormError } from "@/components/shared/form-error";
 import { ErrorState, LineSkeleton } from "@/components/shared/states";
 import { SwitchRow } from "@/components/shared/switch-row";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +28,7 @@ import { useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { qk } from "@/lib/api/query-keys";
+import { clearOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft } from "@/lib/onboarding-draft";
 import { takePostAuthPath } from "@/lib/post-auth-redirect";
 import type {
   AcademicYear,
@@ -60,7 +63,7 @@ const MAX_MEMBERSHIPS = 6;
 const MAX_INTENDED_MAJORS = 5;
 const MAX_COURSES = 60;
 
-interface DraftMembership {
+export interface DraftMembership {
   university: UniversityOption;
   relationship: MembershipRelationship;
   major: MajorRef | null;
@@ -76,7 +79,7 @@ interface DraftCourse {
   status: CourseStatus;
 }
 
-interface Draft {
+export interface Draft {
   goals: OnboardingGoal[];
   memberships: DraftMembership[];
   intended_majors: MajorRef[];
@@ -94,6 +97,19 @@ interface Draft {
   email_connection_requests: boolean;
   email_messages: boolean;
   email_answers: boolean;
+  is_international: boolean;
+}
+
+/** A saved draft from this tab is only used if it still has the shape this version expects. */
+function isDraft(value: unknown): value is Draft {
+  if (!value || typeof value !== "object") return false;
+  const d = value as Record<string, unknown>;
+  return (
+    ["goals", "memberships", "intended_majors", "courses", "interest_ids", "skills", "connection_goals"].every((key) => Array.isArray(d[key])) &&
+    ["available_to_help", "discoverable", "accepts_connection_requests", "accepts_prospective_questions", "is_international"].every(
+      (key) => typeof d[key] === "boolean",
+    )
+  );
 }
 
 function draftFromProfile(profile: OwnProfile): Draft {
@@ -124,6 +140,7 @@ function draftFromProfile(profile: OwnProfile): Draft {
     email_connection_requests: prefs.email_connection_requests,
     email_messages: prefs.email_messages,
     email_answers: prefs.email_answers,
+    is_international: profile.is_international ?? false,
   };
 }
 
@@ -145,7 +162,7 @@ function yearProblem(value: string): string | null {
   return null;
 }
 
-function toPayload(draft: Draft): OnboardingComplete {
+export function toPayload(draft: Draft): OnboardingComplete {
   const universityIds = new Set(draft.memberships.map((m) => m.university.id));
   return {
     goals: draft.goals,
@@ -154,7 +171,9 @@ function toPayload(draft: Draft): OnboardingComplete {
       relationship: m.relationship,
       major_id: m.major?.id ?? null,
       graduation_year: m.graduation_year.trim() ? Number(m.graduation_year) : null,
-      is_transfer: m.is_transfer,
+      // "Transferred here" records a completed transfer (it feeds "transfer experience" matching), so
+      // it's only ever sent for current students and alumni. A planned transfer has no field yet.
+      is_transfer: EXPERIENCED.includes(m.relationship) && m.is_transfer,
       is_public: m.is_public,
       is_primary: m.is_primary,
     })),
@@ -185,13 +204,14 @@ type Update = (changes: Partial<Draft>) => void;
 
 // --- Steps ---------------------------------------------------------------------------------
 
+// Steps 3-5 ask nothing required: they're marked optional, and Continue works with them empty.
 const STEPS = [
-  { title: "What brings you to UniBridge?", description: "Choose everything that fits. This shapes what we suggest first." },
-  { title: "Your universities", description: "Add the university you attend or attended, and any you're considering." },
-  { title: "Academic information", description: "All optional. It helps us find people on a similar path." },
-  { title: "Interests and skills", description: "Pick what you'd enjoy talking about or working on." },
-  { title: "Who do you want to meet?", description: "Tell others what kind of connections you're open to." },
-  { title: "Privacy and availability", description: "You're in control. You can change all of this later in Settings." },
+  { title: "What brings you to UniBridge?", description: "Choose everything that fits. This shapes what we suggest first.", optional: false },
+  { title: "Your universities", description: "Add the university you attend or attended, and any you're considering.", optional: false },
+  { title: "Academic information", description: "Your year, majors and courses help us suggest people on a similar path.", optional: true },
+  { title: "Interests and skills", description: "Pick what you'd enjoy talking about or working on.", optional: true },
+  { title: "Who do you want to meet?", description: "Tell others what kind of connections you're open to.", optional: true },
+  { title: "Privacy and availability", description: "You're in control. You can change all of this later in Settings.", optional: false },
 ] as const;
 
 function GoalsStep({ draft, update }: { draft: Draft; update: Update }) {
@@ -240,13 +260,28 @@ function UniversitiesStep({ draft, update, showErrors }: { draft: Draft; update:
 
   return (
     <div className="space-y-6">
+      {memberships.length < MAX_MEMBERSHIPS ? (
+        <Field>
+          <FieldLabel htmlFor="add-university">
+            <Plus className="size-4" aria-hidden="true" /> Add a university
+          </FieldLabel>
+          <UniversityPicker
+            id="add-university"
+            value={null}
+            clearable={false}
+            placeholder="Search and select to add"
+            onChange={(university) => university && add(university)}
+            exclude={memberships.map((m) => m.university.id)}
+          />
+          <FieldDescription>Considering several? Add each one. We&apos;ll also save them to your list.</FieldDescription>
+        </Field>
+      ) : (
+        <p className="text-sm text-muted-foreground">You can add up to {MAX_MEMBERSHIPS} universities.</p>
+      )}
       {memberships.length > 0 ? (
-        <RadioGroup
-          value={memberships.find((m) => m.is_primary)?.university.id ?? ""}
-          onValueChange={(id) => update({ memberships: memberships.map((m) => ({ ...m, is_primary: m.university.id === id })) })}
-          className="gap-4"
-          aria-label="Primary university"
-        >
+        // The cards are a plain list, so Tab reaches every field; the primary choice is its own radio
+        // group below (a roving-focus group around the cards made Tab skip their fields).
+        <div className="space-y-4">
           {memberships.map((m, index) => {
             const yearError = showErrors ? yearProblem(m.graduation_year) : null;
             const prefix = `membership-${m.university.id}`;
@@ -266,7 +301,14 @@ function UniversitiesStep({ draft, update, showErrors }: { draft: Draft; update:
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field>
                       <FieldLabel htmlFor={`${prefix}-relationship`}>Your relationship</FieldLabel>
-                      <Select value={m.relationship} onValueChange={(value) => patch(index, { relationship: value as MembershipRelationship })}>
+                      <Select
+                        value={m.relationship}
+                        onValueChange={(value) => {
+                          const relationship = value as MembershipRelationship;
+                          // A completed transfer only applies to current students and alumni.
+                          patch(index, { relationship, ...(EXPERIENCED.includes(relationship) ? {} : { is_transfer: false }) });
+                        }}
+                      >
                         <SelectTrigger id={`${prefix}-relationship`} className="h-9 w-full">
                           <SelectValue />
                         </SelectTrigger>
@@ -302,43 +344,43 @@ function UniversitiesStep({ draft, update, showErrors }: { draft: Draft; update:
                       <FieldError>{yearError}</FieldError>
                     </Field>
                     <div className="flex flex-col justify-end gap-3 pb-1">
-                      <Field orientation="horizontal">
-                        <Checkbox id={`${prefix}-transfer`} checked={m.is_transfer} onCheckedChange={(checked) => patch(index, { is_transfer: checked === true })} />
-                        <FieldLabel htmlFor={`${prefix}-transfer`} className="font-normal">I transferred here</FieldLabel>
-                      </Field>
-                      <Field orientation="horizontal">
-                        <RadioGroupItem id={`${prefix}-primary`} value={m.university.id} />
-                        <FieldLabel htmlFor={`${prefix}-primary`} className="font-normal">My primary university</FieldLabel>
-                      </Field>
+                      {EXPERIENCED.includes(m.relationship) ? (
+                        <Field orientation="horizontal">
+                          <Checkbox id={`${prefix}-transfer`} checked={m.is_transfer} onCheckedChange={(checked) => patch(index, { is_transfer: checked === true })} />
+                          <FieldLabel htmlFor={`${prefix}-transfer`} className="font-normal">I transferred here</FieldLabel>
+                        </Field>
+                      ) : null}
                     </div>
                   </div>
                 </FieldGroup>
               </FieldSet>
             );
           })}
-        </RadioGroup>
+          {memberships.length > 1 ? (
+            <FieldSet>
+              <FieldLegend variant="label">Primary university</FieldLegend>
+              <FieldDescription>Used first for suggestions and shown first on your profile.</FieldDescription>
+              <RadioGroup
+                value={memberships.find((m) => m.is_primary)?.university.id ?? ""}
+                onValueChange={(id) => update({ memberships: memberships.map((m) => ({ ...m, is_primary: m.university.id === id })) })}
+                aria-label="Primary university"
+              >
+                {memberships.map((m) => (
+                  <Field key={m.university.id} orientation="horizontal">
+                    <RadioGroupItem id={`primary-${m.university.id}`} value={m.university.id} />
+                    <FieldLabel htmlFor={`primary-${m.university.id}`} className="font-normal">
+                      {m.university.name}
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </RadioGroup>
+            </FieldSet>
+          ) : null}
+        </div>
       ) : (
         <p className="rounded-xl border border-dashed bg-card/40 p-6 text-center text-sm text-muted-foreground">
-          No universities yet. Search below to add one, or continue and add them later.
+          No universities added yet. You can continue and add them later in Settings.
         </p>
-      )}
-      {memberships.length < MAX_MEMBERSHIPS ? (
-        <Field>
-          <FieldLabel htmlFor="add-university">
-            <Plus className="size-4" aria-hidden="true" /> Add a university
-          </FieldLabel>
-          <UniversityPicker
-            id="add-university"
-            value={null}
-            clearable={false}
-            placeholder="Search and select to add"
-            onChange={(university) => university && add(university)}
-            exclude={memberships.map((m) => m.university.id)}
-          />
-          <FieldDescription>Considering several? Add each one. We&apos;ll also save them to your list.</FieldDescription>
-        </Field>
-      ) : (
-        <p className="text-sm text-muted-foreground">You can add up to {MAX_MEMBERSHIPS} universities.</p>
       )}
     </div>
   );
@@ -406,6 +448,19 @@ function AcademicStep({ draft, update }: { draft: Draft; update: Update }) {
       {draft.memberships.map((m) => (
         <CourseSection key={m.university.id} membership={m} draft={draft} update={update} />
       ))}
+      <Field orientation="horizontal">
+        <Checkbox
+          id="is-international"
+          checked={draft.is_international}
+          onCheckedChange={(checked) => update({ is_international: checked === true })}
+        />
+        <div>
+          <FieldLabel htmlFor="is-international" className="font-normal">
+            I&apos;m an international student
+          </FieldLabel>
+          <FieldDescription>Shown on your profile, so other international students can find you.</FieldDescription>
+        </div>
+      </Field>
     </FieldGroup>
   );
 }
@@ -579,59 +634,92 @@ function PrivacyStep({ draft, update }: { draft: Draft; update: Update }) {
         checked={draft.accepts_prospective_questions}
         onCheckedChange={(accepts_prospective_questions) => update({ accepts_prospective_questions })}
       />
-      <FieldSet>
-        <FieldLegend variant="label">Email me about</FieldLegend>
-        <SwitchRow
-          id="email-requests"
-          label="Connection requests and acceptances"
-          checked={draft.email_connection_requests}
-          onCheckedChange={(email_connection_requests) => update({ email_connection_requests })}
-        />
-        <SwitchRow
-          id="email-messages"
-          label="New messages"
-          description="At most one email per conversation every 6 hours."
-          checked={draft.email_messages}
-          onCheckedChange={(email_messages) => update({ email_messages })}
-        />
-        <SwitchRow
-          id="email-answers"
-          label="Answers to my questions"
-          checked={draft.email_answers}
-          onCheckedChange={(email_answers) => update({ email_answers })}
-        />
-      </FieldSet>
+      {/* Email choices aren't asked here: they keep their defaults and live in Settings. */}
+      <FieldDescription className="text-pretty">
+        Your email notification settings aren&apos;t changed here. You can choose them any time in Settings, under
+        Notifications.
+      </FieldDescription>
     </FieldGroup>
   );
 }
 
 // --- Wizard --------------------------------------------------------------------------------
 
-function Wizard({ profile }: { profile: OwnProfile }) {
+function UnconfirmedNotice({ email, compact }: { email: string; compact: boolean }) {
+  if (compact) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <MailWarning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        Email not confirmed yet. Asking, answering and contacting students need it.
+      </p>
+    );
+  }
+  return (
+    <Alert>
+      <MailWarning aria-hidden="true" />
+      <AlertTitle>Confirm your email to ask, answer and connect</AlertTitle>
+      <AlertDescription>
+        <p>
+          Look for the confirmation email for {email}. Confirming first is easiest: the link opens in a new tab, and
+          setup started here doesn&apos;t carry over to it. If nothing has arrived, request a new link.
+        </p>
+        <ResendVerificationButton email={email} size="sm" className="mt-2" />
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function Wizard({ profile, userId, unconfirmedEmail }: { profile: OwnProfile; userId: string; unconfirmedEmail: string | null }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => draftFromProfile(profile));
-  const [step, setStep] = useState(0);
+  // Progress saved in this tab (a refresh, or "Finish later") comes back; otherwise start from the profile.
+  const [restored] = useState(() => loadOnboardingDraft<Draft>(userId, isDraft, STEPS.length - 1));
+  const [draft, setDraft] = useState<Draft>(() => restored?.draft ?? draftFromProfile(profile));
+  const [step, setStep] = useState(restored?.step ?? 0);
   const [showErrors, setShowErrors] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const update: Update = (changes) => setDraft((current) => ({ ...current, ...changes }));
 
   const complete = useMutation({
-    mutationFn: () => unwrap(api.POST("/api/v1/onboarding/complete", { body: toPayload(draft) })),
-    onSuccess: (saved) => {
+    mutationFn: async () => {
+      const saved = await unwrap(api.POST("/api/v1/onboarding/complete", { body: toPayload(draft) }));
+      // International status isn't part of the onboarding payload: a separate profile update, only
+      // when it changed. If it fails, onboarding still counts as done and the profile shows it unset.
+      let internationalSaved = true;
+      if (draft.is_international !== (profile.is_international ?? false)) {
+        try {
+          await unwrap(api.PATCH("/api/v1/profiles/me", { body: { is_international: draft.is_international } }));
+        } catch {
+          internationalSaved = false;
+        }
+      }
+      return { saved, internationalSaved };
+    },
+    onSuccess: ({ saved, internationalSaved }) => {
+      clearOnboardingDraft();
       queryClient.setQueryData(qk.profile.me, saved);
       // Marking onboarding done lets OnboardingWizard (the only place that navigates away)
       // send the member on; the refetch then brings the rest of `me` up to date.
       queryClient.setQueryData<Me | null>(qk.me, (old) => (old ? { ...old, onboarding_completed: true } : old));
       void queryClient.invalidateQueries({ queryKey: qk.me });
       void queryClient.invalidateQueries({ queryKey: qk.memberships });
-      toast.success("You're all set. Welcome to UniBridge!");
+      const confirmed = queryClient.getQueryData<Me | null>(qk.me)?.email_verified ?? true;
+      toast.success(confirmed ? "You're all set. Welcome to UniBridge!" : "Profile saved. One step left: confirm your email.");
+      if (!internationalSaved) {
+        toast.warning("Your profile is saved, but not your international status. You can set it when you edit your profile.");
+      }
     },
   });
+
+  // Keep this tab's progress current; nothing is sent to the server until Finish.
+  useEffect(() => {
+    if (!complete.isSuccess) saveOnboardingDraft(userId, step, draft);
+  }, [userId, step, draft, complete.isSuccess]);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, [step]);
 
+  const current = STEPS[step]!;
   const stepProblem =
     step === 0 && draft.goals.length === 0
       ? "Choose at least one option to continue."
@@ -653,19 +741,25 @@ function Wizard({ profile }: { profile: OwnProfile }) {
     }
   }
 
-  const current = STEPS[step]!;
   const last = step === STEPS.length - 1;
   const busy = complete.isPending || complete.isSuccess;
   return (
     <div className="space-y-8">
+      {/* The full notice once, on the first step; a single line after that, so later steps start near the top. */}
+      {unconfirmedEmail ? <UnconfirmedNotice email={unconfirmedEmail} compact={step > 0} /> : null}
       <div className="space-y-3">
         <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
+          <span className="flex items-center gap-2">
             Step {step + 1} of {STEPS.length}
+            {current.optional ? <Badge variant="muted">Optional</Badge> : null}
           </span>
           <span>{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
         </div>
         <Progress value={((step + 1) / STEPS.length) * 100} aria-label="Onboarding progress" />
+        <p className="text-xs text-muted-foreground">
+          Your answers are kept in this tab only, so you can refresh or step away and come back. Closing the tab, or
+          opening a link in a new one, starts over.
+        </p>
       </div>
       <div className="space-y-2">
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl">
@@ -719,5 +813,6 @@ export function OnboardingWizard() {
   if (done || profile.isLoading || !me) return <LineSkeleton lines={6} />;
   if (profile.isError) return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
   if (!profile.data) return <LineSkeleton lines={6} />;
-  return <Wizard profile={profile.data} />;
+  // Unconfirmed members are told first (inside the wizard), as a notice rather than a gate.
+  return <Wizard profile={profile.data} userId={me.id} unconfirmedEmail={me.email_verified ? null : me.email} />;
 }
