@@ -5,9 +5,10 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
+// Replaces the route-group layouts (and their <main>), so it provides its own landmark.
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-5 px-4 text-center">
+    <main id="main" className="flex min-h-[60dvh] flex-col items-center justify-center gap-5 px-4 text-center">
       <span className="flex size-12 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
         <TriangleAlert className="size-6" aria-hidden="true" />
       </span>
@@ -25,6 +26,6 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
           <Link href="/">Go home</Link>
         </Button>
       </div>
-    </div>
+    </main>
   );
 }

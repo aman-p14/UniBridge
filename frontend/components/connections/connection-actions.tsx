@@ -352,7 +352,7 @@ export function ConnectionActions({
           role="region"
           aria-label={`${name}'s request`}
           tabIndex={-1}
-          className="w-full basis-full space-y-3 rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="w-full basis-full space-y-3 rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-medium">{name} wants to connect</p>

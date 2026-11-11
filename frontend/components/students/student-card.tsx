@@ -102,7 +102,7 @@ export function StudentCard({
             <Heading className="font-heading text-lg leading-snug font-semibold text-pretty [overflow-wrap:anywhere]">
               <Link
                 href={`/students/${user.id}`}
-                className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus"
               >
                 {user.display_name}
               </Link>

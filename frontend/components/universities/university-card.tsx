@@ -97,7 +97,7 @@ export function UniversityCard({
     // with no lift or zoom.
     <Link
       href={`/universities/${university.slug}`}
-      className="group flex h-full flex-col rounded-xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="group flex h-full flex-col rounded-xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
     >
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-start gap-3">

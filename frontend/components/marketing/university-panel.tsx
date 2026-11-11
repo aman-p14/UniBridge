@@ -80,7 +80,7 @@ export function panelContent({ universities, universityTotal, questionTotal }: P
 }
 
 const ROW_LINK =
-  "after:absolute after:inset-0 after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset";
+  "after:absolute after:inset-0 after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus focus-visible:after:ring-inset";
 
 function PanelRow({ university, showDemo }: { university: UniversityCardData; showDemo: boolean }) {
   const details = [formatLocation(university), coverageLine(university)].filter(Boolean).join(FACT_SEPARATOR);
@@ -182,7 +182,7 @@ export function UniversityPanelView({ data }: { data: PanelData | null }) {
       ) : null}
       <Link
         href="/universities"
-        className="flex min-h-11 items-center justify-between gap-2 border-t px-4 text-sm font-medium text-primary-ink transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-5"
+        className="flex min-h-11 items-center justify-between gap-2 border-t px-4 text-sm font-medium text-primary-ink transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-5"
       >
         {more ? `Explore all ${pluralize(total, "university", "universities")}` : "Open the university directory"}
         <ArrowRight className="size-4" aria-hidden="true" />

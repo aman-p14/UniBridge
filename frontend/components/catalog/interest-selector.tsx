@@ -55,7 +55,7 @@ export function InterestSelector({
                     onChange(on ? value.filter((id) => id !== interest.id) : [...value, interest.id])
                   }
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                    "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                     on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted",
                   )}
                 >

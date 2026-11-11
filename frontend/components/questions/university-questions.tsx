@@ -43,7 +43,7 @@ export function UniversityQuestions({ university }: { university: UniversityDeta
               <li key={category}>
                 <Link
                   href={`${listHref}&category=${category}`}
-                  className="block rounded-full transition-shadow hover:ring-2 hover:ring-primary/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="block rounded-full transition-shadow hover:ring-2 hover:ring-primary/30 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
                 >
                   <CategoryBadge category={category} />
                 </Link>
