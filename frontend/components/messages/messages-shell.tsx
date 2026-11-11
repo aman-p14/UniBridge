@@ -4,6 +4,7 @@ import { MessagesSquare } from "lucide-react";
 import { useSelectedLayoutSegment } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { InboxSwitch } from "@/components/connections/connections-view";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { Container } from "@/components/layout/container";
 import { EmptyState } from "@/components/shared/states";
@@ -12,21 +13,38 @@ import { useMe } from "@/hooks/use-me";
 import { cn } from "@/lib/utils";
 
 /**
- * `/messages` layout. Desktop: inbox and conversation side by side. Phones: the inbox, or the
- * open conversation full width with a back button. The height fills the screen between the
- * header and the bottom tab bar, so the composer stays in view.
+ * `/messages` layout. Desktop: inbox and conversation side by side. Phones: the inbox (with the
+ * Messages | Connections switch), or the open conversation edge to edge under the site header,
+ * with a back button and no bottom tab bar (`data-thread-open`, read by the app layout), so the
+ * thread gets the height. The height fills the screen, so the composer stays in view.
  */
 export function MessagesShell({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
   const selectedId = useSelectedLayoutSegment();
+  const threadOpen = Boolean(selectedId) && Boolean(me?.email_verified);
   return (
-    <Container size="wide" className="flex h-[calc(100dvh-10rem)] min-h-[30rem] flex-col py-4 lg:h-[calc(100dvh-7rem)] lg:py-6">
+    <Container
+      size="wide"
+      data-thread-open={threadOpen || undefined}
+      className={cn(
+        "flex flex-col lg:h-[calc(100dvh-7rem)] lg:min-h-[30rem] lg:py-6",
+        // Phones: an open thread fills the screen; the inbox is as tall as its conversations.
+        threadOpen ? "h-[calc(100dvh-4rem)] max-lg:px-0" : "py-4",
+      )}
+    >
       <h1 className={cn("mb-3 font-heading text-xl font-semibold tracking-tight", selectedId && "max-lg:sr-only")}>Messages</h1>
+      {!selectedId ? <InboxSwitch current="messages" className="mb-3" /> : null}
       {me && !me.email_verified ? (
         <VerifyEmailPrompt />
       ) : (
-        <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl border bg-card shadow-xs lg:grid-cols-[20rem_minmax(0,1fr)]">
-          <div className={cn("min-h-0 flex-col lg:flex lg:border-r", selectedId ? "hidden" : "flex")}>
+        <div
+          className={cn(
+            // minmax(0,1fr) on phones: a long preview or search field must not widen the column past the screen.
+            "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden bg-card lg:grid-cols-[20rem_minmax(0,1fr)] lg:rounded-xl lg:border lg:shadow-xs",
+            threadOpen ? "max-lg:border-t" : "rounded-xl border shadow-xs",
+          )}
+        >
+          <div className={cn("min-h-0 min-w-0 flex-col lg:flex lg:border-r", selectedId ? "hidden" : "flex")}>
             <ConversationList selectedId={selectedId} />
           </div>
           <div className={cn("min-h-0 min-w-0 flex-col lg:flex", selectedId ? "flex" : "hidden")}>{children}</div>

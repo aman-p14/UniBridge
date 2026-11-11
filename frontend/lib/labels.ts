@@ -53,6 +53,17 @@ export const ONBOARDING_GOAL_LABELS: Record<string, string> = {
   alumni_mentoring: "Alumni / interested in mentoring",
 };
 
+/** The reason as a phrase after "Reason:", so it reads as information rather than a button label. */
+export const CONNECTION_REASON_PHRASES: Record<string, string> = {
+  ask_question: "to ask a question",
+  future_classmate: "future classmate",
+  study_partner: "study partner",
+  project_teammate: "project teammate",
+  mentorship: "mentorship",
+  networking: "networking",
+  other: "other",
+};
+
 export const CONNECTION_REASON_LABELS: Record<string, string> = {
   ask_question: "Ask a question",
   future_classmate: "Future classmate",

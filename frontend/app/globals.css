@@ -239,3 +239,39 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Inline metadata separated by "·" ("Maya · Current student at UT Dallas · 2 hours ago").
+ * Each direct child of `.meta-items` draws its own leading separator; the list is pulled 1rem
+ * left inside a clipping wrapper, so the separator of whichever item starts a line (including
+ * the first) is cut off. A wrapped line therefore never begins or ends on a dangling "·".
+ * The wrapper's 4px padding keeps focus rings of links and badges inside the clip.
+ */
+@layer components {
+  .meta-line {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    margin: -4px;
+    padding: 4px;
+  }
+  .meta-items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0.25rem;
+    margin-left: -1rem;
+  }
+  .meta-items > * {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+  }
+  .meta-items > *::before {
+    content: "·" / "";
+    flex: none;
+    width: 1rem;
+    text-align: center;
+    color: var(--muted-foreground);
+  }
+}

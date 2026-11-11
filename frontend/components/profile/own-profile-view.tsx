@@ -60,6 +60,10 @@ export function OwnProfileView() {
   }
   const data = profile.data;
   const visibility = VISIBILITY_LABELS[data.preferences.profile_visibility];
+  const profileDisplay = {
+    ...data,
+    courses: data.courses.map(({ course, status }) => ({ id: course.id, code: course.code, title: course.title, status })),
+  };
   return (
     <Container className="space-y-6 py-8 sm:py-10">
       <PageHeader
@@ -84,7 +88,7 @@ export function OwnProfileView() {
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
-          <header className="flex gap-4 rounded-xl border bg-card p-5 shadow-xs sm:p-6">
+          <header className="flex gap-4 rounded-xl bg-card p-5 shadow-xs ring-1 ring-foreground/8 sm:p-6">
             <UserAvatar name={data.display_name} seed={data.user_id} size="xl" />
             <div className="min-w-0 space-y-2">
               <h2 className="text-2xl font-semibold tracking-tight">
@@ -94,7 +98,7 @@ export function OwnProfileView() {
               {data.headline ? <p className="text-muted-foreground">{data.headline}</p> : null}
               {data.memberships.length > 0 ? (
                 <ul className="space-y-2">
-                  {data.memberships.map((m) => (
+                  {[...data.memberships].sort((a, b) => Number(membershipBadge(b).verified) - Number(membershipBadge(a).verified)).map((m) => (
                     <li key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
                       <span>
                         {label(RELATIONSHIP_LABELS, m.relationship)} · {m.university.short_name || m.university.name}
@@ -113,17 +117,15 @@ export function OwnProfileView() {
             </div>
           </header>
           <ProfileSections
-            profile={{
-              ...data,
-              courses: data.courses.map(({ course, status }) => ({ id: course.id, code: course.code, title: course.title, status })),
-            }}
+            profile={profileDisplay}
             emptyHint={
               <>
                 Your profile is empty. <Link href="/profile/edit" className="font-medium text-primary-ink hover:underline">Add a bio, interests and courses</Link> so the right people can find you.
               </>
             }
+            main={me?.email_verified ? <ContributionsCard userId={me.id} name={data.display_name} own /> : null}
+            part="main"
           />
-          {me?.email_verified ? <ContributionsCard userId={me.id} name={data.display_name} own /> : null}
         </div>
         <aside className="space-y-6">
           <Card>
@@ -167,6 +169,8 @@ export function OwnProfileView() {
               </Button>
             </CardContent>
           </Card>
+          {/* Short facts (Open to, Courses, Interests, Skills, Clubs) sit with the other side panels. */}
+          <ProfileSections profile={profileDisplay} part="sidebar" />
         </aside>
       </div>
     </Container>

@@ -3,8 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, BookmarkCheck, Eye, UserX } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
-import { ConnectionActions } from "@/components/connections/connection-actions";
+import { ConnectionActions, RemoveConnectionDialog } from "@/components/connections/connection-actions";
 import { Container } from "@/components/layout/container";
 import { ProfileSections } from "@/components/profile/profile-sections";
 import { MessageButton } from "@/components/messages/message-button";
@@ -54,15 +55,23 @@ function SaveProfileButton({ profile }: { profile: PublicProfile }) {
     },
   });
   return (
-    <Button variant={saved ? "secondary" : "outline"} aria-pressed={saved} disabled={toggle.isPending} onClick={() => toggle.mutate(!saved)}>
+    // Icon-only on phones (the name stays for screen readers), so the header's actions fit one row.
+    <Button
+      variant={saved ? "secondary" : "outline"}
+      aria-pressed={saved}
+      disabled={toggle.isPending}
+      onClick={() => toggle.mutate(!saved)}
+      className="max-sm:w-11 max-sm:px-0"
+    >
       {toggle.isPending ? <Spinner /> : saved ? <BookmarkCheck /> : <Bookmark />}
-      {saved ? "Saved" : "Save profile"}
+      <span className="max-sm:sr-only">{saved ? "Saved" : "Save profile"}</span>
     </Button>
   );
 }
 
 export function StudentProfileView({ userId }: { userId: string }) {
   const { data: me } = useMe();
+  const [removing, setRemoving] = useState(false);
   const profile = useQuery({
     queryKey: qk.profile.detail(userId),
     queryFn: () => unwrap(api.GET("/api/v1/profiles/{user_id}", { params: { path: { user_id: userId } } })),
@@ -110,6 +119,10 @@ export function StudentProfileView({ userId }: { userId: string }) {
 
   const data = profile.data;
   const isSelf = me?.id === data.id;
+  const context = data.viewer_context;
+  const connectionId = context.connection_status === "connected" ? (context.connection_id ?? null) : null;
+  // Verified first, so the strongest evidence leads; otherwise the member's own order.
+  const affiliations = [...data.affiliations].sort((a, b) => Number(b.verified) - Number(a.verified));
   return (
     <Container className="space-y-6 py-8">
       {back}
@@ -121,7 +134,7 @@ export function StudentProfileView({ userId }: { userId: string }) {
           </AlertDescription>
         </Alert>
       ) : null}
-      <header className="flex flex-col gap-5 rounded-xl border bg-card p-5 shadow-xs sm:flex-row sm:items-start sm:justify-between sm:p-6">
+      <header className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-xs ring-1 ring-foreground/8 sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="flex min-w-0 gap-4">
           <UserAvatar name={data.display_name} seed={data.id} size="xl" />
           <div className="min-w-0 space-y-2">
@@ -131,9 +144,9 @@ export function StudentProfileView({ userId }: { userId: string }) {
               {data.is_demo ? <DemoBadge /> : null}
             </h1>
             {data.headline ? <p className="text-muted-foreground">{data.headline}</p> : null}
-            {data.affiliations.length > 0 ? (
+            {affiliations.length > 0 ? (
               <ul className="space-y-2">
-                {data.affiliations.map((affiliation) => (
+                {affiliations.map((affiliation) => (
                   <li key={affiliation.university_id} className="flex flex-wrap items-center gap-2 text-sm">
                     <Link href={`/universities/${affiliation.university_slug}`} className="hover:text-primary-ink hover:underline">
                       {affiliationLine(affiliation)}
@@ -146,26 +159,42 @@ export function StudentProfileView({ userId }: { userId: string }) {
           </div>
         </div>
         {!isSelf ? (
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          // One primary action (Message when connected, otherwise Connect or Review request);
+          // Save is secondary, and removing a connection lives in the "…" menu.
+          <div className="flex flex-wrap items-center gap-2 max-sm:[&_[data-slot=button]]:h-11 sm:justify-end">
             <ConnectionActions
               userId={data.id}
               name={data.display_name}
-              state={data.viewer_context}
+              state={context}
               universityId={data.affiliations[0]?.university_id}
+              removeInMenu
             />
-            {data.viewer_context.can_message ? (
-              <MessageButton userId={data.id} name={data.display_name} conversationId={data.viewer_context.conversation_id} />
+            {context.can_message ? (
+              <MessageButton userId={data.id} name={data.display_name} conversationId={context.conversation_id} variant="default" />
             ) : null}
             <SaveProfileButton profile={data} />
-            <MemberSafetyMenu userId={data.id} name={data.display_name} />
+            <MemberSafetyMenu
+              userId={data.id}
+              name={data.display_name}
+              onRemoveConnection={connectionId ? () => setRemoving(true) : undefined}
+            />
           </div>
         ) : null}
       </header>
+      {!isSelf && connectionId ? (
+        <RemoveConnectionDialog
+          userId={data.id}
+          name={data.display_name}
+          connectionId={connectionId}
+          open={removing}
+          onOpenChange={setRemoving}
+        />
+      ) : null}
       <ProfileSections
         profile={{ ...data, courses: data.courses ?? null }}
         emptyHint={`${data.display_name} hasn't added more details yet.`}
+        main={<ContributionsCard userId={data.id} name={data.display_name} own={isSelf} />}
       />
-      <ContributionsCard userId={data.id} name={data.display_name} own={isSelf} />
     </Container>
   );
 }

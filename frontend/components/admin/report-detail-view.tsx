@@ -390,7 +390,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
         <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Report</CardTitle>
+              <CardTitle as="h3">Report</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="space-y-3">
@@ -427,7 +427,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Evidence</CardTitle>
+              <CardTitle as="h3">Evidence</CardTitle>
               <CardDescription>
                 {data.target_type === "conversation"
                   ? "Messages the reporter chose to share, as they were when the report was submitted."
@@ -448,7 +448,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Notes</CardTitle>
+              <CardTitle as="h3">Notes</CardTitle>
             </CardHeader>
             <CardContent>
               <Notes report={data} />
@@ -458,7 +458,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
         <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>{open ? "Decide" : "Closed"}</CardTitle>
+              <CardTitle as="h3">{open ? "Decide" : "Closed"}</CardTitle>
               <CardDescription>
                 {open
                   ? "Reports never act on their own: you decide. Every decision is recorded with your name."
@@ -481,7 +481,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Account history</CardTitle>
+              <CardTitle as="h3">Account history</CardTitle>
               <CardDescription>Recent moderation actions on the reported account.</CardDescription>
             </CardHeader>
             <CardContent>

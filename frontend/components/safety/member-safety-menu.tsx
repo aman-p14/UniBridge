@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Flag, MoreHorizontal, ShieldBan } from "lucide-react";
+import { CircleCheck, Flag, MoreHorizontal, ShieldBan, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -288,18 +289,38 @@ export function ReportDialog({
 }
 
 /** "More actions" on a member's profile: Report and Block (each with its own dialog). */
-export function MemberSafetyMenu({ userId, name }: { userId: string; name: string }) {
+/**
+ * "…" for another member: Report and Block, plus "Remove connection" first when the page passes
+ * `onRemoveConnection` (the profile, where removal is kept out of the main actions).
+ */
+export function MemberSafetyMenu({
+  userId,
+  name,
+  onRemoveConnection,
+}: {
+  userId: string;
+  name: string;
+  onRemoveConnection?: () => void;
+}) {
   const [dialog, setDialog] = useState<"report" | "block" | null>(null);
   return (
     <>
       {/* Non-modal so the dialog opened from it gets focus cleanly. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" aria-label={`More actions for ${name}`}>
+          <Button variant="outline" size="icon" aria-label={`More actions for ${name}`} className="max-sm:size-11">
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="min-w-56">
+          {onRemoveConnection ? (
+            <>
+              <DropdownMenuItem onSelect={onRemoveConnection}>
+                <UserX /> Remove connection
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem onSelect={() => setDialog("report")}>
             <Flag /> Report {name}
           </DropdownMenuItem>

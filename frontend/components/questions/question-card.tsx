@@ -1,5 +1,6 @@
 import { CheckCircle2, Landmark, MessageSquare, ThumbsUp, UserRound } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { CategoryBadge } from "@/components/questions/category-badge";
 import { DemoBadge, VerificationBadge } from "@/components/shared/badges";
@@ -21,34 +22,48 @@ export function AuthorLine({
   author,
   className,
   compact = true,
+  lead,
+  after,
 }: {
   author: PublicAuthor | null | undefined;
   className?: string;
   compact?: boolean;
+  /** Text before the name in the same item, e.g. "Asked by". */
+  lead?: ReactNode;
+  /** More metadata items after the author (each a single element), e.g. the date. */
+  after?: ReactNode;
 }) {
-  if (!author) return <span className={cn("text-muted-foreground", className)}>Former member</span>;
-  if (author.masked) return <span className={cn("text-muted-foreground", className)}>{author.display_name}</span>;
-  const context = author.academic_context;
+  const context = author && !author.masked ? author.academic_context : null;
   // The line already names the relationship, so an unverified one needs only "Self-reported".
   const full = !compact && Boolean(context?.verified && context.verified_domain);
+  let name: ReactNode;
+  if (!author) name = <span className="text-muted-foreground">Former member</span>;
+  else if (author.masked) name = <span className="text-muted-foreground">{author.display_name}</span>;
+  else if (author.id && author.profile_visible) {
+    name = (
+      <Link href={`/students/${author.id}`} className="font-medium text-foreground hover:text-primary-ink hover:underline">
+        {author.display_name}
+      </Link>
+    );
+  } else name = <span className="font-medium text-foreground">{author.display_name}</span>;
   return (
-    <span className={cn("inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1", className)}>
-      {author.id && author.profile_visible ? (
-        <Link href={`/students/${author.id}`} className="font-medium text-foreground hover:text-primary-ink hover:underline">
-          {author.display_name}
-        </Link>
-      ) : (
-        <span className="font-medium text-foreground">{author.display_name}</span>
-      )}
-      {author.is_demo ? <DemoBadge /> : null}
-      {context ? (
-        <>
-          <span className="text-muted-foreground">
-            · {label(RELATIONSHIP_LABELS, context.relationship)} at {context.university_short_name || context.university_name}
+    <span className={cn("meta-line", className)}>
+      <span className="meta-items">
+        <span className="flex-wrap gap-y-1 [&>*+*]:ml-1.5">
+          {lead ? <span>{lead}</span> : null}
+          {name}
+          {author?.is_demo && !author.masked ? <DemoBadge /> : null}
+        </span>
+        {context ? (
+          <span className="flex-wrap gap-y-1 [&>*+*]:ml-1.5">
+            <span className="text-muted-foreground">
+              {label(RELATIONSHIP_LABELS, context.relationship)} at {context.university_short_name || context.university_name}
+            </span>
+            <VerificationBadge affiliation={context} compact={!full} />
           </span>
-          <VerificationBadge affiliation={context} compact={!full} />
-        </>
-      ) : null}
+        ) : null}
+        {after}
+      </span>
     </span>
   );
 }
@@ -86,31 +101,46 @@ export function QuestionCard({
   question,
   showUniversity = true,
   headingLevel = 3,
+  variant = "card",
 }: {
   question: QuestionCardData;
   showUniversity?: boolean;
   headingLevel?: 2 | 3;
+  /** `row`: one row of a list that shares a single surface (the Q&A directory). */
+  variant?: "card" | "row";
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const answers = question.answer_count ?? 0;
   const helpful = question.helpful_count ?? 0;
+  const row = variant === "row";
   return (
-    <article className="relative flex h-full flex-col rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-sm sm:p-5">
+    <article
+      className={cn(
+        "relative flex h-full flex-col p-4 sm:p-5",
+        row
+          ? "transition-colors duration-150 hover:bg-muted/50"
+          : "rounded-xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-sm",
+      )}
+    >
       <div className="flex items-start gap-2.5 text-sm">
         <AuthorAvatar author={question.author} />
         {/* Links and the badge's tooltip trigger stay above the stretched title link. */}
-        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 pt-1 text-muted-foreground [&_[tabindex]]:relative [&_[tabindex]]:z-10 [&_a]:relative [&_a]:z-10">
-          <span className="sr-only">Asked by</span>
-          <AuthorLine author={question.author} />
-          <span aria-hidden="true">·</span>
-          <RelativeTime value={question.created_at} />
+        <p className="min-w-0 flex-1 pt-1 text-muted-foreground [&_[tabindex]]:relative [&_[tabindex]]:z-10 [&_a]:relative [&_a]:z-10">
+          <AuthorLine
+            author={question.author}
+            lead={<span className="sr-only">Asked by</span>}
+            after={<RelativeTime value={question.created_at} className="whitespace-nowrap" />}
+          />
         </p>
         <StatusBadge status={question.status} />
       </div>
       <Heading className="mt-3 font-heading text-base leading-snug font-semibold text-pretty [overflow-wrap:anywhere] sm:text-lg">
         <Link
           href={`/questions/${question.id}`}
-          className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+          className={cn(
+            "after:absolute after:inset-0 after:content-[''] hover:text-primary-ink hover:underline focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50",
+            row ? "focus-visible:after:ring-inset" : "after:rounded-xl",
+          )}
         >
           {question.title}
         </Link>
@@ -118,7 +148,7 @@ export function QuestionCard({
       {question.excerpt ? (
         <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{question.excerpt}</p>
       ) : null}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pt-4">
+      <div className={cn("mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-3", row ? "pt-3" : "pt-4")}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <CategoryBadge category={question.category} />
           {showUniversity && question.university ? (

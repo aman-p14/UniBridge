@@ -151,10 +151,17 @@ export function QuestionsDirectory() {
             </Button>
           ) : null}
         </div>
-        <ul className={cn("space-y-3 transition-opacity", (questions.isPlaceholderData || pending) && "opacity-60")} aria-busy={questions.isFetching}>
+        {/* Rows in one surface: a scannable list, not a stack of separate cards. */}
+        <ul
+          className={cn(
+            "divide-y overflow-hidden rounded-xl bg-card shadow-xs ring-1 ring-foreground/8 transition-opacity",
+            (questions.isPlaceholderData || pending) && "opacity-60",
+          )}
+          aria-busy={questions.isFetching}
+        >
           {page.items.map((question) => (
             <li key={question.id}>
-              <QuestionCard question={question} showUniversity={!university} headingLevel={2} />
+              <QuestionCard question={question} showUniversity={!university} headingLevel={2} variant="row" />
             </li>
           ))}
         </ul>

@@ -45,7 +45,8 @@ export const MOBILE_TABS: NavItem[] = [
   { href: "/universities", label: "Explore", icon: GraduationCap },
   { href: "/students", label: "Students", icon: Users },
   { href: "/questions", label: "Q&A", icon: MessageCircleQuestion },
-  { href: "/messages", label: "Messages", icon: MessageSquare, badge: "messages" },
+  // Requests live under Messages on phones (a Messages | Connections switch on both pages).
+  { href: "/messages", label: "Messages", icon: MessageSquare, badge: "messages", match: ["/connections"] },
 ];
 
 export function isActive(pathname: string, item: NavItem): boolean {
