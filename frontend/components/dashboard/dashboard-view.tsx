@@ -98,7 +98,8 @@ function Recommendations({ me, active }: { me: Me; active: MembershipOut | null 
   });
   const copy = recommendationCopy(active);
   const school = active ? active.university.short_name || active.university.name : null;
-  const cards = emptyHere ? overall.data?.items : recommendations.data?.items;
+  const shown = emptyHere ? overall.data : recommendations.data;
+  const cards = shown?.items;
   let body;
   // "Confirm your email" (with its resend button) is the first next step, so it isn't repeated here.
   if (!me.email_verified) {
@@ -136,7 +137,7 @@ function Recommendations({ me, active }: { me: Me; active: MembershipOut | null 
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {cards.map((card) => (
             <li key={card.user.id}>
-              <StudentCard card={card} />
+              <StudentCard card={card} recommendation={{ scope: shown?.scope, universities: shown?.universities }} />
             </li>
           ))}
         </ul>
