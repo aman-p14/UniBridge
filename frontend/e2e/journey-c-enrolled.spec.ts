@@ -92,6 +92,14 @@ test("Journey C: an enrolled student builds a profile, discovers peers and gets 
   await page.goto("/students");
   await expect(page.getByRole("tab", { name: "Recommended", selected: true })).toBeVisible();
   await expect(page.getByText(/Recommended because you both study Computer Science/).first()).toBeVisible();
+  // Every recommended card says why: shared evidence, or the plain "nothing shared shows up yet".
+  // Never an unexplained card, and never the numeric relevance score.
+  const recommended = page.getByRole("article");
+  await expect(recommended.first()).toBeVisible();
+  await expect(
+    recommended.filter({ hasNotText: /in common|Recommended because|You both|You share|You're both|mentorship|show up yet/ }),
+  ).toHaveCount(0);
+  await expect(recommended.filter({ hasText: /Relevance \d/ })).toHaveCount(0);
 
   // Institutional verification by code -> dated badge + notification.
   const institutional = uniqueEmail("casey").replace("@example.com", "@utdallas.edu");

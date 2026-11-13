@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ConnectionActions } from "@/components/connections/connection-actions";
 import { DemoBadge, DemoCaption, VerificationBadge } from "@/components/shared/badges";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import type { AffiliationBadge, StudentCard as StudentCardData, UserSummary } from "@/lib/api/types";
+import type { AffiliationBadge, Recommendations, StudentCard as StudentCardData, UserSummary } from "@/lib/api/types";
 import { ACADEMIC_YEAR_LABELS, label, RELATIONSHIP_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +60,40 @@ export function thingsInCommon(card: Pick<StudentCardData, "match_reasons" | "sh
   return (card.shared_courses?.length ?? 0) + (card.shared_interests?.length ?? 0) + once.size;
 }
 
+/** Where a recommendation came from: the API's own context for the list (never inferred). */
+export type RecommendationContext = Pick<Recommendations, "scope" | "universities">;
+
+/**
+ * What a recommendation can honestly say about why it was suggested:
+ * - `evidence`: the API sent shared majors, courses, interests or path, or a complementary match
+ *   such as mentorship (shown as before);
+ * - `none`: the API sent its matching fields and they're all empty, so nothing shared shows up;
+ * - `unavailable`: the matching fields didn't arrive at all, so we can't say why.
+ */
+export type ReasonState = "evidence" | "none" | "unavailable";
+
+export function reasonState(card: Pick<StudentCardData, "match_reasons" | "match_explanation" | "shared_courses" | "shared_interests">): ReasonState {
+  const fields = [card.match_reasons, card.match_explanation, card.shared_courses, card.shared_interests];
+  if (fields.every((field) => field === undefined)) return "unavailable";
+  const anyReason = (card.match_reasons?.length ?? 0) > 0;
+  return card.match_explanation || anyReason || thingsInCommon(card) > 0 ? "evidence" : "none";
+}
+
+/**
+ * "Current student at UT Dallas, from your current context": only when the API's context for this
+ * list includes the university of the card's public affiliation (the membership that matched).
+ */
+export function contextReason(card: Pick<StudentCardData, "affiliation" | "user">, context: RecommendationContext | undefined): string | null {
+  const affiliation = card.affiliation ?? card.user.affiliation ?? null;
+  const universities = context?.universities ?? [];
+  if (!affiliation || !universities.some((u) => u.id === affiliation.university_id)) return null;
+  const school = affiliation.university_short_name || affiliation.university_name;
+  const who = `${label(RELATIONSHIP_LABELS, affiliation.relationship)} at ${school}`;
+  if (context?.scope === "active") return `${who}, from your current context`;
+  if (context?.scope === "considered") return `${who}, from your universities and saved list`;
+  return `${who}, the university you selected`;
+}
+
 /**
  * Discovery result (search, recommendations, university students). It reads in the order people
  * decide: who (avatar, name), what they are and what was verified, why you might connect, then what
@@ -71,10 +105,16 @@ export function StudentCard({
   card,
   className,
   headingLevel = 3,
+  recommendation,
 }: {
   card: StudentCardData;
   className?: string;
   headingLevel?: 2 | 3;
+  /**
+   * Set on recommendation lists: the card then always says why it was suggested, from API evidence
+   * only, or says plainly that nothing shared shows up. Search results never claim a reason.
+   */
+  recommendation?: RecommendationContext;
 }) {
   const { user } = card;
   const Heading = headingLevel === 2 ? "h2" : "h3";
@@ -85,6 +125,8 @@ export function StudentCard({
   const sharedInterests = card.shared_interests ?? [];
   const sharedCourses = card.shared_courses ?? [];
   const common = thingsInCommon(card);
+  const state = reasonState(card);
+  const fromContext = recommendation ? contextReason(card, recommendation) : null;
   return (
     <article
       className={cn(
@@ -120,7 +162,7 @@ export function StudentCard({
       ) : null}
       {!user.masked && user.headline ? <p className="line-clamp-2 text-sm text-pretty text-muted-foreground">{user.headline}</p> : null}
       {/* Every reason to connect in one place: how much you share, the explanation, then the specifics. */}
-      {card.match_explanation || common > 0 ? (
+      {state === "evidence" ? (
         <div className="space-y-1.5 rounded-lg bg-sky/70 p-3 text-sm">
           {common > 0 ? (
             <p className="text-xs font-semibold text-primary-ink">{common === 1 ? "1 thing" : `${common} things`} in common</p>
@@ -129,6 +171,12 @@ export function StudentCard({
             <p className="flex gap-2 text-pretty">
               <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
               {card.match_explanation}
+            </p>
+          ) : card.match_reasons && card.match_reasons.length > 0 ? (
+            // No sentence from the API: its own reason labels, word for word.
+            <p className="flex gap-2 text-pretty">
+              <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
+              {card.match_reasons.map((reason) => reason.label).join(" · ")}
             </p>
           ) : null}
           {sharedInterests.length > 0 ? (
@@ -143,6 +191,17 @@ export function StudentCard({
               {sharedCourses.map((course) => course.code).join(", ")}
             </p>
           ) : null}
+          {fromContext ? <p className="text-pretty text-muted-foreground">{fromContext}</p> : null}
+        </div>
+      ) : recommendation ? (
+        // Neutral, not the sky "reasons" box: nothing here is a shared attribute.
+        <div className="space-y-1 rounded-lg border border-dashed p-3 text-sm text-pretty text-muted-foreground">
+          {fromContext ? <p>{fromContext}.</p> : null}
+          <p>
+            {state === "none"
+              ? "Suggested because they're open to connection requests. No shared majors, courses or interests show up yet."
+              : "We couldn't load why this member was suggested."}
+          </p>
         </div>
       ) : null}
       {!user.masked ? (

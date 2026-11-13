@@ -250,7 +250,7 @@ const STEPS: Step[] = [
     id: "connect",
     verb: "Connect",
     title: "Meet students who've been where you're going",
-    body: "Find people by major, course and interests. Each suggestion says what you have in common, and each request says why it was sent, so people can decide quickly.",
+    body: "Find people by major, course and interests. Each suggestion shows what you have in common, or says plainly that nothing shared shows up yet, and each request says why it was sent, so people can decide quickly.",
     points: [
       { icon: SlidersHorizontal, text: "Search by major, course and interests" },
       { icon: Lightbulb, text: "A clear reason for every suggestion" },

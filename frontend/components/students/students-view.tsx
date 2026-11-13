@@ -13,7 +13,7 @@ import { ActiveFiltersSummary, FilterSheet, FilterSheetTrigger, useFilterSheet }
 import { Pagination } from "@/components/shared/pagination";
 import { CardListSkeleton, EmptyState } from "@/components/shared/states";
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
-import { StudentCard } from "@/components/students/student-card";
+import { StudentCard, type RecommendationContext } from "@/components/students/student-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -71,7 +71,16 @@ function useUrlState() {
 }
 
 /** `stale`: previous results shown while the next page/filter loads (dimmed, marked busy). */
-function ResultGrid({ items, stale = false }: { items: StudentCardData[]; stale?: boolean }) {
+function ResultGrid({
+  items,
+  stale = false,
+  recommendation,
+}: {
+  items: StudentCardData[];
+  stale?: boolean;
+  /** Recommendations: every card says why it was suggested (see `StudentCard`). */
+  recommendation?: RecommendationContext;
+}) {
   const anyDemo = items.some((card) => card.user.is_demo);
   return (
     <div className="space-y-4">
@@ -92,7 +101,7 @@ function ResultGrid({ items, stale = false }: { items: StudentCardData[]; stale?
         {items.map((card) => (
           <li key={card.user.id}>
             {/* Directly under the page's h1 here (elsewhere a section h2 sits above the cards). */}
-            <StudentCard card={card} headingLevel={2} />
+            <StudentCard card={card} headingLevel={2} recommendation={recommendation} />
           </li>
         ))}
       </ul>
@@ -147,7 +156,10 @@ function RecommendedTab() {
           }
         />
       ) : (
-        <ResultGrid items={recommendations.data.items} />
+        <ResultGrid
+          items={recommendations.data.items}
+          recommendation={{ scope: recommendations.data.scope, universities: recommendations.data.universities }}
+        />
       )}
     </div>
   );

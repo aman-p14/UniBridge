@@ -24,8 +24,10 @@ from app.core.enums import (
 from tests.conftest import ClientFactory
 from tests.factories import (
     add_courses,
+    add_interests,
     create_course,
     create_discoverable_user,
+    create_interest,
     create_major,
     create_membership,
     create_university,
@@ -332,3 +334,114 @@ async def test_recommendation_scope_active_uses_the_active_membership(
     assert overall == {str(at_home.id), str(elsewhere.id)}
     explicit = await ids(client, "/students/recommendations", university_id=str(other.id))
     assert explicit == {str(elsewhere.id)}
+
+
+# --- Recommendation reasons (hardening batch 3) -------------------------------------------------
+# The cards' "why you might connect" evidence comes only from these fields. Members who share
+# nothing still arrive with the fields present and empty, so the UI can tell "nothing in common"
+# apart from "the data didn't arrive", and never invents a reason.
+
+
+async def _recommendations(client: Any, **params: Any) -> list[dict[str, Any]]:
+    response = await client.get(f"{API}/students/recommendations", params={"limit": 50, **params})
+    assert response.status_code == 200, response.text
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
+
+
+async def test_recommendation_cards_carry_reasons_only_from_shared_signals(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    university = await create_university(db)
+    computing = await create_major(db, university=university)
+    other_major = await create_major(db, university=university)
+    robotics = await create_interest(db)
+    course = await create_course(db, university)
+    viewer = await create_user(db)
+    await create_membership(db, viewer, university, major=computing)
+    await add_interests(db, viewer, robotics)
+    await add_courses(db, viewer, course, status=CourseStatus.CURRENT)
+
+    shares = await make_member(
+        db,
+        university,
+        major=computing,
+        preferences={"course_visibility": ProfileVisibility.MEMBERS},
+    )
+    await add_interests(db, shares, robotics)
+    await add_courses(db, shares, course)
+    shares_nothing = await make_member(db, university, major=other_major)
+
+    cards = await _recommendations(await make_client(viewer), university_id=str(university.id))
+    by_id = {card["user"]["id"]: card for card in cards}
+    # Ranking is unchanged: evidence first, the member who shares nothing last.
+    assert [card["user"]["id"] for card in cards] == [str(shares.id), str(shares_nothing.id)]
+
+    match = by_id[str(shares.id)]
+    assert {r["type"] for r in match["match_reasons"]} >= {
+        "same_major",
+        "shared_courses",
+        "shared_interests",
+    }
+    assert [i["id"] for i in match["shared_interests"]] == [str(robotics.id)]
+    assert [c["id"] for c in match["shared_courses"]] == [str(course.id)]
+    assert match["match_explanation"].startswith("Recommended because you both study")
+
+    none = by_id[str(shares_nothing.id)]
+    # Present and empty (not missing): there is genuinely nothing in common.
+    assert none["match_reasons"] == []
+    assert none["shared_interests"] == []
+    assert none["shared_courses"] == []
+    assert none["match_explanation"] is None
+
+
+async def test_recommendation_reasons_never_use_courses_the_viewer_may_not_see(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    university = await create_university(db)
+    course = await create_course(db, university)
+    viewer = await create_user(db)
+    await create_membership(db, viewer, university)
+    await add_courses(db, viewer, course, status=CourseStatus.CURRENT)
+    private = await make_member(
+        db, university, preferences={"course_visibility": ProfileVisibility.CONNECTIONS}
+    )
+    await add_courses(db, private, course)
+
+    [card] = await _recommendations(await make_client(viewer), university_id=str(university.id))
+    assert card["user"]["id"] == str(private.id)
+    assert card["shared_courses"] == []
+    assert "shared_courses" not in {r["type"] for r in card["match_reasons"]}
+    assert card["match_explanation"] is None
+
+
+async def test_recommendations_never_include_blocked_or_undiscoverable_members(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    university = await create_university(db)
+    robotics = await create_interest(db)
+    viewer = await create_user(db)
+    await create_membership(db, viewer, university)
+    await add_interests(db, viewer, robotics)
+
+    eligible = await make_member(db, university)
+    hidden_from_discovery = await make_member(db, university, discoverable=False)
+    blocked_by_viewer = await make_member(db, university)
+    await block(db, viewer, blocked_by_viewer)
+    blocks_viewer = await make_member(db, university)
+    await block(db, blocks_viewer, viewer)
+    hidden_profile = await make_member(db, university, profile={"status": ContentStatus.HIDDEN})
+    # Shared evidence must not pull anyone excluded back in.
+    for member in (
+        eligible,
+        hidden_from_discovery,
+        blocked_by_viewer,
+        blocks_viewer,
+        hidden_profile,
+    ):
+        await add_interests(db, member, robotics)
+
+    client = await make_client(viewer)
+    for params in ({}, {"university_id": str(university.id)}, {"scope": "considered"}):
+        found = {card["user"]["id"] for card in await _recommendations(client, **params)}
+        assert found == {str(eligible.id)}, params
