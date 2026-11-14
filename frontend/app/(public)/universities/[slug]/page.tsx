@@ -6,6 +6,7 @@ import { Container } from "@/components/layout/container";
 import { ErrorState, GridSkeleton } from "@/components/shared/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UniversityDetailView } from "@/components/universities/university-detail";
+import { isServerSideOutage, SERVER_UNREACHABLE_MESSAGE } from "@/lib/api/errors";
 import { safeServerData, serverApi } from "@/lib/api/server";
 
 function fetchUniversity(slug: string) {
@@ -31,7 +32,10 @@ async function UniversityContent({ slug }: { slug: string }) {
   if (!data) {
     return (
       <Container className="py-16">
-        <ErrorState title="This university didn't load" />
+        <ErrorState
+          title="This university didn't load"
+          description={isServerSideOutage(status) ? SERVER_UNREACHABLE_MESSAGE : undefined}
+        />
       </Container>
     );
   }

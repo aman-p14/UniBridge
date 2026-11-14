@@ -367,7 +367,7 @@ Every role has a dark counterpart on navy surfaces: page (#0e1424), cards (#151d
 
 ## Layout
 
-Pages sit in a centered container with gutters of 16px, 24px and 32px as the screen widens. There are three widths: narrow (768px) for focused reading and forms, default (1152px) for most pages and the footer, and wide (1280px) for the site header and the messages layout.
+Pages sit in a centered container with gutters of 16px, 24px and 32px as the screen widens. There are three widths: narrow (768px) for focused reading and forms, default (1152px) for the site header, most pages and the footer, so their left edges line up, and wide (1280px) only for the two-pane messages layout.
 
 Spacing follows a 4px base. Gaps of 8px, 12px and 16px do most of the work inside components. Marketing sections are separated by 64px to 80px, with 40px to 48px between a section's heading and its content. App pages use 32px to 40px of vertical padding.
 
@@ -477,5 +477,4 @@ The shipped frontend predates this direction in these places. Don't copy these p
 - **Pastel backgrounds:** The lavender side panel on desktop sign-in and registration pages (`app/(auth)/layout.tsx`). The lavender "Know your university?" callout panel beside the Q&A list (`components/questions/questions-directory.tsx`). Marketing pages keep one lavender band each on purpose, for verification and privacy (`components/marketing/section.tsx`, used by `components/marketing/sections.tsx` and `app/(public)/how-it-works/page.tsx`).
 - **Large corners:** The first-question illustration tile uses 18px, above the 14px card radius (`components/questions/first-question.tsx`).
 - **Eyebrows above page titles:** "Community Q&A" above the /questions heading (`components/questions/questions-directory.tsx`) and "University directory" above /universities (`app/(public)/universities/page.tsx`), both through the `eyebrow` slot of `components/layout/page-header.tsx`. The title already says where you are; don't add eyebrows to new pages.
-- **Header and page edges don't line up:** The site header uses the wide container (1280px, `components/layout/site-header.tsx`), while most pages and the footer use the default (1152px, `components/layout/container.tsx`, `components/layout/site-footer.tsx`). At 1440px wide the logo starts 64px left of the page content.
 - **Untinted menu shadows:** Dropdown menus and select popovers use a generic black-tinted medium shadow instead of the navy-tinted Floating shadow (`components/ui/dropdown-menu.tsx`, `components/ui/select.tsx`).

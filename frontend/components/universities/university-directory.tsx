@@ -9,6 +9,7 @@ import { MajorPicker } from "@/components/catalog/pickers";
 import { ActiveFiltersSummary, FilterSheet, FilterSheetTrigger, useFilterSheet } from "@/components/shared/filter-sheet";
 import { Pagination } from "@/components/shared/pagination";
 import { EmptyState, ErrorState } from "@/components/shared/states";
+import { isServerSideOutage, SERVER_UNREACHABLE_MESSAGE } from "@/lib/api/errors";
 import { UniversityCard } from "@/components/universities/university-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -191,6 +192,7 @@ export function UniversityResults({
     return (
       <ErrorState
         title={status === 422 ? "Some filters aren't valid" : "Universities didn't load"}
+        description={isServerSideOutage(status) ? SERVER_UNREACHABLE_MESSAGE : undefined}
         onRetry={() => window.location.reload()}
       />
     );

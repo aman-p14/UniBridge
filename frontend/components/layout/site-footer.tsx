@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { Container } from "@/components/layout/container";
+import { FooterLinks } from "@/components/layout/footer-links";
 import { Logo } from "@/components/layout/logo";
 import { CurrentYear } from "@/components/shared/current-year";
 import { siteConfig } from "@/lib/site";
@@ -17,11 +16,9 @@ const COLUMNS = [
   },
   {
     title: "Community",
-    links: [
-      { href: "/register", label: "Create an account" },
-      { href: "/login", label: "Sign in" },
-      { href: "/guidelines", label: "Community guidelines" },
-    ],
+    // Led by the sign-in-aware account links (see FooterLinks).
+    account: true,
+    links: [{ href: "/guidelines", label: "Community guidelines" }],
   },
   {
     title: "Trust & policies",
@@ -52,18 +49,7 @@ export function SiteFooter() {
         {COLUMNS.map((column) => (
           <nav key={column.title} aria-label={column.title} className="space-y-3">
             <h2 className="text-sm font-semibold text-foreground">{column.title}</h2>
-            <ul className="space-y-1">
-              {column.links.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="inline-flex min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-primary-ink"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <FooterLinks links={column.links} account={"account" in column && column.account} />
           </nav>
         ))}
       </Container>

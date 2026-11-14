@@ -51,11 +51,14 @@ export function EmptyState({
 export function ErrorState({
   error,
   title = "Something didn't load",
+  description,
   onRetry,
   className,
 }: {
   error?: unknown;
   title?: string;
+  /** Overrides the message derived from `error` (e.g. a server-side outage). */
+  description?: string;
   onRetry?: () => void;
   className?: string;
 }) {
@@ -70,7 +73,7 @@ export function ErrorState({
       <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
       <div className="space-y-1">
         <p className="font-medium">{title}</p>
-        <p className="text-sm text-muted-foreground">{errorMessage(error)}</p>
+        <p className="text-sm text-muted-foreground">{description ?? errorMessage(error)}</p>
       </div>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry}>
