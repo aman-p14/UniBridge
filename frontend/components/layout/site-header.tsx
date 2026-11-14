@@ -43,13 +43,20 @@ function ActiveNavLinks({ nav }: { nav: NavItem[] }) {
 }
 
 export function SiteHeader() {
-  const { data: me, isLoading } = useMe();
+  const { data: me, isLoading, isError, failureCount } = useMe();
+  // Only the first check shows a placeholder. If it fails (API unreachable) the sign-in state is
+  // unknown, not "signed out": the header offers what a visitor can do (Sign in, Get started) and no
+  // member controls, but nothing is cleared. The session cookie is untouched, retries continue,
+  // and the member's controls replace these as soon as a check succeeds.
+  const checking = isLoading && failureCount === 0;
+  const authState = me ? "signed-in" : checking ? "checking" : isLoading || isError ? "unknown" : "signed-out";
   const [open, setOpen] = useState(false);
   const nav = me ? APP_NAV : PUBLIC_NAV;
 
   return (
     <header className="sticky top-0 z-40 border-b bg-card">
-      <Container size="wide" className="flex h-16 items-center gap-2 sm:gap-3">
+      {/* Same width as page content (default container), so the logo lines up with page edges. */}
+      <Container className="flex h-16 items-center gap-2 sm:gap-3">
         <Logo href={me ? "/dashboard" : "/"} />
         <nav aria-label="Main" className="ml-4 hidden items-center gap-0.5 lg:flex">
           <Suspense
@@ -60,8 +67,8 @@ export function SiteHeader() {
             <ActiveNavLinks nav={nav} />
           </Suspense>
         </nav>
-        <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
-          {isLoading ? (
+        <div className="ml-auto flex items-center gap-1 sm:gap-1.5" data-auth-state={authState}>
+          {checking ? (
             <Skeleton className="h-8 w-28 rounded-lg" />
           ) : me ? (
             <>

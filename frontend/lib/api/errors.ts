@@ -54,6 +54,17 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
+/**
+ * When the web server itself couldn't reach the API (server-rendered pages): the visitor's own
+ * connection is fine, so don't tell them to check it.
+ */
+export const SERVER_UNREACHABLE_MESSAGE = "We couldn't reach UniBridge's servers just now. Please try again in a moment.";
+
+/** A server-rendered request that failed for reasons the visitor can't fix (no response, or 5xx). */
+export function isServerSideOutage(status: number): boolean {
+  return status === 0 || status >= 500;
+}
+
 /** Human-friendly message for any thrown value. */
 export function errorMessage(error: unknown, fallback = "Something went wrong. Please try again."): string {
   if (isApiError(error)) {

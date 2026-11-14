@@ -2,9 +2,9 @@
 
 import { Activity, Flag, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { SubNav, type SubNavItem } from "@/components/layout/sub-nav";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { CardListSkeleton, EmptyState, ErrorState } from "@/components/shared/states";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,6 @@ import {
   ROLE_LABELS,
   USER_STATUS_LABELS,
 } from "@/lib/labels";
-import { cn } from "@/lib/utils";
 
 function AccessDenied() {
   return (
@@ -58,48 +57,15 @@ export function AdminError({ error, onRetry, what = "This item" }: { error: unkn
   return <ErrorState error={error} onRetry={onRetry} />;
 }
 
-const NAV = [
+const NAV: SubNavItem[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
-  { href: "/admin/reports", label: "Reports", icon: Flag },
-  { href: "/admin/users", label: "Members", icon: Users },
-  { href: "/admin/activity", label: "Activity", icon: Activity },
+  { href: "/admin/reports", label: "Reports", icon: Flag, prefix: true },
+  { href: "/admin/users", label: "Members", icon: Users, prefix: true },
+  { href: "/admin/activity", label: "Activity", icon: Activity, prefix: true },
 ];
 
-function NavLinks({ pathname }: { pathname: string | null }) {
-  return NAV.map(({ href, label: text, icon: Icon }) => {
-    const active = pathname !== null && (href === "/admin" ? pathname === href : pathname.startsWith(href));
-    return (
-      <li key={href} className="shrink-0">
-        <Link
-          href={href}
-          aria-current={active ? "page" : undefined}
-          className={cn(
-            "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-            active && "bg-brand-soft text-primary-ink hover:bg-brand-soft hover:text-primary-ink",
-          )}
-        >
-          <Icon className="size-4" aria-hidden="true" />
-          {text}
-        </Link>
-      </li>
-    );
-  });
-}
-
-function ActiveNavLinks() {
-  return <NavLinks pathname={usePathname()} />;
-}
-
 export function AdminNav() {
-  return (
-    <nav aria-label="Moderation">
-      <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-        <Suspense fallback={<NavLinks pathname={null} />}>
-          <ActiveNavLinks />
-        </Suspense>
-      </ul>
-    </nav>
-  );
+  return <SubNav label="Moderation" items={NAV} />;
 }
 
 const REPORT_STATUS_VARIANT: Record<string, "warning" | "info" | "success" | "muted"> = {

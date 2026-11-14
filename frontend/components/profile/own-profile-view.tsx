@@ -11,7 +11,6 @@ import { ContributionsCard } from "@/components/questions/contributions";
 import { VerificationBadge, type AffiliationLike } from "@/components/shared/badges";
 import { CardListSkeleton, ErrorState } from "@/components/shared/states";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -20,6 +19,7 @@ import { api, unwrap } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
 import type { MembershipOut } from "@/lib/api/types";
 import { label, RELATIONSHIP_LABELS, VISIBILITY_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 /** My membership in the shape the public badge uses (owner view includes expired evidence). */
 export function membershipBadge(m: MembershipOut): AffiliationLike {
@@ -99,16 +99,26 @@ export function OwnProfileView() {
               {data.memberships.length > 0 ? (
                 <ul className="space-y-2">
                   {[...data.memberships].sort((a, b) => Number(membershipBadge(b).verified) - Number(membershipBadge(a).verified)).map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <li key={m.id} className={cn("flex flex-wrap items-center gap-2 text-sm", !m.is_public && "text-muted-foreground")}>
                       <span>
                         {label(RELATIONSHIP_LABELS, m.relationship)} · {m.university.short_name || m.university.name}
                         {m.major ? ` · ${m.major.name}` : ""}
                       </span>
                       <VerificationBadge affiliation={membershipBadge(m)} />
                       {m.is_public ? null : (
-                        <Badge variant="muted">
-                          <EyeOff aria-hidden="true" /> Hidden
-                        </Badge>
+                        // The membership's own "Show on my profile" switch (Settings → Universities &
+                        // verification): hidden affiliations are never shown and never used to match.
+                        <Link
+                          href="/settings/affiliations"
+                          className="inline-flex min-h-6 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >
+                          <EyeOff className="size-3.5" aria-hidden="true" />
+                          Hidden from your public profile
+                          <span className="sr-only">
+                            : other members don&apos;t see {m.university.short_name || m.university.name} on your profile, and it isn&apos;t
+                            used to match you. Change this in Universities &amp; verification settings.
+                          </span>
+                        </Link>
                       )}
                     </li>
                   ))}
