@@ -151,11 +151,11 @@ function ConversationPreview() {
         <div className="space-y-2 text-sm">
           <div className="max-w-[85%]">
             <p className="inline-block rounded-xl rounded-bl-md bg-muted px-3.5 py-2">Happy to help. It&apos;s about 10 hours a week with the projects.</p>
-            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatDate(REPLY_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
+            <p className="mt-0.5 px-1 text-xs text-muted-foreground">{formatDate(REPLY_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
           </div>
           <div className="ml-auto max-w-[85%] text-right">
             <p className="inline-block rounded-xl rounded-br-md bg-primary px-3.5 py-2 text-left text-primary-foreground">That helps a lot. Thank you!</p>
-            <p className="mt-0.5 px-1 text-[0.7rem] text-muted-foreground">{formatDate(THANKS_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
+            <p className="mt-0.5 px-1 text-xs text-muted-foreground">{formatDate(THANKS_SENT, { hour: "numeric", minute: "2-digit", timeZone: EXAMPLE_TIME_ZONE })}</p>
           </div>
         </div>
       </div>

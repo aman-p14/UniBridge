@@ -71,14 +71,13 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
                 <li key={q.id} className="text-sm">
                   <Link href={`/questions/${q.id}`} className="hover:text-primary-ink hover:underline [overflow-wrap:anywhere]">
                     {q.title}
-                  </Link>{" "}
-                  {/* Each "·" travels with the item after it, so a wrapped line never starts or ends on one. */}
-                  <span className="text-muted-foreground">
-                    {q.university ? (
-                      <span className="whitespace-nowrap">· {q.university.short_name || q.university.name}</span>
-                    ) : null}{" "}
-                    <span className="whitespace-nowrap">
-                      · <RelativeTime value={q.created_at} />
+                  </Link>
+                  {/* Metadata on its own line; each "·" belongs to the item after it (.meta-items), so a
+                      wrapped line never starts or ends on a separator. */}
+                  <span className="meta-line text-muted-foreground">
+                    <span className="meta-items">
+                      {q.university ? <span>{q.university.short_name || q.university.name}</span> : null}
+                      <RelativeTime value={q.created_at} className="whitespace-nowrap" />
                     </span>
                   </span>
                 </li>
@@ -95,13 +94,15 @@ export function ContributionsCard({ userId, name, own = false }: { userId: strin
                   <Link href={`/questions/${a.question_id}#answer-${a.id}`} className="hover:text-primary-ink hover:underline [overflow-wrap:anywhere]">
                     {a.question_title}
                   </Link>
-                  {a.is_accepted ? (
-                    <span className="ml-1.5 inline-flex items-center gap-0.5 text-success">
-                      <CheckCircle2 className="size-3.5" aria-hidden="true" /> Accepted
+                  <span className="meta-line text-muted-foreground">
+                    <span className="meta-items">
+                      {a.is_accepted ? (
+                        <span className="gap-0.5 text-success">
+                          <CheckCircle2 className="size-3.5" aria-hidden="true" /> Accepted
+                        </span>
+                      ) : null}
+                      <RelativeTime value={a.created_at} className="whitespace-nowrap" />
                     </span>
-                  ) : null}{" "}
-                  <span className="whitespace-nowrap text-muted-foreground">
-                    · <RelativeTime value={a.created_at} />
                   </span>
                 </li>
               ))}

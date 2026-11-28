@@ -1,5 +1,14 @@
 import type { NextConfig } from "next";
 
+import { productionConfigProblems } from "./lib/deploy-config";
+
+// A real deployment (ENVIRONMENT=production) refuses to build or start with placeholder settings,
+// like the API does. Local and E2E builds don't set ENVIRONMENT and are unaffected.
+const configProblems = productionConfigProblems(process.env);
+if (configProblems.length > 0) {
+  throw new Error(`Refusing to run with an unsafe production configuration:\n- ${configProblems.join("\n- ")}`);
+}
+
 /**
  * The browser only ever talks to this origin. `/api/v1/*` is proxied to FastAPI by `proxy.ts`
  * (which also forwards the real client IP with a shared secret), so the session cookie is

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { LegalPage } from "@/components/layout/legal-page";
+import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Privacy" };
 
@@ -55,7 +56,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Contact</h2>
-      <p>Questions or requests about your data: support@unibridge.example.</p>
+      <p>Questions or requests about your data: {siteConfig.supportEmail}.</p>
     </LegalPage>
   );
 }
