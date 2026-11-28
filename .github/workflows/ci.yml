@@ -47,6 +47,8 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
       - run: python -m ruff format --check .
+      # Known vulnerabilities in the runtime requirements fail the build.
+      - run: python -m pip_audit -r requirements.txt
       - run: python -m pytest -q
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_test
@@ -65,6 +67,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Runtime dependencies only; high or critical advisories fail the build.
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npx tsc --noEmit -p tsconfig.json
       - run: npx vitest run
@@ -73,7 +77,8 @@ jobs:
   e2e:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Full build plus five browser projects (desktop, Firefox, phone, WebKit, iPhone).
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16
@@ -106,7 +111,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
           npx next build
         env:
           API_PROXY_TARGET: http://localhost:8001
@@ -115,6 +120,17 @@ jobs:
         working-directory: frontend
         run: npx playwright test --project=desktop
         env:
+          E2E_SKIP_BUILD: "1"
+          E2E_BROWSER_CHANNEL: chromium
+          E2E_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e
+      # The core journeys in Firefox, a phone emulation, and WebKit (desktop and iPhone emulation).
+      # Playwright's WebKit runs on Linux; it is the engine, not the Safari app on a real device.
+      - name: Playwright (Firefox, phone, WebKit)
+        if: success() || failure()
+        working-directory: frontend
+        run: npx playwright test --project=firefox --project=phone --project=webkit --project=iphone
+        env:
+          E2E_CROSS_BROWSER: "1"
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
           E2E_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e
