@@ -20,32 +20,18 @@ const UT_ARLINGTON = { search: "arlington", name: /The University of Texas at Ar
 
 type Member = { key: string; name: string; email: string; id: string; page: Page };
 
-/** Python against the visual-review database only (the guard is repeated in Python). */
+/**
+ * One SQL statement against the visual-review database, through the backend's guarded runner
+ * (`app.scripts.visual_review_sql`): it refuses unless the D1 demo-data guard allows this target
+ * (development/test, a local database, no deployed-looking name) and the database is exactly
+ * unibridge_visual_review.
+ */
 function sql(statement: string): string {
-  return execFileSync(
-    path.join(BACKEND, ".venv", "bin", "python"),
-    [
-      "-c",
-      `
-import asyncio, os, sys
-from sqlalchemy import text
-from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
-url = make_url(os.environ["DATABASE_URL"])
-if url.database != "unibridge_visual_review":
-    sys.exit("refusing: not the visual-review database")
-async def main():
-    engine = create_async_engine(url)
-    async with engine.begin() as conn:
-        result = await conn.execute(text(sys.argv[1]))
-        print(result.rowcount)
-    await engine.dispose()
-asyncio.run(main())
-`,
-      statement,
-    ],
-    { cwd: BACKEND, env: { ...process.env, DATABASE_URL }, encoding: "utf8" },
-  ).trim();
+  return execFileSync(path.join(BACKEND, ".venv", "bin", "python"), ["-m", "app.scripts.visual_review_sql", statement], {
+    cwd: BACKEND,
+    env: { ...process.env, DATABASE_URL },
+    encoding: "utf8",
+  }).trim();
 }
 
 async function member(

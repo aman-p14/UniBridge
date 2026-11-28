@@ -1,19 +1,33 @@
-"""University directory, accepted email domains, majors and courses.
+"""University directory, majors and courses (accepted email domains: ``app.models.domains``).
 
 Catalog rows referenced by user data use ON DELETE RESTRICT: universities are deactivated
 (``is_active = false``), and duplicate majors/courses are *merged* (re-point references,
 then delete), so no admin action can silently erase students' affiliations or histories.
+
+Provenance (D2): ``ipeds_unitid`` is the stable federal identifier (unique, never reassigned),
+``publication_status`` is the record's approval state and ``source_release`` /
+``source_validated_at`` / ``import_run_id`` say where it came from. ``is_active`` stays the flag
+every read path uses, kept consistent by a CHECK (only a published record can be active); it is
+scheduled for removal once all reads use ``publication_status`` (after the D7 rehearsal).
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.enums import ContentStatus, DataSource
+from app.core.enums import (
+    ContentStatus,
+    DataSource,
+    InstitutionControl,
+    InstitutionLevel,
+    OperatingStatus,
+    PublicationStatus,
+)
 from app.db.base import Base, CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
 from app.db.types import enum_column
 
@@ -30,6 +44,34 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         sa.Index("ix_universities_country_state", "country", "state"),
         trigram_index("ix_universities_name_trgm", "name"),
         trigram_index("ix_universities_short_name_trgm", "short_name"),
+        sa.CheckConstraint(
+            "ipeds_unitid IS NULL OR ipeds_unitid > 0", name="ipeds_unitid_positive"
+        ),
+        sa.CheckConstraint("opeid IS NULL OR opeid ~ '^[0-9]{6,8}$'", name="opeid_format"),
+        sa.CheckConstraint(
+            "operating_status <> 'closed' OR closed_on IS NOT NULL", name="closed_has_date"
+        ),
+        sa.CheckConstraint(
+            "operating_status <> 'merged' OR merged_into_id IS NOT NULL",
+            name="merged_has_successor",
+        ),
+        sa.CheckConstraint(
+            "merged_into_id IS NULL OR merged_into_id <> id", name="not_merged_into_self"
+        ),
+        # Only a published record can be visible.
+        sa.CheckConstraint(
+            "NOT is_active OR publication_status = 'published'", name="active_is_published"
+        ),
+        sa.CheckConstraint(
+            "publication_status <> 'published' OR published_at IS NOT NULL",
+            name="published_has_date",
+        ),
+        # An official (imported) record is published only once its source was validated.
+        sa.CheckConstraint(
+            "data_source <> 'official' OR publication_status <> 'published' "
+            "OR (source_release IS NOT NULL AND source_validated_at IS NOT NULL)",
+            name="official_published_is_validated",
+        ),
     )
 
     slug: Mapped[str] = mapped_column(sa.String(80), unique=True)
@@ -53,33 +95,55 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
+    # --- Provenance and publication (D2) -----------------------------------------------------
+    ipeds_unitid: Mapped[int | None] = mapped_column(unique=True)
+    opeid: Mapped[str | None] = mapped_column(sa.String(8))
+    institution_level: Mapped[InstitutionLevel | None] = mapped_column(
+        enum_column(InstitutionLevel, "institution_level")
+    )
+    control: Mapped[InstitutionControl | None] = mapped_column(
+        enum_column(InstitutionControl, "institution_control")
+    )
+    is_degree_granting: Mapped[bool | None]
+    aliases: Mapped[str | None] = mapped_column(sa.Text)
+    group_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("institution_groups.id", ondelete="SET NULL"), index=True
+    )
+    operating_status: Mapped[OperatingStatus] = mapped_column(
+        enum_column(OperatingStatus, "operating_status"),
+        default=OperatingStatus.OPEN,
+        server_default=OperatingStatus.OPEN,
+    )
+    closed_on: Mapped[date | None]
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("universities.id", ondelete="SET NULL")
+    )
+    publication_status: Mapped[PublicationStatus] = mapped_column(
+        enum_column(PublicationStatus, "publication_status"),
+        default=PublicationStatus.DRAFT,
+        server_default=PublicationStatus.DRAFT,
+    )
+    published_at: Mapped[datetime | None]
+    source_validated_at: Mapped[datetime | None]
+    source_validated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL")
+    )
+    source_release: Mapped[str | None] = mapped_column(sa.String(40))
+    source_imported_at: Mapped[datetime | None]
+    import_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("directory_import_runs.id", ondelete="SET NULL")
+    )
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,
         sa.Computed(
             "setweight(to_tsvector('english', coalesce(name, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(short_name, '')), 'A') || "
+            "setweight(to_tsvector('english', coalesce(aliases, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(city, '')), 'B') || "
             "setweight(to_tsvector('english', coalesce(state, '')), 'B')",
             persisted=True,
         ),
     )
-
-
-class UniversityEmailDomain(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
-    """Email domains accepted as proof of affiliation (not all universities use .edu).
-
-    Matching rule: ``host == domain or (allow_subdomains and host.endswith("." + domain))`` on
-    the IDNA/ASCII, lower-cased domain. Subdomains are opt-in per row (e.g. add
-    ``mavs.uta.edu`` explicitly) because universities don't always reserve them for students.
-    """
-
-    __tablename__ = "university_email_domains"
-
-    university_id: Mapped[uuid.UUID] = mapped_column(
-        sa.ForeignKey("universities.id", ondelete="CASCADE"), index=True
-    )
-    domain: Mapped[str] = mapped_column(sa.String(253), unique=True)  # lower-case, no '@'
-    allow_subdomains: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
 
 
 class Major(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

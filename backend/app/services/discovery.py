@@ -46,6 +46,7 @@ from app.schemas.refs import CourseRef, InterestRef, UniversityRef
 from app.services import matching
 from app.services.connection_rules import evaluate_requests
 from app.services.connections import state_from_eligibility
+from app.services.trust import matches_verified_filter
 from app.services.user_summaries import (
     RELATIONSHIP_PRIORITY,
     build_affiliation_badge,
@@ -278,7 +279,10 @@ def _membership_matches(
         return False
     if f.is_transfer is not None and membership.is_transfer != f.is_transfer:
         return False
-    return not (f.verified_only and not membership.has_trusted_verification(now))
+    return not (
+        f.verified_only
+        and not matches_verified_filter(membership, now, campus_selected=bool(f.university_ids))
+    )
 
 
 def matched_affiliation(
@@ -293,7 +297,9 @@ def matched_affiliation(
         key=lambda row: (
             not row[0].is_primary,
             RELATIONSHIP_PRIORITY[row[0].relationship_type],
-            not row[0].has_trusted_verification(now),
+            not matches_verified_filter(
+                row[0], now, campus_selected=bool(membership_filter.university_ids)
+            ),
             row[1].name,
             row[0].id,
         ),

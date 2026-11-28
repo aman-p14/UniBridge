@@ -45,7 +45,7 @@ CONSTRAINT_ERRORS: dict[str, tuple[str, str]] = {
         "You've already reported this. Our moderators will review it.",
     ),
     "uq_courses_university_id_subject_number": ("course_exists", "This course already exists."),
-    "uq_university_email_domains_domain": ("domain_exists", "This domain is already in use."),
+    "uq_email_domains_live_domain": ("domain_exists", "This domain is already in use."),
 }
 
 

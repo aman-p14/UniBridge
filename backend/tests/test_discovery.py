@@ -20,6 +20,8 @@ from app.core.enums import (
     MembershipRelationship,
     ProfileVisibility,
     UserStatus,
+    VerificationScope,
+    VerificationState,
 )
 from tests.conftest import ClientFactory
 from tests.factories import (
@@ -154,6 +156,8 @@ async def test_university_visibility_needs_verified_evidence_at_a_shared_univers
     membership.verified_at = now
     membership.verification_expires_at = now + timedelta(days=365)
     membership.verified_domain = "example.edu"
+    membership.verification_state = VerificationState.TRUSTED
+    membership.verification_scope = VerificationScope.INSTITUTION
     await db.commit()
     assert str(owner.id) in await ids(client, "/students/search")
 

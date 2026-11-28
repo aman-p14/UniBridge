@@ -19,10 +19,11 @@ from app.core.enums import (
 )
 from app.models.profile import Interest, Skill
 from app.models.qa import Question
-from app.models.university import Course, UniversityEmailDomain
+from app.models.university import Course
 from app.services import catalog as catalog_service
 from tests.factories import (
     add_courses,
+    add_domain,
     add_skills,
     create_course,
     create_discoverable_user,
@@ -409,7 +410,7 @@ async def test_create_course_guards_and_validation(
 async def test_email_domain_check(db: AsyncSession, client: httpx.AsyncClient) -> None:
     utd = await create_utd(db)
     med = await create_university(db, name="UT Southwestern", domains=())
-    db.add(UniversityEmailDomain(university_id=med.id, domain="med.utdallas.edu"))
+    await add_domain(db, med, "med.utdallas.edu")
     dormant = await create_university(db, domains=("dormant.edu",))
     dormant.is_active = False
     await db.commit()

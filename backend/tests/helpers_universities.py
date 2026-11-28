@@ -14,9 +14,14 @@ from app.core.enums import MembershipRelationship
 from app.core.security import decrypt_text
 from app.models.membership import UniversityMembership
 from app.models.notification import EmailOutbox
-from app.models.university import University, UniversityEmailDomain
+from app.models.university import University
 from app.models.user import User
-from tests.factories import create_discoverable_user, create_membership, create_university
+from tests.factories import (
+    add_domain,
+    create_discoverable_user,
+    create_membership,
+    create_university,
+)
 
 API = "/api/v1"
 
@@ -38,12 +43,7 @@ async def create_utd(
         domains=(),
         **kwargs,
     )
-    db.add(
-        UniversityEmailDomain(
-            university_id=university.id, domain="utdallas.edu", allow_subdomains=allow_subdomains
-        )
-    )
-    await db.flush()
+    await add_domain(db, university, "utdallas.edu", allow_subdomains=allow_subdomains)
     return university
 
 

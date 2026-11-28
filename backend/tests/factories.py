@@ -17,14 +17,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import (
     CourseStatus,
     DataSource,
+    DomainAssociationScope,
+    DomainAssociationStatus,
+    EmailDomainSource,
+    EmailDomainStatus,
     MembershipRelationship,
     ProfileVisibility,
+    PublicationStatus,
     UserRole,
     VerificationMethod,
+    VerificationScope,
+    VerificationState,
 )
+from app.models.domains import EmailDomain, EmailDomainInstitution
 from app.models.membership import UniversityMembership
 from app.models.profile import Interest, Skill, StudentProfile, UserCourse, UserInterest, UserSkill
-from app.models.university import Course, Major, University, UniversityEmailDomain, UniversityMajor
+from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import User, UserPreferences
 from app.services.accounts import create_user_account
 
@@ -102,13 +110,64 @@ async def create_university(
         website_url=f"https://tu{n}.example.edu",
         overview="Demo university used in tests.",
         data_source=data_source,
+        publication_status=PublicationStatus.PUBLISHED,
+        published_at=datetime.now(UTC),
     )
+    if data_source is DataSource.OFFICIAL:  # an official record is published only once validated
+        university.source_release = "Test release"
+        university.source_validated_at = datetime.now(UTC)
     db.add(university)
     await db.flush()
     for domain in domains if domains is not None else (f"tu{n}.example.edu",):
-        db.add(UniversityEmailDomain(university_id=university.id, domain=domain))
-    await db.flush()
+        await add_domain(db, university, domain)
     return university
+
+
+async def add_domain(
+    db: AsyncSession,
+    university: University,
+    domain: str,
+    *,
+    allow_subdomains: bool = False,
+    status: EmailDomainStatus = EmailDomainStatus.APPROVED,
+    association: DomainAssociationStatus = DomainAssociationStatus.APPROVED,
+    scope: DomainAssociationScope = DomainAssociationScope.INSTITUTION,
+    group_id: Any = None,
+    source: EmailDomainSource = EmailDomainSource.DEMO_SEED,
+) -> EmailDomain:
+    """A domain and its association with ``university`` (both approved by default). Test domains
+    are marked ``demo_seed`` fixtures: the database lets only those be approved without evidence.
+    Reuses a live record of the same name, so a shared domain can serve several institutions."""
+    now = datetime.now(UTC)
+    record = await db.scalar(
+        select(EmailDomain).where(
+            EmailDomain.domain == domain,
+            EmailDomain.status.not_in([EmailDomainStatus.RETIRED, EmailDomainStatus.REVOKED]),
+        )
+    )
+    if record is None:
+        record = EmailDomain(
+            domain=domain,
+            status=status,
+            source=source,
+            allow_subdomains=allow_subdomains,
+            approved_at=now if status is EmailDomainStatus.APPROVED else None,
+            status_reason="test" if status in (EmailDomainStatus.REJECTED,) else None,
+        )
+        db.add(record)
+        await db.flush()
+    db.add(
+        EmailDomainInstitution(
+            domain_id=record.id,
+            university_id=university.id,
+            scope=scope,
+            group_id=group_id,
+            status=association,
+            approved_at=now if association is DomainAssociationStatus.APPROVED else None,
+        )
+    )
+    await db.flush()
+    return record
 
 
 async def create_major(
@@ -166,6 +225,8 @@ async def create_membership(
     is_transfer: bool = False,
     graduation_year: int | None = None,
     verified_domain: str | None = None,
+    verification_state: VerificationState = VerificationState.TRUSTED,
+    verification_scope: VerificationScope = VerificationScope.INSTITUTION,
 ) -> UniversityMembership:
     now = datetime.now(UTC)
     membership = UniversityMembership(
@@ -183,6 +244,8 @@ async def create_membership(
         membership.verification_expires_at = now + timedelta(days=365)
         membership.verification_method = VerificationMethod.INSTITUTIONAL_EMAIL
         membership.verified_domain = verified_domain or "example.edu"
+        membership.verification_state = verification_state
+        membership.verification_scope = verification_scope
     db.add(membership)
     await db.flush()
     return membership

@@ -216,7 +216,21 @@ The launch gate exits 1 on the E2E database and 0 on an empty one.
 - An SSH tunnel to a remote database looks local.
 - The visual-review seeding writes some rows directly in SQL with only a database-name check. Hardening it is part of D2.
 
-### D2 · Schema (migrations 0006 to 0010)
+### D2 · Schema (migrations 0006 to 0009). **Approved and committed 2026-11-28**
+
+Approved decisions D2-1 to D2-8 (2026-11-28). The implementation, migration safety results and tests are in the D2 report; the design is in `UNIBRIDGE_D2_SCHEMA_PROPOSAL.md`. Changes from the proposal:
+- **The database itself enforces evidence:** a domain or association can be approved only with qualifying evidence, except a marked `demo_seed` fixture.
+- **One live record per domain:** retired and revoked records stay, and the name can be reviewed again later.
+- **Associations follow their university:** they cascade with it, as the pre-D2 table did. The app never deletes universities.
+- After the review:
+  - the demo exemption is closed in deployed environments;
+  - re-reviewed domains start from nothing;
+  - shared domains count as an institutional email but never as campus-specific;
+  - the D4 copy for pending claims is fixed;
+  - an alumni re-verification policy is proposed.
+
+  Details are in the proposal's "Final decisions". Tested on PostgreSQL 16 (the CI service) and 18.
+
 
 - Models, migrations and migration tests in both directions, with copy-based data movement as in §4.
 - Verification reads `email_domains` and `email_domain_institutions`. Legacy rows behave exactly as today.

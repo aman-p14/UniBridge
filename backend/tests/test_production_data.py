@@ -159,7 +159,9 @@ async def test_development_seed_still_writes_the_demo_catalog(db: AsyncSession) 
 
 
 async def test_a_clean_database_has_no_findings(db: AsyncSession) -> None:
-    await create_university(db, data_source=DataSource.OFFICIAL)
+    # (Test domains are demo_seed fixtures, which the gate rightly flags; a real record has none
+    # until staff approve one with evidence.)
+    await create_university(db, data_source=DataSource.OFFICIAL, domains=())
     await create_user(db, email="real.member@university.edu")
     assert await demo_data_findings(db) == []
 
@@ -173,7 +175,7 @@ async def test_demo_and_fictional_rows_are_found_by_category(db: AsyncSession) -
     await db.flush()
     findings = {f.category: f.count for f in await demo_data_findings(db)}
     assert findings["demo_seed universities"] == 1
-    assert findings["email domains of demo_seed universities"] == 1
+    assert findings["domain associations of demo_seed universities"] == 1
     assert findings["demo accounts"] == 1
     assert findings["accounts at reserved example or test domains"] == 2
 

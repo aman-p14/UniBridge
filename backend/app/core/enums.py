@@ -227,3 +227,199 @@ class EmailStatus(StrEnum):
     SENDING = "sending"
     SENT = "sent"
     FAILED = "failed"
+
+
+# --- Institution directory provenance (D2) ------------------------------------------------------
+
+
+class InstitutionGroupKind(StrEnum):
+    """A multi-campus system or a community-college district: never listed as an institution."""
+
+    SYSTEM = "system"
+    DISTRICT = "district"
+
+
+class InstitutionLevel(StrEnum):
+    FOUR_YEAR = "four_year"
+    TWO_YEAR = "two_year"
+    LESS_THAN_TWO_YEAR = "less_than_two_year"
+
+
+class InstitutionControl(StrEnum):
+    PUBLIC = "public"
+    PRIVATE_NONPROFIT = "private_nonprofit"
+    PRIVATE_FOR_PROFIT = "private_for_profit"
+
+
+class OperatingStatus(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+    MERGED = "merged"
+
+
+class PublicationStatus(StrEnum):
+    """Approval state of a directory record. Only ``published`` records can be active."""
+
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    WITHDRAWN = "withdrawn"
+
+
+class ImportSource(StrEnum):
+    IPEDS_HD = "ipeds_hd"
+    IPEDS_COMPLETIONS = "ipeds_completions"
+
+
+class ImportRunStatus(StrEnum):
+    RUNNING = "running"
+    APPLIED = "applied"
+    FAILED = "failed"
+    ROLLED_BACK = "rolled_back"
+    DRY_RUN = "dry_run"
+
+
+class ImportEntityType(StrEnum):
+    UNIVERSITY = "university"
+    INSTITUTION_GROUP = "institution_group"
+    EMAIL_DOMAIN = "email_domain"
+    EMAIL_DOMAIN_INSTITUTION = "email_domain_institution"
+
+
+class ImportAction(StrEnum):
+    INSERT = "insert"
+    UPDATE = "update"
+    CLOSE = "close"
+    MERGE = "merge"
+    DISCOVER = "discover"
+
+
+# --- Email domains (D2) ---------------------------------------------------------------------
+
+
+class EmailDomainStatus(StrEnum):
+    """Lifecycle of a domain. Only ``approved`` is accepted for verification.
+
+    discovered → pending_review → approved | rejected; rejected → pending_review;
+    approved → retired | revoked. ``retired`` and ``revoked`` are final.
+    """
+
+    DISCOVERED = "discovered"
+    PENDING_REVIEW = "pending_review"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    RETIRED = "retired"
+    REVOKED = "revoked"
+
+
+class EmailDomainSource(StrEnum):
+    IPEDS_WEBSITE = "ipeds_website"
+    STAFF = "staff"
+    MEMBER_REQUEST = "member_request"
+    LEGACY = "legacy"  # copied from the pre-D2 table, unreviewed
+    DEMO_SEED = "demo_seed"  # evidence-free fixture; development/test only (D1 guard)
+
+
+class DomainAssociationScope(StrEnum):
+    INSTITUTION = "institution"  # proves this institution's mailbox
+    SHARED = "shared"  # a district or system mailbox: the campus stays self-reported
+
+
+class DomainAssociationStatus(StrEnum):
+    """proposed → approved | removed; approved → removed | revoked. ``revoked`` means the
+    association was wrong and suspends verifications made through it."""
+
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    REMOVED = "removed"
+    REVOKED = "revoked"
+
+
+class DomainEvidenceKind(StrEnum):
+    STUDENT_IT_DOCUMENTATION = "student_it_documentation"
+    INSTITUTIONAL_CONFIRMATION = "institutional_confirmation"
+    EDU_REGISTRATION = "edu_registration"
+    DNS_MX = "dns_mx"
+    WEBSITE_MATCH = "website_match"
+    OTHER = "other"
+
+
+QUALIFYING_EVIDENCE = frozenset(
+    {DomainEvidenceKind.STUDENT_IT_DOCUMENTATION, DomainEvidenceKind.INSTITUTIONAL_CONFIRMATION}
+)
+
+
+class DomainEventType(StrEnum):
+    DISCOVERED = "discovered"
+    REVIEW_STARTED = "review_started"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REOPENED = "reopened"
+    RETIRED = "retired"
+    REVOKED = "revoked"
+    ASSOCIATION_PROPOSED = "association_proposed"
+    ASSOCIATION_APPROVED = "association_approved"
+    ASSOCIATION_REMOVED = "association_removed"
+    ASSOCIATION_REVOKED = "association_revoked"
+    EVIDENCE_ADDED = "evidence_added"
+    SUBDOMAINS_CHANGED = "subdomains_changed"
+    VERIFICATIONS_SUSPENDED = "verifications_suspended"
+    VERIFICATIONS_RESTORED = "verifications_restored"
+    VERIFICATION_RESTORED = "verification_restored"
+    VERIFICATION_CLEARED = "verification_cleared"
+
+
+class DomainRequestStatus(StrEnum):
+    OPEN = "open"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    WITHDRAWN = "withdrawn"
+
+
+class DomainRequestDecision(StrEnum):
+    APPROVED = "approved"
+    ALREADY_KNOWN = "already_known"
+    NOT_INSTITUTIONAL = "not_institutional"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    CONSUMER_PROVIDER = "consumer_provider"
+
+
+# --- Membership verification trust (D2) ----------------------------------------------------
+
+
+class VerificationScope(StrEnum):
+    INSTITUTION = "institution"
+    SHARED = "shared"
+    LEGACY_UNREVIEWED = "legacy_unreviewed"
+
+
+class VerificationState(StrEnum):
+    """Current claim on a membership. Only ``trusted`` grants anything (badge, counts, filters,
+    community access)."""
+
+    TRUSTED = "trusted"
+    PENDING_DOMAIN_REVIEW = "pending_domain_review"
+    SUSPENDED = "suspended"
+
+
+class VerificationRecordState(StrEnum):
+    """A verification event in the history (``membership_verifications``)."""
+
+    TRUSTED = "trusted"
+    PENDING_DOMAIN_REVIEW = "pending_domain_review"
+    SUSPENDED = "suspended"
+    CLEARED = "cleared"
+    SUPERSEDED = "superseded"
+
+
+class VerificationStateReason(StrEnum):
+    LEGACY_UNREVIEWED = "legacy_unreviewed"
+    DOMAIN_REVOKED = "domain_revoked"
+    ASSOCIATION_REVOKED = "association_revoked"
+    NEEDS_FRESH_VERIFICATION = "needs_fresh_verification"
+    STAFF_RESTORED = "staff_restored"
+    STAFF_CLEARED = "staff_cleared"
+
+
+class VerificationRecordSource(StrEnum):
+    CODE_FLOW = "code_flow"
+    LEGACY_BACKFILL = "legacy_backfill"

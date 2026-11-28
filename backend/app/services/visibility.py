@@ -29,7 +29,6 @@ from app.core.enums import (
     EXPERIENCED_RELATIONSHIPS,
     ConnectionRequestStatus,
     ContentStatus,
-    MembershipRelationship,
     ProfileVisibility,
     UserStatus,
 )
@@ -38,6 +37,7 @@ from app.models.networking import Connection, ConnectionRequest
 from app.models.profile import StudentProfile
 from app.models.user import User, UserPreferences
 from app.services.blocks import is_blocked_between, not_blocked_clause
+from app.services.trust import campus_trusted_clause
 
 
 def ordered_pair(a: uuid.UUID, b: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
@@ -88,16 +88,10 @@ def _community_clause(
 
 
 def trusted_verification_clause(membership: type[UniversityMembership]) -> ColumnElement[bool]:
-    """SQL mirror of ``UniversityMembership.has_trusted_verification``: currently verified, or
-    alumni with a past verification."""
-    return and_(
-        membership.verified_at.is_not(None),
-        or_(
-            membership.verification_expires_at.is_(None),
-            membership.verification_expires_at > func.now(),
-            membership.relationship_type == MembershipRelationship.ALUMNI,
-        ),
-    )
+    """Campus-level trust (``app.services.trust.campus_trusted_clause``): what every rule that
+    speaks for a specific university uses (community visibility, connection eligibility,
+    counts, the verified-only filter). Pending, suspended and shared-domain claims don't count."""
+    return campus_trusted_clause(membership)
 
 
 async def in_university_community(

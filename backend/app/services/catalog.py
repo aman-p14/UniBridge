@@ -10,17 +10,28 @@ from datetime import UTC, datetime
 from itertools import groupby
 
 from sqlalchemy import Select, and_, case, exists, func, or_, select
+from sqlalchemy import true as sa_true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.config import get_settings
 from app.core.db_errors import conflict_from_integrity_error
-from app.core.enums import EXPERIENCED_RELATIONSHIPS, ContentStatus, DataSource, ProfileVisibility
+from app.core.enums import (
+    EXPERIENCED_RELATIONSHIPS,
+    ContentStatus,
+    DataSource,
+    DomainAssociationStatus,
+    EmailDomainSource,
+    EmailDomainStatus,
+    ProfileVisibility,
+)
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.models.domains import EmailDomain, EmailDomainInstitution
 from app.models.membership import UniversityMembership
 from app.models.profile import Interest, Skill, StudentProfile, UserCourse, UserSkill
 from app.models.qa import Question
-from app.models.university import Course, Major, University, UniversityEmailDomain
+from app.models.university import Course, Major, University
 from app.models.user import User, UserPreferences
 from app.schemas.catalog import (
     CourseCard,
@@ -390,9 +401,19 @@ async def check_email_domain(db: AsyncSession, email: str) -> EmailDomainCheck:
     candidates = [".".join(labels[i:]) for i in range(len(labels) - 1)]
     rows = (
         await db.execute(
-            select(UniversityEmailDomain.domain, University)
-            .join(University, University.id == UniversityEmailDomain.university_id)
-            .where(UniversityEmailDomain.domain.in_(candidates), University.is_active.is_(True))
+            select(EmailDomain.domain, University)
+            .join(EmailDomainInstitution, EmailDomainInstitution.domain_id == EmailDomain.id)
+            .join(University, University.id == EmailDomainInstitution.university_id)
+            .where(
+                EmailDomain.domain.in_(candidates),
+                EmailDomain.status == EmailDomainStatus.APPROVED,
+                EmailDomainInstitution.status == DomainAssociationStatus.APPROVED,
+                University.is_active.is_(True),
+                # Demo fixtures never count in staging or production (see domains._usable).
+                EmailDomain.source != EmailDomainSource.DEMO_SEED
+                if get_settings().is_deployed
+                else sa_true(),
+            )
         )
     ).all()
     matches = [

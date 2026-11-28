@@ -1,6 +1,15 @@
 """Import every model so `Base.metadata` is complete (used by Alembic and the test suite)."""
 
-from app.models.membership import UniversityMembership, VerificationRequest
+from app.models.directory import DirectoryImportChange, DirectoryImportRun, InstitutionGroup
+from app.models.domains import (
+    DomainRequest,
+    EmailDomain,
+    EmailDomainEvent,
+    EmailDomainEvidence,
+    EmailDomainInstitution,
+    LegacyUniversityEmailDomain,
+)
+from app.models.membership import MembershipVerification, UniversityMembership, VerificationRequest
 from app.models.networking import (
     Connection,
     ConnectionRequest,
@@ -30,7 +39,7 @@ from app.models.safety import (
     UserBlock,
 )
 from app.models.saved import SavedAnswer, SavedProfile, SavedQuestion, SavedUniversity
-from app.models.university import Course, Major, University, UniversityEmailDomain, UniversityMajor
+from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import AuthToken, User, UserActivityDay, UserPreferences, UserSession
 
 __all__ = [
@@ -44,9 +53,19 @@ __all__ = [
     "ConversationFeedback",
     "ConversationParticipant",
     "Course",
+    "DirectoryImportChange",
+    "DirectoryImportRun",
+    "DomainRequest",
+    "EmailDomain",
+    "EmailDomainEvent",
+    "EmailDomainEvidence",
+    "EmailDomainInstitution",
     "EmailOutbox",
+    "InstitutionGroup",
     "Interest",
+    "LegacyUniversityEmailDomain",
     "Major",
+    "MembershipVerification",
     "Message",
     "MetricsDaily",
     "ModerationAction",
@@ -63,7 +82,6 @@ __all__ = [
     "Skill",
     "StudentProfile",
     "University",
-    "UniversityEmailDomain",
     "UniversityMajor",
     "UniversityMembership",
     "User",

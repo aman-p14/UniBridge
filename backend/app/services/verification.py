@@ -1,8 +1,12 @@
 """Institutional email verification for memberships (link token + 6-digit code).
 
-* The address is validated strictly and must match one of the membership's university domains
-  (exact, or a true subdomain only where that domain allows it). It is never stored: requests
-  keep the domain and a keyed HMAC of the canonical address.
+* The address is validated strictly and must match a domain that is approved **and** whose
+  association with the membership's institution is approved (``domains.accepted_domain``; exact,
+  or a true subdomain only where that domain allows it). Confirmation re-checks that exact domain
+  and association. The address is never stored: requests keep the domain and a keyed HMAC of the
+  canonical address.
+* A completed verification is recorded in ``membership_verifications`` (history) and becomes the
+  membership's current, ``trusted`` claim; the previous current record is ``superseded``.
 * A new request supersedes earlier pending ones for the same membership. The code is always
   sent, even when another account already verified the address; that conflict surfaces only
   at confirmation, as a generic ``institutional_email_in_use`` error.
@@ -23,7 +27,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db_errors import CONSTRAINT_ERRORS, conflict_from_integrity_error
-from app.core.enums import NotificationType, VerificationMethod
+from app.core.enums import (
+    DomainAssociationScope,
+    NotificationType,
+    VerificationMethod,
+    VerificationRecordSource,
+    VerificationRecordState,
+    VerificationScope,
+    VerificationState,
+)
 from app.core.exceptions import (
     AppError,
     BadRequestError,
@@ -39,16 +51,17 @@ from app.core.security import (
     keyed_digest,
 )
 from app.db.types import uuid7
-from app.models.membership import UniversityMembership, VerificationRequest
+from app.models.membership import MembershipVerification, UniversityMembership, VerificationRequest
 from app.models.profile import StudentProfile
-from app.models.university import University, UniversityEmailDomain
+from app.models.university import University
 from app.models.user import User
 from app.schemas.membership import MembershipOut
 from app.schemas.memberships import VerificationStarted
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
+from app.services.domains import AcceptedDomain, accepted_domain
 from app.services.email import enqueue_email, mask_email, membership_verification_email
-from app.services.identity import InstitutionalEmail, domain_matches
+from app.services.identity import InstitutionalEmail
 from app.services.memberships import get_membership_out, get_owned_membership
 from app.services.notifications import notify
 
@@ -74,6 +87,9 @@ class PendingVerification:
     email_hash: str
     code_hash: str
     attempts: int
+    email_domain_id: uuid.UUID | None = None
+    scope: DomainAssociationScope | None = None
+    group_id: uuid.UUID | None = None
 
 
 def _code_digest(code: str, verification_id: uuid.UUID) -> str:
@@ -93,18 +109,6 @@ def _email_in_use() -> ConflictError:
     return ConflictError(message, code=code)
 
 
-async def _domain_accepted(db: AsyncSession, university_id: uuid.UUID, host: str) -> bool:
-    rows = await db.execute(
-        select(UniversityEmailDomain.domain, UniversityEmailDomain.allow_subdomains).where(
-            UniversityEmailDomain.university_id == university_id
-        )
-    )
-    return any(
-        domain_matches(host, domain, allow_subdomains=allow_subdomains)
-        for domain, allow_subdomains in rows.all()
-    )
-
-
 async def start_verification(
     db: AsyncSession, user: User, membership_id: uuid.UUID, address: InstitutionalEmail
 ) -> VerificationStarted:
@@ -113,7 +117,8 @@ async def start_verification(
     membership = await get_owned_membership(db, user.id, membership_id, for_update=True)
     university = await db.get(University, membership.university_id)
     assert university is not None  # FK (ON DELETE RESTRICT)
-    if not await _domain_accepted(db, university.id, address.domain):
+    accepted = await accepted_domain(db, university.id, address.domain)
+    if accepted is None:
         raise _domain_not_accepted(university.name)
 
     now = datetime.now(UTC)
@@ -143,6 +148,9 @@ async def start_verification(
             token_hash=hash_token(token),
             code_hash=_code_digest(code, verification_id),
             expires_at=expires_at,
+            email_domain_id=accepted.domain_id,
+            scope=accepted.scope,
+            group_id=accepted.group_id,
         )
     )
     await db.flush()
@@ -252,7 +260,11 @@ async def complete_verification(
         raise InvalidTokenError()
     university = await db.get(University, membership.university_id)
     assert university is not None
-    if not await _domain_accepted(db, university.id, pending.email_domain):
+    accepted = await accepted_domain(db, university.id, pending.email_domain)
+    # The same domain and association approved at start must still be approved now.
+    if accepted is None or (
+        pending.email_domain_id is not None and accepted.domain_id != pending.email_domain_id
+    ):
         raise _domain_not_accepted(university.name)
     if await is_sanctioned_identifier(db, SANCTIONED_KIND, pending.email_hash):
         raise _email_in_use()
@@ -278,8 +290,29 @@ async def complete_verification(
         raise InvalidTokenError()
 
     valid_days = get_settings().membership_verification_valid_days
+    expires_at = now + timedelta(days=valid_days)
+    scope = _scope(accepted)
+    previous_record_id = membership.current_verification_id
     try:
         async with db.begin_nested():
+            record = MembershipVerification(
+                id=uuid7(),
+                user_id=user.id,
+                membership_id=membership.id,
+                university_id=university.id,
+                method=VerificationMethod.INSTITUTIONAL_EMAIL,
+                domain=pending.email_domain,
+                email_domain_id=accepted.domain_id,
+                scope=scope,
+                group_id=accepted.group_id if scope is VerificationScope.SHARED else None,
+                email_hash=pending.email_hash,
+                verified_at=now,
+                expires_at=expires_at,
+                state=VerificationRecordState.TRUSTED,
+                source=VerificationRecordSource.CODE_FLOW,
+            )
+            db.add(record)
+            await db.flush()
             await db.execute(
                 update(UniversityMembership)
                 .where(
@@ -288,13 +321,26 @@ async def complete_verification(
                 )
                 .values(
                     verified_at=now,
-                    verification_expires_at=now + timedelta(days=valid_days),
+                    verification_expires_at=expires_at,
                     verification_method=VerificationMethod.INSTITUTIONAL_EMAIL,
                     verified_domain=pending.email_domain,
                     verified_email_hash=pending.email_hash,
+                    verification_state=VerificationState.TRUSTED,
+                    verification_scope=scope,
+                    current_verification_id=record.id,
                 )
                 .execution_options(synchronize_session=False)
             )
+            if previous_record_id is not None:
+                await db.execute(
+                    update(MembershipVerification)
+                    .where(
+                        MembershipVerification.id == previous_record_id,
+                        MembershipVerification.state != VerificationRecordState.CLEARED,
+                    )
+                    .values(state=VerificationRecordState.SUPERSEDED, state_changed_at=now)
+                    .execution_options(synchronize_session=False)
+                )
     except IntegrityError as exc:  # the address already verifies another account here
         raise conflict_from_integrity_error(exc) from exc
 
@@ -317,6 +363,13 @@ async def complete_verification(
     return await get_membership_out(db, user.id, membership.id)
 
 
+def _scope(accepted: AcceptedDomain) -> VerificationScope:
+    """A shared district/system domain proves that mailbox, not the campus (PD-13)."""
+    if accepted.scope is DomainAssociationScope.SHARED:
+        return VerificationScope.SHARED
+    return VerificationScope.INSTITUTION
+
+
 def _pending(request: VerificationRequest) -> PendingVerification:
     return PendingVerification(
         id=request.id,
@@ -325,4 +378,7 @@ def _pending(request: VerificationRequest) -> PendingVerification:
         email_hash=request.email_hash,
         code_hash=request.code_hash,
         attempts=request.attempts,
+        email_domain_id=request.email_domain_id,
+        scope=request.scope,
+        group_id=request.group_id,
     )

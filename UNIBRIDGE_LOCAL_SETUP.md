@@ -96,11 +96,16 @@ python3 -m venv .venv                  # first time only
 source .venv/bin/activate
 pip install -r requirements-dev.txt    # first time / after requirements change
 alembic upgrade head                   # schema
-alembic current                        # -> 0005 (head)
+alembic current                        # -> 0009 (head)
 # Set up before connections, safety, messaging or Q&A shipped? Run `alembic upgrade head` once:
 # 0002-0005 add columns, tables, constraints, indexes and triggers and rename two answer columns
 # (no rows are changed). 0004 and 0005 first check existing rows and stop with an explanation,
 # changing nothing, if any would violate the new rules.
+# Upgrading an existing database from 0005 (D2)? 0006-0009 keep every domain and verification but
+# mark them unreviewed, so verification badges disappear until you re-run the seed once:
+#   python -m app.scripts.seed          # approves the demo domains as marked fixtures
+# A pre-D2 verification is trusted again only if it passes the D2 checks (unexpired, unique, ...);
+# otherwise verify that address again.
 ```
 
 ```bash
