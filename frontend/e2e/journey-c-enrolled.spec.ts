@@ -104,8 +104,8 @@ test("Journey C: an enrolled student builds a profile, discovers peers and gets 
   // Institutional verification by code -> dated badge + notification.
   const institutional = uniqueEmail("casey").replace("@example.com", "@utdallas.edu");
   await page.goto("/settings/affiliations");
-  await page.getByRole("button", { name: "Verify university email" }).click();
-  await page.getByLabel("University email").fill(institutional);
+  await page.getByRole("button", { name: "Verify school email" }).click();
+  await page.getByLabel("School email").fill(institutional);
   await page.getByRole("button", { name: "Send code" }).click();
   const [, code] = await readEmail(institutional, /Your verification code: (\d{6})/);
   await page.getByLabel("Verification code").fill(code!);

@@ -9,7 +9,7 @@ import { UniversitySearch } from "@/components/universities/university-search";
  * exist: the panel beside it states the real counts.
  */
 export const HERO_LEAD =
-  "Explore universities, ask questions, and connect with students. When a student has verified a university email, you’ll see exactly what was checked before you connect.";
+  "Explore universities, ask questions, and connect with students. When a student has verified a school email, you’ll see exactly what was checked before you connect.";
 
 /**
  * Search first, then real universities: the panel lists the directory's own listings and counts, so

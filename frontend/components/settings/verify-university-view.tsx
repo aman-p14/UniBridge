@@ -76,7 +76,7 @@ export function VerifyUniversityView() {
     content = (
       <Card>
         <CardHeader>
-          <CardTitle>Confirm your university email</CardTitle>
+          <CardTitle>Confirm your school email</CardTitle>
           <CardDescription>This adds a verification badge to your affiliation.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -93,7 +93,7 @@ export function VerifyUniversityView() {
   return (
     <Container size="narrow" className="py-10">
       {/* The visible title lives in the card; keep one page-level heading for navigation. */}
-      <h1 className="sr-only">Verify your university email</h1>
+      <h1 className="sr-only">Verify your school email</h1>
       {content}
     </Container>
   );

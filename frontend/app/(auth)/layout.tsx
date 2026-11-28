@@ -29,7 +29,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             {children}
             {/* The panel's reassurance, for screens where the panel is hidden. */}
             <p className="mt-10 border-t pt-4 text-xs text-pretty text-muted-foreground lg:hidden">
-              Verified university emails · Private by default · Messages only after you connect · Members must be 18 or
+              Verified school emails · Private by default · Messages only after you connect · Members must be 18 or
               older
             </p>
           </div>

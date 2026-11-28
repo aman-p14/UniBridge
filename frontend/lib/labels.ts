@@ -183,7 +183,7 @@ export const COURSE_VISIBILITY_LABELS: Record<string, { label: string; descripti
 
 export const DATA_SOURCE_LABELS: Record<string, string> = {
   demo_seed: "Demo data, not yet verified against official sources",
-  official: "From official university sources",
+  official: "From a published official source",
   admin: "Added by the UniBridge team",
   user_submitted: "Suggested by a member, pending review",
 };

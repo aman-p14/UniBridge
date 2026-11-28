@@ -1,7 +1,9 @@
 """Application settings, loaded from environment variables (and an optional `.env` file).
 
-Three environments are supported: ``development`` (default), ``test`` and ``production``.
-Production refuses to start with insecure defaults (see ``_validate_production``).
+Four environments are supported: ``development`` (default), ``test``, ``staging`` and
+``production``. Staging and production are *deployed* environments: both refuse to start with
+insecure defaults (see ``_validate_production``) and both refuse demo data
+(``app.services.production_data``).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 class Environment(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
+    STAGING = "staging"
     PRODUCTION = "production"
 
 
@@ -143,7 +146,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production(self) -> Settings:
-        if self.environment is Environment.PRODUCTION:
+        # Staging rehearses production, so it gets the same checks.
+        if self.is_deployed:
             problems: list[str] = []
             if self.secret_key == INSECURE_DEV_SECRET or len(self.secret_key) < 32:
                 problems.append("SECRET_KEY must be a random value of at least 32 characters")
@@ -170,7 +174,9 @@ class Settings(BaseSettings):
             if self.support_email.endswith(".example"):
                 problems.append("SUPPORT_EMAIL must be a real, monitored address")
             if problems:
-                raise ValueError("Invalid production configuration: " + "; ".join(problems))
+                raise ValueError(
+                    f"Invalid {self.environment.value} configuration: " + "; ".join(problems)
+                )
         return self
 
     # --- Derived values ----------------------------------------------------------------------
@@ -179,10 +185,15 @@ class Settings(BaseSettings):
         return self.environment is Environment.PRODUCTION
 
     @property
+    def is_deployed(self) -> bool:
+        """Staging or production: real infrastructure, so production rules and no demo data."""
+        return self.environment in (Environment.STAGING, Environment.PRODUCTION)
+
+    @property
     def api_docs_enabled(self) -> bool:
         if self.enable_api_docs is not None:
             return self.enable_api_docs
-        return not self.is_production
+        return not self.is_deployed
 
     @property
     def is_test(self) -> bool:
@@ -192,7 +203,7 @@ class Settings(BaseSettings):
     def secure_cookies(self) -> bool:
         if self.cookie_secure is not None:
             return self.cookie_secure
-        return self.environment is Environment.PRODUCTION
+        return self.is_deployed
 
     @property
     def session_cookie_name(self) -> str:
@@ -208,7 +219,7 @@ class Settings(BaseSettings):
 
     @property
     def retain_sent_email_bodies(self) -> bool:
-        if self.is_production:
+        if self.is_deployed:
             return False
         if self.email_retain_sent_bodies is not None:
             return self.email_retain_sent_bodies

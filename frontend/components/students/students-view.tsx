@@ -192,7 +192,7 @@ function SearchFilters() {
   const appliedFilters = [
     universitySlug ? (university.data?.short_name || university.data?.name || "a university") : "",
     majorId ? (selectedMajor?.name ?? "a major") : "",
-    searchParams.get("verified_only") === "true" ? "verified university email" : "",
+    searchParams.get("verified_only") === "true" ? "verified school email" : "",
     searchParams.get("relationship") ? label(RELATIONSHIP_LABELS, searchParams.get("relationship")!) : "",
     searchParams.get("academic_year") ? label(ACADEMIC_YEAR_LABELS, searchParams.get("academic_year")!) : "",
     interestId ? ((interests.data ?? []).flatMap((group) => group.interests).find((interest) => interest.id === interestId)?.name ?? "an interest") : "",
@@ -260,7 +260,7 @@ function SearchFilters() {
             </SelectContent>
           </Select>
         </Field>
-        <div className="flex flex-col justify-end lg:pb-2">{checkbox(prefix, "verified_only", "Verified university email only")}</div>
+        <div className="flex flex-col justify-end lg:pb-2">{checkbox(prefix, "verified_only", "Verified school email only")}</div>
       </div>
       <div>
         <Button

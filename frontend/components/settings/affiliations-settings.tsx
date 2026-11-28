@@ -262,8 +262,8 @@ function VerifyDialog({
         <DialogHeader>
           <DialogTitle>Verify your {membership.university.short_name || membership.university.name} email</DialogTitle>
           <DialogDescription>
-            We only record that you confirmed an address at the university&apos;s domain. The address itself is never
-            stored or shown.
+            We only record that you confirmed an address at the school&apos;s email domain. That shows you receive email
+            there; it doesn&apos;t confirm enrollment or graduation. The address itself is never stored or shown.
           </DialogDescription>
         </DialogHeader>
         {!started ? (
@@ -276,7 +276,7 @@ function VerifyDialog({
             }}
           >
             <Field>
-              <FieldLabel htmlFor="verify-email">University email</FieldLabel>
+              <FieldLabel htmlFor="verify-email">School email</FieldLabel>
               <Input
                 id="verify-email"
                 type="email"
@@ -421,7 +421,7 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
               title={me?.email_verified ? undefined : "Confirm your account email first"}
               onClick={() => setVerifying(true)}
             >
-              <MailCheck /> {membership.verification_status === "expired" ? "Renew verification" : "Verify university email"}
+              <MailCheck /> {membership.verification_status === "expired" ? "Renew verification" : "Verify school email"}
             </Button>
           ) : null}
           {!membership.is_primary ? (
@@ -472,7 +472,7 @@ export function AffiliationsSettings() {
         <div>
           <h2 className="text-xl font-semibold">Universities & verification</h2>
           <p className="text-sm text-muted-foreground">
-            Badges say exactly what was verified: a university email address, and when. They expire after a year.
+            Badges say exactly what was verified: a school email address, and when. They expire after a year.
           </p>
         </div>
         <Button onClick={() => setAdding(true)} disabled={(memberships.data?.length ?? 0) >= MAX_MEMBERSHIPS}>

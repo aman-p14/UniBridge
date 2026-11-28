@@ -52,6 +52,12 @@ describe("5A · support address in production", () => {
     expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "not-an-email" })).toHaveLength(1);
   });
 
+  it("staging is checked like production", () => {
+    expect(productionConfigProblems({ ENVIRONMENT: "staging" })).toHaveLength(1);
+    expect(productionConfigProblems({ ENVIRONMENT: "staging", NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org" })).toEqual([]);
+    expect(productionConfigProblems({ ENVIRONMENT: "development" })).toEqual([]);
+  });
+
   it("a real address passes", () => {
     expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org" })).toEqual([]);
   });

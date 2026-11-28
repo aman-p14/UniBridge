@@ -326,7 +326,7 @@ describe("university pages tell the truth about what's there", () => {
     const { container, rerender } = render(<UniversityCard university={universityCard({ major_count: 1, course_count: 0, question_count: 0 })} />);
     expect(screen.getByText("1 major")).toBeInTheDocument();
     expect(screen.getByText(/No questions yet/)).toBeInTheDocument();
-    expect(screen.getByText("No verified students yet")).toBeInTheDocument();
+    expect(screen.getByText("No email-verified members yet")).toBeInTheDocument();
     expect(container.querySelector("dl")).toBeNull(); // no boxed stat table
     expect(container.textContent).not.toMatch(/\b0\b/); // no zeros anywhere on the card
     rerender(<UniversityCard university={universityCard({ question_count: 3 })} />);
@@ -377,9 +377,9 @@ describe("university pages tell the truth about what's there", () => {
     mockUniversityLists();
     const { unmount } = wrapAs(null, <UniversityDetailView university={withVerified} />);
     // Visitors go to this page's students section (which explains what they need to see them).
-    expect(await screen.findByRole("link", { name: "4 verified students to talk to" })).toHaveAttribute("href", "#students-heading");
+    expect(await screen.findByRole("link", { name: "4 email-verified members" })).toHaveAttribute("href", "#students-heading");
     expect(
-      screen.getByText(/counted only if they verified a university email as a current student or alum, chose to appear in student search, and accept connection requests/),
+      screen.getByText(/email-verified members who list themselves here as a current student or alum, chose to appear in student search, and accept connection requests\. Email verification shows only that they control a mailbox at one of this school's email domains\. It doesn't confirm enrollment or graduation\./),
     ).toBeInTheDocument();
     unmount();
 
@@ -392,7 +392,7 @@ describe("university pages tell the truth about what's there", () => {
       throw new Error(`unexpected GET ${path}`);
     }) as never);
     wrapAs({}, <UniversityDetailView university={withVerified} />);
-    expect(await screen.findByRole("link", { name: "4 verified students to talk to" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "4 email-verified members" })).toHaveAttribute(
       "href",
       "/students?tab=search&university=ut-dallas&verified_only=true",
     );
@@ -426,13 +426,13 @@ describe("university pages tell the truth about what's there", () => {
     mockUniversityLists();
     wrapAs(null, <UniversityDetailView university={universityDetail({ majors: [{ id: "m1", slug: "cs", name: "Computer Science", field: null }] })} />);
     const summary = (await screen.findByText("1 major")).closest("p")!;
-    expect(summary).toHaveTextContent("1 major · No questions yet · No verified students yet");
+    expect(summary).toHaveTextContent("1 major · No questions yet · No email-verified members yet");
   });
 
   it("doesn't promise students behind the sign-in when nobody has verified yet", async () => {
     mockUniversityLists();
     wrapAs(null, <UniversityDetailView university={universityDetail()} />);
-    expect(await screen.findByText("No verified students here yet")).toBeInTheDocument();
+    expect(await screen.findByText("No email-verified members here yet")).toBeInTheDocument();
     expect(screen.queryByText("Sign in to find students here")).toBeNull();
     expect(screen.getByRole("link", { name: "Get started" })).toHaveAttribute("href", "/register?next=%2Funiversities%2Fut-dallas");
   });
@@ -443,7 +443,7 @@ describe("university pages tell the truth about what's there", () => {
     expect(await screen.findByText("Sign in to find students here")).toBeInTheDocument();
   });
 
-  it("calls listings the university's catalog only when they come from official sources", async () => {
+  it("never calls listings the university's catalog, and labels each with its source", async () => {
     mockUniversityLists();
     const { unmount } = wrapAs(null, <UniversityDetailView university={universityDetail()} />);
     expect(await screen.findByText("Demo data, not yet verified against official sources. Members add the courses they took.")).toBeInTheDocument();
@@ -452,8 +452,10 @@ describe("university pages tell the truth about what's there", () => {
 
     mockUniversityLists();
     wrapAs(null, <UniversityDetailView university={universityDetail({ data_source: "official" })} />);
-    expect(await screen.findByText("From the university's catalog. Members add the courses they took.")).toBeInTheDocument();
-    expect(screen.getByText("From the university's catalog.")).toBeInTheDocument(); // majors
+    // Courses come from members whatever the university record's source; majors carry the record's label.
+    expect(await screen.findByText("Members add the courses they took.")).toBeInTheDocument();
+    expect(screen.getByText("From a published official source.")).toBeInTheDocument(); // majors
+    expect(screen.queryByText(/university's catalog|official university sources/)).toBeNull();
   });
 });
 

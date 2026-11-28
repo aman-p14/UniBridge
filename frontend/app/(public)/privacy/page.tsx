@@ -22,13 +22,14 @@ export default function PrivacyPage() {
         <li>One row per day you are active (no browsing history), used only for aggregate metrics such as weekly active members.</li>
       </ul>
 
-      <h2>University email verification</h2>
+      <h2>School email verification</h2>
       <p>
-        When you verify a university email, we send a one-time code and link to that address. We
+        When you verify a school email, we send a one-time code and link to that address. We
         keep only the email <em>domain</em> (for example, utdallas.edu), the date, and a one-way keyed
         fingerprint that stops one address from verifying several accounts. We never store or show the
         address itself. A badge means you confirmed access to an address at that domain on that date.
-        It is not an endorsement by the university.
+        It doesn&apos;t confirm that you are enrolled or graduated, or who you are, and it is not an
+        endorsement by the university.
       </p>
 
       <h2>Who can see what</h2>

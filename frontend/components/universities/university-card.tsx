@@ -66,7 +66,8 @@ export const FACT_SEPARATOR = " · ";
 export const MONOGRAM_TILE = "flex shrink-0 items-center justify-center bg-lavender font-heading font-bold text-primary-ink";
 
 /**
- * "3 verified students ready to help", in green because it was checked. Only for a real count above
+ * "3 email-verified members", in green because a school email was checked (mailbox control only;
+ * enrollment stays self-reported). Only for a real count above
  * zero: it counts members a visitor could actually contact (verified, in student search, accepting
  * requests), as the API's `verified_contributor_count` does.
  */
@@ -74,7 +75,7 @@ export function VerifiedStudentCount({ count, className }: { count: number; clas
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-xs font-medium text-success", className)}>
       <Users className="size-3.5" aria-hidden="true" />
-      {pluralize(count, "verified student")} ready to help
+      {pluralize(count, "email-verified member")}
     </span>
   );
 }
@@ -136,7 +137,7 @@ export function UniversityCard({
             {contributors > 0 ? (
               <VerifiedStudentCount count={contributors} />
             ) : (
-              <span className="text-xs text-muted-foreground">No verified students yet</span>
+              <span className="text-xs text-muted-foreground">No email-verified members yet</span>
             )}
             {/* ml-auto keeps the link on the right even when the line above wraps. */}
             <span className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary-ink">

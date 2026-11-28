@@ -7,7 +7,7 @@ import { BadgeExample } from "@/components/marketing/badge-example";
 import { siteConfig } from "@/lib/site";
 
 const PROMISES: { icon: LucideIcon; text: string }[] = [
-  { icon: BadgeCheck, text: "Verifying a university email is optional. The badge shows only what was checked." },
+  { icon: BadgeCheck, text: "Verifying a school email is optional. The badge shows only what was checked." },
   { icon: EyeOff, text: "Your profile stays out of student search until you turn it on." },
   { icon: MessageCircle, text: "Messages open only after you accept a request." },
 ];

@@ -157,17 +157,17 @@ export function UniversityPanelView({ data }: { data: PanelData | null }) {
           {/* The state that matters most comes first: what you can do while nobody can be contacted yet. */}
           {nobody ? (
             <div className="text-sm">
-              <h3 className="font-heading font-semibold">No verified students to talk to yet</h3>
+              <h3 className="font-heading font-semibold">No email-verified members yet</h3>
               <p className="mt-1 text-pretty text-muted-foreground">
                 You can still ask in public, and students who join can answer. Studying at a university in the directory?
-                Verify your university email, then choose whether to appear in student search.
+                Verify your school email, then choose whether to appear in student search.
               </p>
               <div className="mt-1 flex flex-col sm:mt-1.5 sm:flex-row sm:flex-wrap sm:gap-x-5">
                 <AskQuestionLink className={FOOT_LINK}>
                   Ask a question <ArrowRight className="size-3.5" aria-hidden="true" />
                 </AskQuestionLink>
                 <VerifyEmailLink className={FOOT_LINK}>
-                  Verify your university email <ArrowRight className="size-3.5" aria-hidden="true" />
+                  Verify your school email <ArrowRight className="size-3.5" aria-hidden="true" />
                 </VerifyEmailLink>
               </div>
             </div>

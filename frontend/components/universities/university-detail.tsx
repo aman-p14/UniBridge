@@ -45,16 +45,18 @@ const COURSES_PAGE_SIZE = 5;
 const COURSES_ALL = 100;
 
 /** What the verified-student count includes (backend `verified_contributor_count_stmt`). */
+// A verified email shows only that someone could receive mail at the domain: the relationship is
+// what they say it is, so the note never implies enrollment or graduation was confirmed.
 const VERIFIED_COUNT_NOTE =
-  "Verified students are counted only if they verified a university email as a current student or alum, chose to appear in student search, and accept connection requests.";
+  "Counted: email-verified members who list themselves here as a current student or alum, chose to appear in student search, and accept connection requests. Email verification shows only that they control a mailbox at one of this school's email domains. It doesn't confirm enrollment or graduation.";
 
 /**
- * Where majors and course listings came from. Only data from official sources is called the
- * university's catalog; anything else carries its source label (seeded majors and courses share
- * the university's source).
+ * Where majors and course listings came from: the university record's source label. Nothing is
+ * called the university's own catalog, because nothing is imported from one (seeded majors and
+ * courses share the university's source; courses otherwise come from members).
  */
 function catalogSource(university: UniversityDetail): string {
-  return university.data_source === "official" ? "From the university's catalog." : `${label(DATA_SOURCE_LABELS, university.data_source)}.`;
+  return `${label(DATA_SOURCE_LABELS, university.data_source)}.`;
 }
 
 function hostname(url: string): string {
@@ -183,10 +185,10 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
     body = (
       <EmptyState
         icon={nobodyYet ? BadgeCheck : Users}
-        title={nobodyYet ? "No verified students here yet" : "Sign in to find students here"}
+        title={nobodyYet ? "No email-verified members here yet" : "Sign in to find students here"}
         description={
           nobodyYet
-            ? "Students appear here once they verify a university email and choose to be found. Questions on this page are public, and a free account lets you ask one."
+            ? "Members appear here once they verify a school email and choose to be found. Questions on this page are public, and a free account lets you ask one."
             : "Members choose whether they appear in search. Create a free account to see who's open to questions."
         }
         action={
@@ -209,8 +211,8 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
     body = (
       <EmptyState
         icon={BadgeCheck}
-        title="No verified students here yet"
-        description="Members with a verified university email appear here once they opt in to discovery. You can still browse self-reported members."
+        title="No email-verified members here yet"
+        description="Email-verified members appear here once they opt in to discovery. You can still browse self-reported members."
         action={
           <Button variant="outline" asChild>
             <Link href={allMembersHref}>Browse all members</Link>
@@ -230,7 +232,7 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
         </ul>
         <Button variant="outline" asChild>
           <Link href={`${allMembersHref}&verified_only=true`}>
-            See all {pluralize(students.data.total, "verified student")} <ArrowRight />
+            See all {pluralize(students.data.total, "email-verified member")} <ArrowRight />
           </Link>
         </Button>
       </div>
@@ -241,7 +243,7 @@ function UniversityStudents({ university }: { university: UniversityDetail }) {
       <div>
         <h2 id="students-heading" className="scroll-mt-24 text-xl font-semibold">Students you can contact</h2>
         <p className="text-sm text-muted-foreground">
-          Verified students who opted in to discovery. Badges show exactly what was verified.
+          Email-verified members who opted in to discovery. Verification shows mailbox control only; badges show exactly what was checked.
         </p>
       </div>
       {body}
@@ -270,7 +272,7 @@ function UniversityCourses({ university }: { university: UniversityDetail }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="courses-heading" className="text-xl font-semibold">Courses</h2>
-          <p className="text-sm text-muted-foreground">{catalogSource(university)} Members add the courses they took.</p>
+          <p className="text-sm text-muted-foreground">{university.data_source === "official" ? "" : `${catalogSource(university)} `}Members add the courses they took.</p>
         </div>
         <div className="relative sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -361,12 +363,12 @@ function UniversitySummary({ university }: { university: UniversityDetail }) {
         ) : null}
         {FACT_SEPARATOR}
         {verified > 0 ? (
-          <Link href={studentsHref} className="font-medium whitespace-nowrap text-success underline-offset-4 hover:underline">
+          <Link href={studentsHref} className="font-medium text-success underline-offset-4 hover:underline">
             <BadgeCheck className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />
-            {pluralize(verified, "verified student")} to talk to
+            {pluralize(verified, "email-verified member")}
           </Link>
         ) : (
-          <span className="text-muted-foreground">No verified students yet</span>
+          <span className="text-muted-foreground">No email-verified members yet</span>
         )}
       </p>
       <p className="text-xs text-pretty text-muted-foreground">{VERIFIED_COUNT_NOTE}</p>
@@ -471,8 +473,9 @@ export function UniversityDetailView({ university }: { university: UniversityDet
                   <Mail className="size-4" aria-hidden="true" /> Email verification
                 </CardTitle>
                 <CardDescription>
-                  Students and alumni can verify an address at {university.accepted_email_domains.length === 1 ? "this domain" : "these domains"}.
-                  We keep only the domain, never the address.
+                  Members with an address at {university.accepted_email_domains.length === 1 ? "this domain" : "these domains"} can
+                  verify it. That shows they receive email there, not that they&apos;re enrolled. We keep only the domain,
+                  never the address.
                 </CardDescription>
               </CardHeader>
               <CardContent>

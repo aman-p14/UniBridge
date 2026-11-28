@@ -219,7 +219,7 @@ describe("question cards", () => {
     expect(screen.getByText("Former member")).toBeInTheDocument();
   });
 
-  it("says exactly what was verified: a university email, or self-reported", () => {
+  it("says exactly what was verified: a school email, or self-reported", () => {
     const selfReported: PublicAuthor = {
       ...taylor,
       academic_context: { ...taylor.academic_context!, relationship: "prospective", verified: false, verified_domain: null, verified_at: null },

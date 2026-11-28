@@ -25,7 +25,7 @@ import { pluralize } from "@/lib/format";
 const SORTS = [
   { value: "relevance", label: "Best match" },
   { value: "name", label: "Name (A–Z)" },
-  { value: "contributors", label: "Most verified students" },
+  { value: "contributors", label: "Most email-verified members" },
 ] as const;
 
 /** URL keys that narrow the results (search text included); sort only reorders them. */
@@ -123,7 +123,7 @@ export function UniversityFilters() {
           onCheckedChange={(checked) => update({ has_contributors: checked === true ? "true" : null })}
         />
         <FieldLabel htmlFor={`${prefix}university-contributors`} className="font-normal">
-          Has verified students
+          Has email-verified members
         </FieldLabel>
       </Field>
     </div>
@@ -159,7 +159,7 @@ export function UniversityFilters() {
           items={[
             searchParams.get("state") ?? "",
             majorId ? (selectedMajor?.name ?? "a major") : "",
-            searchParams.get("has_contributors") === "true" ? "has verified students" : "",
+            searchParams.get("has_contributors") === "true" ? "has email-verified members" : "",
           ].filter(Boolean)}
         />
         {sheet.open ? null : <div className="hidden lg:block">{fields("")}</div>}

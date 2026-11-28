@@ -29,7 +29,7 @@ export interface NextStep {
 /**
  * What a member could do next, worked out only from their own account: nothing here is a guess or
  * a nudge toward activity that doesn't exist. Ordered by what unlocks the most: a confirmed email,
- * a university, a verified university email (current students and alumni only), a fuller profile,
+ * a university, a verified school email (current students and alumni only), a fuller profile,
  * then the optional choice to appear in student search. `profile` is null while it loads.
  */
 export function nextSteps(me: Me, profile: Pick<OwnProfile, "completion" | "preferences"> | null): NextStep[] {
@@ -56,7 +56,7 @@ export function nextSteps(me: Me, profile: Pick<OwnProfile, "completion" | "pref
     const expired = experienced.some((m) => m.verification_status === "expired");
     steps.push({
       key: "university-email",
-      title: expired ? "Renew your university email verification" : "Verify your university email",
+      title: expired ? "Renew your school email verification" : "Verify your school email",
       detail: "Your badge then shows the email's domain and the month you confirmed it, and nothing more.",
       href: "/settings/affiliations",
       cta: expired ? "Renew verification" : "Verify an email",
