@@ -309,7 +309,8 @@ BEGIN
             ERRCODE = 'check_violation';
     END IF;
     IF NEW.status IS DISTINCT FROM OLD.status AND (OLD.status, NEW.status) NOT IN (
-        ('discovered', 'pending_review'), ('pending_review', 'approved'),
+        ('discovered', 'pending_review'), ('discovered', 'rejected'),
+        ('pending_review', 'approved'),
         ('pending_review', 'rejected'), ('rejected', 'pending_review'),
         ('approved', 'retired'), ('approved', 'revoked')
     ) THEN

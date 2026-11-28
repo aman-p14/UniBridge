@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.enums import (
@@ -38,6 +39,11 @@ class InstitutionGroup(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         enum_column(InstitutionGroupKind, "institution_group_kind")
     )
     ipeds_system_code: Mapped[str | None] = mapped_column(sa.String(10), unique=True)
+    # What the source *suggests* (e.g. "district" in the name), for staff review only: it never
+    # sets ``kind`` (D3-2).
+    suggested_kind: Mapped[InstitutionGroupKind | None] = mapped_column(
+        enum_column(InstitutionGroupKind, "institution_group_suggested_kind")
+    )
     data_source: Mapped[DataSource] = mapped_column(
         enum_column(DataSource, "data_source"),
         default=DataSource.ADMIN,
@@ -116,5 +122,6 @@ class DirectoryImportChange(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
     entity_id: Mapped[uuid.UUID]
     action: Mapped[ImportAction] = mapped_column(enum_column(ImportAction, "import_action"))
-    previous: Mapped[dict[str, Any] | None]
+    # SQL NULL (not JSON null) for inserts: the CHECK depends on it.
+    previous: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     current: Mapped[dict[str, Any]]

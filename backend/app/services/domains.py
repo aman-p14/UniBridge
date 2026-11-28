@@ -424,8 +424,9 @@ async def approve_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> 
 
 
 async def reject_domain(db: AsyncSession, domain: EmailDomain, actor: User, reason: str) -> None:
+    """Reject after review, or dismiss a never-reviewed candidate (D3-6), with a reason."""
     _require_staff(actor)
-    _expect(domain, EmailDomainStatus.PENDING_REVIEW)
+    _expect(domain, EmailDomainStatus.PENDING_REVIEW, EmailDomainStatus.DISCOVERED)
     await _set_status(
         db,
         domain,
