@@ -233,10 +233,23 @@ class EmailStatus(StrEnum):
 
 
 class InstitutionGroupKind(StrEnum):
-    """A multi-campus system or a community-college district: never listed as an institution."""
+    """A multi-institution or multi-campus organization: never listed as an institution.
 
+    ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
+    ``system`` and ``district`` are set by staff (D3-2: never assumed)."""
+
+    ORGANIZATION = "organization"
     SYSTEM = "system"
     DISTRICT = "district"
+
+
+class OfficialIndicator(StrEnum):
+    """An official yes/no designation (IPEDS HBCU, TRIBAL). ``unknown`` = not reported or not
+    applicable in the source: never inferred."""
+
+    YES = "yes"
+    NO = "no"
+    UNKNOWN = "unknown"
 
 
 class InstitutionLevel(StrEnum):
@@ -299,7 +312,8 @@ class ImportAction(StrEnum):
 class EmailDomainStatus(StrEnum):
     """Lifecycle of a domain. Only ``approved`` is accepted for verification.
 
-    discovered → pending_review → approved | rejected; rejected → pending_review;
+    discovered → pending_review | rejected (dismissed, D3-6); pending_review → approved | rejected;
+    rejected → pending_review;
     approved → retired | revoked. ``retired`` and ``revoked`` are final.
     """
 

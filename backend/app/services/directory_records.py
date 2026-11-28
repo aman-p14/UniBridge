@@ -83,6 +83,8 @@ async def begin_import_run(
         dry_run=dry_run,
         status=ImportRunStatus.DRY_RUN if dry_run else ImportRunStatus.RUNNING,
         started_by_id=actor.id,
+        # Set here, not by the database: runs in one transaction must still be ordered.
+        started_at=datetime.now(UTC),
         finished_at=datetime.now(UTC) if dry_run else None,
     )
     db.add(run)

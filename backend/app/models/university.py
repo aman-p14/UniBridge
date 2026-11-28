@@ -25,6 +25,7 @@ from app.core.enums import (
     DataSource,
     InstitutionControl,
     InstitutionLevel,
+    OfficialIndicator,
     OperatingStatus,
     PublicationStatus,
 )
@@ -68,6 +69,17 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         # An official (imported) record is published only once its source was validated.
         sa.CheckConstraint(
+            "(hbcu_indicator IS NULL AND tribal_indicator IS NULL) "
+            "OR designations_source_year IS NOT NULL",
+            name="designations_have_year",
+        ),
+        sa.Index(
+            "ix_universities_published_level_control",
+            "institution_level",
+            "control",
+            postgresql_where=sa.text("publication_status = 'published'"),
+        ),
+        sa.CheckConstraint(
             "data_source <> 'official' OR publication_status <> 'published' "
             "OR (source_release IS NOT NULL AND source_validated_at IS NOT NULL)",
             name="official_published_is_validated",
@@ -106,6 +118,15 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     is_degree_granting: Mapped[bool | None]
     aliases: Mapped[str | None] = mapped_column(sa.Text)
+    # Earlier official names (a rename keeps the slug and URL; old names stay searchable).
+    former_names: Mapped[str | None] = mapped_column(sa.Text)
+    hbcu_indicator: Mapped[OfficialIndicator | None] = mapped_column(
+        enum_column(OfficialIndicator, "hbcu_indicator")
+    )
+    tribal_indicator: Mapped[OfficialIndicator | None] = mapped_column(
+        enum_column(OfficialIndicator, "tribal_indicator")
+    )
+    designations_source_year: Mapped[int | None] = mapped_column(sa.SmallInteger)
     group_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("institution_groups.id", ondelete="SET NULL"), index=True
     )
@@ -139,6 +160,7 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "setweight(to_tsvector('english', coalesce(name, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(short_name, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(aliases, '')), 'A') || "
+            "setweight(to_tsvector('english', coalesce(former_names, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(city, '')), 'B') || "
             "setweight(to_tsvector('english', coalesce(state, '')), 'B')",
             persisted=True,
