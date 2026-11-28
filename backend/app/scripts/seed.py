@@ -31,16 +31,18 @@ from app.core.enums import (
     MembershipRelationship,
     MentorshipPreference,
     ProfileVisibility,
+    PublicationStatus,
     QuestionCategory,
 )
 from app.db.session import get_engine, get_sessionmaker
 from app.models.membership import UniversityMembership
 from app.models.profile import Interest, Skill, StudentProfile, UserCourse, UserInterest, UserSkill
 from app.models.qa import Question
-from app.models.university import Course, Major, University, UniversityEmailDomain, UniversityMajor
+from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import UserPreferences
 from app.scripts.seed_data import ALL_MAJORS, COURSES, INTERESTS, SKILLS, UNIVERSITIES
 from app.services.accounts import create_user_account, get_user_by_email
+from app.services.domains import approve_demo_fixture
 from app.services.production_data import DemoDataRefusedError, assert_demo_data_allowed
 from app.utilities.slugs import slugify
 
@@ -102,18 +104,16 @@ async def seed_reference(db: AsyncSession) -> dict[str, int]:
                 website_url=seed["website_url"],
                 overview=seed["overview"],
                 data_source=DataSource.DEMO_SEED,
+                publication_status=PublicationStatus.PUBLISHED,
+                published_at=datetime.now(UTC),
             )
             db.add(university)
             await db.flush()
             counts["universities"] += 1
+        # Evidence-free approved fixtures, marked demo_seed (D2-6): refused outside a local
+        # development/test database, and flagged by the launch gate.
         for domain in seed["domains"]:
-            exists = (
-                await db.execute(
-                    select(UniversityEmailDomain).where(UniversityEmailDomain.domain == domain)
-                )
-            ).scalar_one_or_none()
-            if exists is None:
-                db.add(UniversityEmailDomain(university_id=university.id, domain=domain))
+            await approve_demo_fixture(db, domain, university.id)
         offered = set(
             (
                 await db.execute(

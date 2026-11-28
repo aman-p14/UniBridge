@@ -65,7 +65,14 @@ def get_engine() -> AsyncEngine:
         # Never put bound values (message bodies, emails, token hashes) into error strings or
         # SQL echo logs: a logged database error must not leak user content.
         hide_parameters=True,
+        connect_args=deployed_connect_args(settings.is_deployed),
     )
+
+
+def deployed_connect_args(deployed: bool) -> dict[str, object]:
+    """Staging and production mark every connection ``unibridge.deployed = 'on'``; the database
+    then refuses demo-fixture domains outright (trigger in ``app.models.domains``)."""
+    return {"server_settings": {"unibridge.deployed": "on"}} if deployed else {}
 
 
 @lru_cache

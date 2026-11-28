@@ -23,7 +23,7 @@ from app.core.exceptions import ConflictError, NotAuthenticatedError, NotFoundEr
 from app.models.membership import UniversityMembership
 from app.models.qa import Question
 from app.models.saved import SavedUniversity
-from app.models.university import Course, Major, University, UniversityEmailDomain, UniversityMajor
+from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import User
 from app.schemas.common import Page
 from app.schemas.refs import MajorRef
@@ -33,6 +33,7 @@ from app.schemas.universities import (
     UniversityDetail,
     UniversitySuggestionCreate,
 )
+from app.services.domains import accepted_domain_names
 from app.services.eligibility import verified_contributor_count_stmt, verified_contributor_counts
 from app.services.membership_reads import membership_load_options, to_membership_out
 from app.utilities.pagination import PageParams, paginate_scalars
@@ -258,17 +259,9 @@ async def build_university_detail(
         .scalars()
         .all()
     )
-    domains = (
-        (
-            await db.execute(
-                select(UniversityEmailDomain.domain)
-                .where(UniversityEmailDomain.university_id == university.id)
-                .order_by(UniversityEmailDomain.domain)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    # Only domains approved for this institution (domain and association): what verification
+    # accepts. Discovered or pending candidates are never shown as accepted.
+    domains = await accepted_domain_names(db, university.id)
     contributors = (await verified_contributor_counts(db, now, [university.id])).get(
         university.id, 0
     )

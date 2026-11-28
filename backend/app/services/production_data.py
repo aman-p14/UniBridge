@@ -13,7 +13,8 @@ can put demo data into a real database:
   names or addresses.
 
 "Demo or fictional" means: rows the seed marks ``data_source = demo_seed`` (universities, their
-email domains, programmes and courses), demo accounts (``is_demo``), anything those accounts
+domain associations, programmes and courses), ``demo_seed`` email domains (evidence-free
+fixtures) and unreviewed ``legacy`` domains, demo accounts (``is_demo``), anything those accounts
 wrote or took part in, and accounts at reserved example/test domains (RFC 2606/6761), which real
 people can't receive mail at.
 """
@@ -30,11 +31,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import Environment, Settings
-from app.core.enums import DataSource
+from app.core.enums import DataSource, EmailDomainSource
+from app.models.domains import EmailDomain, EmailDomainInstitution
 from app.models.membership import UniversityMembership
 from app.models.networking import ConnectionRequest, Message
 from app.models.qa import Answer, Question
-from app.models.university import Course, University, UniversityEmailDomain, UniversityMajor
+from app.models.university import Course, University, UniversityMajor
 from app.models.user import User
 
 DEMO_ENVIRONMENTS = frozenset({Environment.DEVELOPMENT, Environment.TEST})
@@ -122,12 +124,24 @@ def _fictional_user_id(column: ColumnElement) -> ColumnElement[bool]:
 async def demo_data_findings(db: AsyncSession) -> list[DataFinding]:
     """Counts of demo or fictional rows, by category. Empty means none found."""
     demo_university = exists().where(
-        University.id == UniversityEmailDomain.university_id,
+        University.id == EmailDomainInstitution.university_id,
         University.data_source == DataSource.DEMO_SEED,
     )
     checks: list[tuple[str, ColumnElement[bool], type]] = [
         ("demo_seed universities", University.data_source == DataSource.DEMO_SEED, University),
-        ("email domains of demo_seed universities", demo_university, UniversityEmailDomain),
+        ("domain associations of demo_seed universities", demo_university, EmailDomainInstitution),
+        # Evidence-free fixtures (D2-6) and unreviewed pre-D2 domains (PD-15) never belong in a
+        # deployed database.
+        (
+            "demo_seed email domains",
+            EmailDomain.source == EmailDomainSource.DEMO_SEED,
+            EmailDomain,
+        ),
+        (
+            "unreviewed legacy email domains",
+            EmailDomain.source == EmailDomainSource.LEGACY,
+            EmailDomain,
+        ),
         (
             "demo_seed programmes",
             UniversityMajor.data_source == DataSource.DEMO_SEED,

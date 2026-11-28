@@ -40,9 +40,9 @@ from app.models.university import Course
 from app.models.user import User, UserPreferences
 from app.services import matching
 from app.services.eligibility import discoverable_member_clause
+from app.services.trust import verified_filter_clause
 from app.services.visibility import (
     _community_clause,  # the "university" visibility rule; single source of truth
-    trusted_verification_clause,
     visible_to_viewer_clause,
 )
 
@@ -130,7 +130,11 @@ def membership_filter_clause(membership_filter: MembershipFilter) -> ColumnEleme
     if membership_filter.is_transfer is not None:
         conditions.append(m.is_transfer.is_(membership_filter.is_transfer))
     if membership_filter.verified_only:
-        conditions.append(trusted_verification_clause(m))
+        # Campus-specific when a campus is selected; a shared district/system domain otherwise
+        # counts as a verified school email (app.services.trust).
+        conditions.append(
+            verified_filter_clause(m, campus_selected=bool(membership_filter.university_ids))
+        )
     if not conditions:
         return None
     return exists().where(m.user_id == User.id, m.is_public.is_(True), *conditions)

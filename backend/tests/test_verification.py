@@ -8,15 +8,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db_errors import CONSTRAINT_ERRORS
 from app.core.enums import NotificationType, UserStatus, VerificationMethod
+from app.models.domains import EmailDomainInstitution
 from app.models.membership import UniversityMembership, VerificationRequest
 from app.models.notification import EmailOutbox, Notification
 from app.models.safety import AuditLog, SanctionedIdentifier
-from app.models.university import University, UniversityEmailDomain
+from app.models.university import University
 from app.models.user import User
 from app.services.email import mask_email
 from app.services.identity import normalize_institutional_email
@@ -359,8 +360,11 @@ async def test_domain_must_still_be_accepted_at_confirm(
     _, membership, client = await member(db, make_client, utd)
     await start(client, membership, "moving@utdallas.edu")
     token, _ = await only_verification_email(db, "moving@utdallas.edu")
+    # The association ends (removed) between start and confirm.
     await db.execute(
-        delete(UniversityEmailDomain).where(UniversityEmailDomain.university_id == utd.id)
+        update(EmailDomainInstitution)
+        .where(EmailDomainInstitution.university_id == utd.id)
+        .values(status="removed", ended_at=func.now(), status_reason="moved")
     )
     await db.commit()
 
