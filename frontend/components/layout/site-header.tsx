@@ -77,11 +77,15 @@ export function SiteHeader() {
             </>
           ) : (
             <>
-              <ThemeToggle />
+              {/* Below 640px the theme choice lives in the menu, so the header's 44px controls fit at 320px. */}
+              <div className="max-sm:hidden">
+                <ThemeToggle />
+              </div>
               <Button variant="ghost" asChild className="hidden sm:inline-flex">
                 <Link href="/login">Sign in</Link>
               </Button>
-              <Button asChild>
+              {/* 44px tall on phones, like the other header controls there. */}
+              <Button asChild className="max-sm:h-11">
                 <Link href="/register">Get started</Link>
               </Button>
             </>
@@ -89,7 +93,7 @@ export function SiteHeader() {
           {!me ? (
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
+                <Button variant="ghost" size="icon" className="max-sm:size-11 lg:hidden" aria-label="Open menu">
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
@@ -116,11 +120,26 @@ export function SiteHeader() {
                     Sign in
                   </Link>
                 </nav>
+                <div className="flex items-center justify-between px-7 pt-2 sm:hidden">
+                  <span className="text-sm font-medium">Theme</span>
+                  <ThemeToggle />
+                </div>
               </SheetContent>
             </Sheet>
           ) : null}
         </div>
       </Container>
+      {authState === "unknown" ? (
+        // We can't tell whether this visitor is signed in, so the notice doesn't claim either. It says
+        // only what we know: nothing here cleared a session (not that a session is still valid, which
+        // it may not be once it expires). It goes away when a check succeeds.
+        <div role="status" className="border-t border-warning/30 bg-warning/10">
+          <Container className="py-2 text-sm text-pretty text-foreground">
+            We can&apos;t reach UniBridge right now, so some things won&apos;t load. If you were signed in, your
+            session hasn&apos;t been cleared. We&apos;ll keep trying.
+          </Container>
+        </div>
+      ) : null}
     </header>
   );
 }
