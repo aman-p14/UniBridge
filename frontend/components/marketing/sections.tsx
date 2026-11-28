@@ -152,7 +152,7 @@ export function VerificationActions({ studentsAvailable }: { studentsAvailable: 
       ) : null}
       <li>
         <VerifyEmailLink className={TEXT_LINK}>
-          Verify your university email <ArrowRight className="size-4" aria-hidden="true" />
+          Verify your school email <ArrowRight className="size-4" aria-hidden="true" />
         </VerifyEmailLink>
       </li>
       <li>
@@ -180,7 +180,7 @@ export function VerificationSection() {
       tone="lavender"
       align="left"
       title="Verification that says exactly what it means"
-      description="Students verify by confirming a code or link sent to their university email. Their badge then shows that email’s domain and the month it was confirmed, and nothing more."
+      description="Students verify by confirming a code or link sent to their school email. Their badge then shows that email’s domain and the month it was confirmed, and nothing more."
     >
       {/* Each column keeps its own height; the actions sit under the rules they relate to. */}
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
@@ -203,9 +203,9 @@ export function VerificationSection() {
 // Questions the sections above don't already answer: messaging rules and the status of answers are
 // stated where they apply (the verification band and the questions section), so they aren't repeated here.
 const FAQS = [
-  ["Is UniBridge affiliated with universities?", "No. UniBridge is an independent student community. Verification badges confirm a member had access to a university email address. They don't imply the university endorses anyone."],
+  ["Is UniBridge affiliated with universities?", "No. UniBridge is an independent student community. Verification badges confirm a member had access to a school email address. They don't imply the university endorses anyone."],
   ["Who can see my profile?", "You choose: all members, only your verified university community, or only your connections. You appear in student search only if you turn discovery on, and each university affiliation can be public or private."],
-  ["Do I need a university email?", "Not to join. Prospective students can use a personal email. Current students and alumni can verify a university email to earn a badge, and we never display that address."],
+  ["Do I need a school email?", "Not to join. Prospective students can use a personal email. Current students and alumni can verify a school email to earn a badge, and we never display that address."],
   ["What does it cost?", "UniBridge is free for students during the pilot. We will never sell personal data or monetize private conversations."],
 ];
 

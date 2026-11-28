@@ -94,10 +94,10 @@ describe("homepage university panel", () => {
     wrapAs(null, <UniversityPanelView data={data()} />);
     // Per-university counts are shown where they exist (3 and 1); their sum (4) never is.
     expect(screen.getByText("10 universities · 328 questions")).toBeInTheDocument();
-    expect(screen.getByText("3 verified students ready to help")).toBeInTheDocument();
-    expect(screen.getByText("1 verified student ready to help")).toBeInTheDocument();
+    expect(screen.getByText("3 email-verified members")).toBeInTheDocument();
+    expect(screen.getByText("1 email-verified member")).toBeInTheDocument();
     expect(screen.queryByText(/4 verified/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/ready to help/)).toHaveLength(2);
+    expect(screen.getAllByText(/^\d+ email-verified members?$/)).toHaveLength(2);
   });
 
   it("shows the real listing details and links every row to its university page", () => {
@@ -124,22 +124,22 @@ describe("homepage university panel", () => {
   it("invites current students to verify when nobody can be contacted yet, and only then", () => {
     const empty = SEVEN.map((u) => ({ ...u, verified_contributor_count: 0 }));
     const { unmount } = wrapAs(null, <UniversityPanelView data={data({ universities: empty })} />);
-    expect(screen.getByRole("heading", { name: "No verified students to talk to yet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No email-verified members yet" })).toBeInTheDocument();
     expect(screen.getByText(/choose whether to appear in student search/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Verify your university email" })).toHaveAttribute("href", REGISTER_THEN_VERIFY);
+    expect(screen.getByRole("link", { name: "Verify your school email" })).toHaveAttribute("href", REGISTER_THEN_VERIFY);
     // Prospective students get something that works today: asking in public.
     expect(screen.getByRole("link", { name: "Ask a question" })).toHaveAttribute("href", "/register?next=%2Fquestions%2Fask");
-    expect(screen.queryByText(/ready to help/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ email-verified members?$/)).not.toBeInTheDocument();
     unmount();
 
     // Members go straight to their affiliations.
     const member = wrapAs({}, <UniversityPanelView data={data({ universities: empty })} />);
-    expect(screen.getByRole("link", { name: "Verify your university email" })).toHaveAttribute("href", AFFILIATIONS_SETTINGS);
+    expect(screen.getByRole("link", { name: "Verify your school email" })).toHaveAttribute("href", AFFILIATIONS_SETTINGS);
     expect(screen.getByRole("link", { name: "Ask a question" })).toHaveAttribute("href", "/questions/ask");
     member.unmount();
 
     wrapAs(null, <UniversityPanelView data={data()} />);
-    expect(screen.queryByRole("heading", { name: "No verified students to talk to yet" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No email-verified members yet" })).not.toBeInTheDocument();
   });
 
   it("points to the directory, not to more universities, when every one is already listed", () => {
@@ -164,7 +164,7 @@ describe("homepage university panel", () => {
 
   it("announces each university's facts with its link", () => {
     wrapAs(null, <UniversityPanelView data={data()} />);
-    expect(screen.getByRole("link", { name: "Zeta University" })).toHaveAccessibleDescription(/19 majors and 13 courses listed.*3 verified students ready to help/);
+    expect(screen.getByRole("link", { name: "Zeta University" })).toHaveAccessibleDescription(/19 majors and 13 courses listed.*3 email-verified members/);
   });
 });
 
@@ -172,7 +172,7 @@ describe("verification section actions", () => {
   it("offers to find students only when someone can be contacted", () => {
     const { unmount } = wrapAs(null, <VerificationActions studentsAvailable={false} />);
     expect(screen.queryByRole("link", { name: /Find students to talk to/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Verify your university email/ })).toHaveAttribute("href", REGISTER_THEN_VERIFY);
+    expect(screen.getByRole("link", { name: /Verify your school email/ })).toHaveAttribute("href", REGISTER_THEN_VERIFY);
     expect(screen.getByRole("link", { name: /How verification works/ })).toHaveAttribute("href", "/how-it-works#verification");
     unmount();
 
@@ -188,7 +188,7 @@ describe("verification example", () => {
     expect(screen.getByText("Verified sample.edu email · Mar 2026")).toBeInTheDocument();
     expect(screen.getByText("Self-reported · Current student")).toBeInTheDocument();
     expect(screen.getByText("Not checked")).toBeInTheDocument();
-    expect(screen.getByText(/Who they are, or whether they.re still enrolled today/)).toBeInTheDocument();
+    expect(screen.getByText(/Who they are, whether they.re enrolled today, or whether they graduated/)).toBeInTheDocument();
     expect(screen.getByText(/isn.t affiliated with or endorsed by any university/)).toBeInTheDocument();
     // Only the sample domain appears: no real university is implied.
     expect(container.textContent?.match(/\b[\w-]+\.edu\b/g)?.every((domain) => domain === "sample.edu")).toBe(true);
@@ -200,7 +200,7 @@ describe("verification example", () => {
 describe("homepage copy and actions", () => {
   it("doesn't claim verified students already exist", () => {
     expect(HERO_LEAD).not.toMatch(/students who (have )?verified|verified students/i);
-    expect(HERO_LEAD).toMatch(/When a student has verified a university email/);
+    expect(HERO_LEAD).toMatch(/When a student has verified a school email/);
   });
 
   it("closes with sign-up for visitors and the dashboard for members", () => {

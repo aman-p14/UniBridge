@@ -237,7 +237,7 @@ const STEPS: Step[] = [
       { icon: Compass, text: "Facts labelled with their source" },
       { icon: BookOpen, text: "Majors and course pages" },
       { icon: MessagesSquare, text: "Questions answered by students" },
-      { icon: UserCheck, text: "Verified students who opted in" },
+      { icon: UserCheck, text: "Email-verified members who opted in" },
     ],
     cta: (
       <Link href="/universities">

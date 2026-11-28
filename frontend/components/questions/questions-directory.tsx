@@ -268,7 +268,7 @@ export function QuestionsDirectory() {
             <ul className="mt-3 space-y-3 text-sm text-muted-foreground">
               <li className="flex gap-2.5">
                 <BadgeCheck className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
-                Badges show what an author verified, such as a university email. Others are self-reported.
+                Badges show what an author verified, such as a school email. Others are self-reported.
               </li>
               <li className="flex gap-2.5">
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />

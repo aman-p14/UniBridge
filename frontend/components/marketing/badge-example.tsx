@@ -21,7 +21,7 @@ export const SAMPLE_SELF_REPORTED: AffiliationLike = {
 /**
  * The real verification badge, given sample data and labelled as an example, with what it does and
  * doesn't establish. It renders the same component members see, so the example can't drift from it.
- * Claims here match the backend: a code or link sent to an accepted university email domain, valid
+ * Claims here match the backend: a code or link sent to an accepted school email domain, valid
  * for a year (`membership_verification_valid_days`), alumni keeping a past verification.
  */
 export function BadgeExample({ className }: { className?: string }) {
@@ -53,8 +53,8 @@ export function BadgeExample({ className }: { className?: string }) {
         <div>
           <dt className="font-medium">Not checked</dt>
           <dd className="mt-0.5 text-pretty text-muted-foreground">
-            Who they are, or whether they&apos;re still enrolled today. It isn&apos;t an endorsement either: UniBridge
-            isn&apos;t affiliated with or endorsed by any university.
+            Who they are, whether they&apos;re enrolled today, or whether they graduated. It isn&apos;t an endorsement
+            either: UniBridge isn&apos;t affiliated with or endorsed by any university.
           </dd>
         </div>
       </dl>

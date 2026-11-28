@@ -27,7 +27,7 @@ test("Journey A: a prospective student explores, signs up from a university page
   expect(utd.status).toBe(200);
   const studentsSection = page.locator("section", { has: page.getByRole("heading", { name: "Students you can contact" }) });
   await expect(
-    studentsSection.getByText(utd.body.counts.verified_contributors > 0 ? "Sign in to find students here" : "No verified students here yet"),
+    studentsSection.getByText(utd.body.counts.verified_contributors > 0 ? "Sign in to find students here" : "No email-verified members here yet"),
   ).toBeVisible();
   await page.getByRole("link", { name: "Get started" }).last().click();
   await expect(page).toHaveURL(/\/register\?next=%2Funiversities%2Fut-dallas$/);
@@ -46,7 +46,7 @@ test("Journey A: a prospective student explores, signs up from a university page
   // Lists only *verified* students: empty on a fresh database (demo students are self-reported),
   // populated once earlier runs verified someone. Either way it must render one of the two states.
   const section = page.locator("section", { has: page.getByRole("heading", { name: "Students you can contact" }) });
-  await expect(section.getByText("No verified students here yet").or(section.getByRole("article").first())).toBeVisible();
+  await expect(section.getByText("No email-verified members here yet").or(section.getByRole("article").first())).toBeVisible();
 
   // The account and its affiliation were stored.
   const me = await apiJson<{ email: string; email_verified: boolean; onboarding_completed: boolean; memberships: { relationship: string; university: { slug: string }; major: { name: string } | null }[] }>(page, "/auth/me");

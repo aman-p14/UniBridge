@@ -57,7 +57,7 @@ export function VerificationBadge({
       <Tooltip>
         <TooltipTrigger asChild>{badge}</TooltipTrigger>
         <TooltipContent className="max-w-64">
-          This member says they’re connected to {school}, but hasn’t verified a university email.
+          This member says they’re connected to {school}, but hasn’t verified a school email.
         </TooltipContent>
       </Tooltip>
     );
@@ -78,8 +78,8 @@ export function VerificationBadge({
       <TooltipTrigger asChild>{badge}</TooltipTrigger>
       <TooltipContent className="max-w-72">
         {past ? "Confirmed" : "This member confirmed"} access to a {affiliation.verified_domain} email
-        address{when ? ` in ${when}` : ""}. UniBridge isn’t affiliated with or endorsed by{" "}
-        {school}.
+        address{when ? ` in ${when}` : ""}. That doesn’t confirm enrollment or graduation, and UniBridge isn’t
+        affiliated with or endorsed by {school}.
       </TooltipContent>
     </Tooltip>
   );

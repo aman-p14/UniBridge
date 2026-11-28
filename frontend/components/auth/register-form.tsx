@@ -134,7 +134,7 @@ export function RegisterForm() {
     <>
       <AuthHeader
         title="Create your account"
-        description="Free for students. Use a personal email; you can verify your university email later."
+        description="Free for students. Use a personal email; you can verify your school email later."
       />
       {/* Eligibility comes first, so nobody fills in the form before learning they can't use it.
           A standing note, not an alert: nothing went wrong, so it shouldn't interrupt. */}
@@ -180,7 +180,7 @@ export function RegisterForm() {
                 <AlertDescription>
                   This looks like a {institutional.short_name || institutional.name} address. We recommend a
                   personal email for your account so you keep access after you graduate. You can verify your
-                  university email separately.
+                  school email separately.
                 </AlertDescription>
               </Alert>
             ) : null}

@@ -326,10 +326,10 @@ describe("dashboard next steps", () => {
     expect(nextSteps(me({ email_verified: false }), null).map((s) => s.key)).toEqual(["email", "university"]);
   });
 
-  it("asks current students and alumni (only) to verify a university email, or renew it", () => {
+  it("asks current students and alumni (only) to verify a school email, or renew it", () => {
     expect(nextSteps(me({ memberships: [membershipOut("prospective", "unverified")] }), null).map((s) => s.key)).toEqual([]);
-    expect(nextSteps(me({ memberships: [membershipOut("enrolled", "unverified")] }), null)[0]!.title).toBe("Verify your university email");
-    expect(nextSteps(me({ memberships: [membershipOut("alumni", "expired")] }), null)[0]!.title).toBe("Renew your university email verification");
+    expect(nextSteps(me({ memberships: [membershipOut("enrolled", "unverified")] }), null)[0]!.title).toBe("Verify your school email");
+    expect(nextSteps(me({ memberships: [membershipOut("alumni", "expired")] }), null)[0]!.title).toBe("Renew your school email verification");
     expect(nextSteps(me({ memberships: [membershipOut("enrolled", "verified")] }), null)).toEqual([]);
   });
 

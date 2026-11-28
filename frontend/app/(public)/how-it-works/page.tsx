@@ -13,16 +13,16 @@ export const metadata: Metadata = {
 };
 
 const VERIFICATION_STEPS = [
-  { icon: KeyRound, title: "Add your university", body: "Choose your relationship: prospective, applied, admitted, current student or alum." },
-  { icon: Mail, title: "Enter your university email", body: "We check it matches one of the university's accepted email domains, then send a 6-digit code and a link." },
+  { icon: KeyRound, title: "Add your school", body: "Choose your relationship: prospective, applied, admitted, current student or alum." },
+  { icon: Mail, title: "Enter your school email", body: "We check it matches one of the school's accepted email domains, then send a 6-digit code and a link." },
   { icon: Timer, title: "Confirm within 30 minutes", body: "Enter the code or click the link while signed in. Codes are single-use and attempts are limited." },
-  { icon: ShieldCheck, title: "Get a precise badge", body: "Your profile shows a badge like the example: the email’s domain and the month you confirmed it. We keep only the domain, never the address." },
+  { icon: ShieldCheck, title: "Get a precise badge", body: "Your profile shows a badge like the example: the email’s domain and the month you confirmed it. It shows you receive email there, not that you’re enrolled or graduated. We keep only the domain, never the address." },
 ];
 
 function VerificationSteps() {
   return (
     <div className="rounded-xl border bg-card p-5 shadow-xs sm:p-6">
-      <h3 className="font-heading text-lg font-semibold text-balance">How university email verification works</h3>
+      <h3 className="font-heading text-lg font-semibold text-balance">How school email verification works</h3>
       <ol role="list" className="mt-6 space-y-6">
         {VERIFICATION_STEPS.map((step, index) => (
           <li key={step.title} className="relative flex gap-4">
@@ -69,7 +69,7 @@ export default function HowItWorksPage() {
         tone="lavender"
         align="left"
         title="Verification that says exactly what it means"
-        description="Not every university uses .edu addresses. Each university has its own list of accepted email domains, and badges always say what was verified."
+        description="Not every college or university uses .edu addresses. Each school has its own list of accepted email domains, and badges always say what was verified."
       >
         <div className="grid gap-5 lg:grid-cols-2">
           <VerificationSteps />

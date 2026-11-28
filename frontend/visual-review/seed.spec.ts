@@ -85,13 +85,13 @@ async function courses(m: Member, universityId: string, entries: [string, "compl
   expect(response.status(), `courses for ${m.name}`).toBeLessThan(300);
 }
 
-/** University email verification through the real flow (code read from the dev outbox). */
+/** School email verification through the real flow (code read from the dev outbox). */
 async function verifyUniversityEmail(m: Member, local: string) {
   const page = m.page;
   await page.goto("/settings/affiliations");
-  await page.getByRole("button", { name: "Verify university email" }).first().click();
+  await page.getByRole("button", { name: "Verify school email" }).first().click();
   const address = `${local}@utdallas.edu`;
-  await page.getByLabel("University email").fill(address);
+  await page.getByLabel("School email").fill(address);
   await page.getByRole("button", { name: "Send code" }).click();
   const [, code] = await readEmail(address, /Your verification code: (\d{6})/);
   await page.getByLabel("Verification code").fill(code!);

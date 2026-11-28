@@ -1,7 +1,13 @@
 """Idempotent seed script.
 
-    python -m app.scripts.seed            # reference data (universities, majors, courses, ...)
-    python -m app.scripts.seed --demo     # + clearly-labelled demo accounts (never in production)
+    python -m app.scripts.seed                  # demo catalog: universities, majors, courses, ...
+    python -m app.scripts.seed --demo           # + clearly-labelled demo accounts and questions
+    python -m app.scripts.seed --taxonomy-only  # only the neutral lists (majors, interests, skills)
+
+The demo catalog and demo accounts are sample data (``data_source = demo_seed``, ``is_demo``).
+They are written only in development or test, to a database on this machine; staging and
+production refuse them (``app.services.production_data``). ``--taxonomy-only`` writes no
+institutions, people or activity, so it is the only mode allowed there.
 
 Demo accounts have ``is_demo = true`` (shown with a "Demo" badge) and *unverified*
 memberships: we never fabricate verification badges.
@@ -35,23 +41,51 @@ from app.models.university import Course, Major, University, UniversityEmailDoma
 from app.models.user import UserPreferences
 from app.scripts.seed_data import ALL_MAJORS, COURSES, INTERESTS, SKILLS, UNIVERSITIES
 from app.services.accounts import create_user_account, get_user_by_email
+from app.services.production_data import DemoDataRefusedError, assert_demo_data_allowed
 from app.utilities.slugs import slugify
 
 DEMO_PASSWORD = "demo-password-123"  # noqa: S105 - development-only demo accounts
 
 
-async def seed_reference(db: AsyncSession) -> dict[str, int]:
-    counts = {"universities": 0, "majors": 0, "courses": 0, "interests": 0, "skills": 0}
+def _assert_demo_target(db: AsyncSession) -> None:
+    """Defence in depth: the functions that write demo rows check their own target too."""
+    bind = db.get_bind()
+    url = getattr(bind, "url", None) or bind.engine.url  # an Engine, or a Connection in tests
+    assert_demo_data_allowed(get_settings(), url.render_as_string(hide_password=True))
 
+
+async def seed_taxonomy(db: AsyncSession) -> dict[str, int]:
+    """Neutral reference lists (major names, interests, skills): no institutions or people."""
+    counts = {"majors": 0, "interests": 0, "skills": 0}
+    existing_majors = set((await db.execute(select(Major.name))).scalars())
+    for name, field in ALL_MAJORS.items():
+        if name not in existing_majors:
+            db.add(Major(name=name, slug=slugify(name), field=field))
+            counts["majors"] += 1
+
+    existing_interests = set((await db.execute(select(Interest.slug))).scalars())
+    for category, names in INTERESTS.items():
+        for name in names:
+            if slugify(name) not in existing_interests:
+                db.add(Interest(slug=slugify(name), name=name, category=category))
+                counts["interests"] += 1
+
+    existing_skills = set((await db.execute(select(Skill.slug))).scalars())
+    for name in SKILLS:
+        if slugify(name) not in existing_skills:
+            db.add(Skill(slug=slugify(name), name=name, is_curated=True))
+            counts["skills"] += 1
+    await db.flush()
+    return counts
+
+
+async def seed_reference(db: AsyncSession) -> dict[str, int]:
+    """The taxonomy plus the demo catalog (sample universities, domains, programmes, courses)."""
+    _assert_demo_target(db)
+    counts = {"universities": 0, "courses": 0, **await seed_taxonomy(db)}
     majors: dict[str, Major] = {
         m.name: m for m in (await db.execute(select(Major))).scalars().all()
     }
-    for name, field in ALL_MAJORS.items():
-        if name not in majors:
-            majors[name] = Major(name=name, slug=slugify(name), field=field)
-            db.add(majors[name])
-            counts["majors"] += 1
-    await db.flush()
 
     for seed in UNIVERSITIES:
         university = (
@@ -121,20 +155,6 @@ async def seed_reference(db: AsyncSession) -> dict[str, int]:
                 )
                 counts["courses"] += 1
         await db.flush()
-
-    existing_interests = set((await db.execute(select(Interest.slug))).scalars())
-    for category, names in INTERESTS.items():
-        for name in names:
-            if slugify(name) not in existing_interests:
-                db.add(Interest(slug=slugify(name), name=name, category=category))
-                counts["interests"] += 1
-
-    existing_skills = set((await db.execute(select(Skill.slug))).scalars())
-    for name in SKILLS:
-        if slugify(name) not in existing_skills:
-            db.add(Skill(slug=slugify(name), name=name, is_curated=True))
-            counts["skills"] += 1
-    await db.flush()
     return counts
 
 
@@ -192,6 +212,7 @@ DEMO_USERS = [
 
 
 async def seed_demo(db: AsyncSession) -> int:
+    _assert_demo_target(db)
     created = 0
     universities = {u.slug: u for u in (await db.execute(select(University))).scalars().all()}
     majors = {m.name: m for m in (await db.execute(select(Major))).scalars().all()}
@@ -283,16 +304,25 @@ async def seed_demo(db: AsyncSession) -> int:
     return created
 
 
-async def main(demo: bool) -> None:
-    settings = get_settings()
-    if demo and settings.is_production:
-        sys.exit("Refusing to create demo accounts in production.")
-    async with get_sessionmaker()() as db:
-        counts = await seed_reference(db)
-        demo_count = await seed_demo(db) if demo else 0
-        await db.commit()
-    await get_engine().dispose()
-    print(f"Seeded reference data: {counts}")
+async def main(demo: bool, taxonomy_only: bool = False) -> None:
+    if demo and taxonomy_only:
+        sys.exit("--demo and --taxonomy-only can't be combined.")
+    if not taxonomy_only:
+        # Before connecting: refuse on configuration alone, so nothing is written at all.
+        try:
+            assert_demo_data_allowed(get_settings())
+        except DemoDataRefusedError as exc:
+            sys.exit(f"{exc} Use --taxonomy-only for the neutral reference lists.")
+    try:
+        async with get_sessionmaker()() as db:
+            counts = await (seed_taxonomy(db) if taxonomy_only else seed_reference(db))
+            demo_count = await seed_demo(db) if demo else 0
+            await db.commit()
+    except DemoDataRefusedError as exc:
+        sys.exit(str(exc))
+    finally:
+        await get_engine().dispose()
+    print(f"Seeded {'taxonomy' if taxonomy_only else 'reference data'}: {counts}")
     if demo:
         print(f"Demo accounts created: {demo_count} (password: {DEMO_PASSWORD})")
 
@@ -300,4 +330,10 @@ async def main(demo: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Seed UniBridge reference/demo data.")
     parser.add_argument("--demo", action="store_true", help="also create demo accounts (dev only)")
-    asyncio.run(main(parser.parse_args().demo))
+    parser.add_argument(
+        "--taxonomy-only",
+        action="store_true",
+        help="only majors, interests and skills (no institutions, people or activity)",
+    )
+    args = parser.parse_args()
+    asyncio.run(main(args.demo, args.taxonomy_only))

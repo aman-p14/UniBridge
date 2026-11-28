@@ -7,13 +7,13 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { useMeAfterHydration } from "@/hooks/use-me";
 
-/** Where a university email is added and verified. */
+/** Where a school email is added and verified. */
 export const AFFILIATIONS_SETTINGS = "/settings/affiliations";
 
 /** Sign-up first, then on to `path` once the account is ready (`/register` honours `next`). */
 export const registerThen = (path: string) => `/register?next=${encodeURIComponent(path)}`;
 
-/** Sign-up first, then on to adding and verifying a university email. */
+/** Sign-up first, then on to adding and verifying a school email. */
 export const REGISTER_THEN_VERIFY = registerThen(AFFILIATIONS_SETTINGS);
 
 /**
@@ -26,7 +26,7 @@ function AccountLink({ to, ...props }: Omit<ComponentProps<typeof Link>, "href">
   return <Link {...props} href={me ? to : registerThen(to)} />;
 }
 
-/** "Verify your university email". */
+/** "Verify your school email". */
 export function VerifyEmailLink(props: Omit<ComponentProps<typeof Link>, "href">) {
   return <AccountLink {...props} to={AFFILIATIONS_SETTINGS} />;
 }
