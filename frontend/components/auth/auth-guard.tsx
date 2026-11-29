@@ -6,11 +6,19 @@ import { useEffect, type ReactNode } from "react";
 import { Container } from "@/components/layout/container";
 import { CardListSkeleton } from "@/components/shared/states";
 import { ErrorState } from "@/components/shared/states";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useMe } from "@/hooks/use-me";
 
 /**
  * Client-side guard for app pages. `proxy.ts` already redirects visitors without a session
  * cookie; this handles expired/revoked sessions and members who haven't finished onboarding.
+ *
+ * Hydration: the server never has the member, so it always renders the loading skeleton. In the
+ * browser the header's own `/auth/me` can fill the shared cache before this section hydrates, so
+ * until hydration finishes the guard renders that same skeleton (`useHydrated`, as
+ * `useMeAfterHydration` does) instead of what the cache says. Otherwise React finds different
+ * HTML and reports #418. Redirects and access decisions are unchanged: they run in effects, after
+ * hydration, from the real query state, and nothing guarded renders before the member is known.
  */
 export function AuthGuard({
   children,
@@ -21,6 +29,7 @@ export function AuthGuard({
   requireOnboarding?: boolean;
   staffOnly?: boolean;
 }) {
+  const hydrated = useHydrated();
   const { data: me, isLoading, isError, error, refetch } = useMe();
   const router = useRouter();
 
@@ -38,6 +47,7 @@ export function AuthGuard({
     else if (forbidden) router.replace("/dashboard");
   }, [needsLogin, needsOnboarding, forbidden, router]);
 
+  if (!hydrated) return <GuardSkeleton />;
   if (isError) {
     return (
       <Container className="py-16">
@@ -45,12 +55,14 @@ export function AuthGuard({
       </Container>
     );
   }
-  if (isLoading || needsLogin || needsOnboarding || forbidden) {
-    return (
-      <Container className="py-10">
-        <CardListSkeleton count={3} />
-      </Container>
-    );
-  }
+  if (isLoading || needsLogin || needsOnboarding || forbidden) return <GuardSkeleton />;
   return <>{children}</>;
+}
+
+function GuardSkeleton() {
+  return (
+    <Container className="py-10">
+      <CardListSkeleton count={3} />
+    </Container>
+  );
 }
