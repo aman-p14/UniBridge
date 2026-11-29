@@ -49,10 +49,12 @@ from app.schemas.admin_domains import (
     SubdomainsBody,
     SuspensionSummary,
     VerificationReviewOut,
+    VerificationSwitchOut,
+    VerificationSwitchUpdate,
 )
 from app.schemas.common import Page
 from app.services import admin_domains as views
-from app.services import domains
+from app.services import domains, verification_controls
 from app.utilities.pagination import PageParamsDep
 
 router = APIRouter(tags=["admin: email domains"])
@@ -375,6 +377,25 @@ async def revoke_domain_link(
     return SuspensionSummary(suspended=suspended)
 
 
+@router.post(
+    "/admin/email-domains/{domain_id:uuid}/reconsider",
+    response_model=EmailDomainDetail,
+    status_code=status.HTTP_201_CREATED,
+    summary="Reconsider a revoked domain as a new record",
+)
+async def reconsider_email_domain(
+    domain_id: uuid.UUID, data: ReasonBody, db: DbSession, admin: StepUpAdmin
+) -> EmailDomainDetail:
+    """D4c-2. Administrators only, after step-up, with a reason. Creates a new record under
+    review (no evidence, no approved link) and keeps the revoked record and its history. Approval
+    needs fresh qualifying evidence; suspended verifications are never restored by this."""
+    await _write_limit(admin)
+    revoked = await views.get_domain(db, domain_id, lock=True)
+    domain = await domains.reconsider_domain(db, revoked, admin, data.reason)
+    await db.commit()
+    return await views.domain_detail(db, domain.id)
+
+
 # --- Staff institution search (D4b-3) -----------------------------------------------------------
 
 
@@ -515,3 +536,34 @@ async def classify_institution_group(
     out = await views.classify_group(db, admin, group_id, kind=data.kind, reason=data.reason)
     await db.commit()
     return out
+
+
+# --- Verification switch (D4c-2) ---------------------------------------------------------------
+
+
+@router.get(
+    "/admin/verification-switch",
+    response_model=VerificationSwitchOut,
+    summary="Whether new school-email verifications are stopped",
+)
+async def get_verification_switch(db: DbSession, admin: AdminUser) -> VerificationSwitchOut:
+    state = await verification_controls.current_state(db)
+    return VerificationSwitchOut(**vars(state))
+
+
+@router.post(
+    "/admin/verification-switch",
+    response_model=VerificationSwitchOut,
+    summary="Stop or resume new school-email verifications",
+)
+async def set_verification_switch(
+    data: VerificationSwitchUpdate, db: DbSession, admin: StepUpAdmin
+) -> VerificationSwitchOut:
+    """Administrators only, after step-up. Stops new code requests and confirmations of pending
+    codes; never touches existing verifications or staff review, revocation and suspension."""
+    await _write_limit(admin)
+    state = await verification_controls.set_paused(
+        db, admin, paused=data.paused, reason=data.reason
+    )
+    await db.commit()
+    return VerificationSwitchOut(**vars(state))

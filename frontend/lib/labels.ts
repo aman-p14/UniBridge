@@ -295,6 +295,7 @@ export const DOMAIN_EVENT_LABELS: Record<string, string> = {
   verifications_restored: "Verifications restored",
   verification_restored: "Verification restored",
   verification_cleared: "Verification cleared",
+  reconsidered: "Reconsidered",
 };
 
 export const REQUEST_DECISION_LABELS: Record<string, string> = {

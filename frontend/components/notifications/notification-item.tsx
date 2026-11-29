@@ -5,8 +5,11 @@ import {
   BadgeCheck,
   CircleAlert,
   Heart,
+  MailQuestion,
+  MailWarning,
   MessageCircle,
   MessagesSquare,
+  PauseCircle,
   ShieldAlert,
   UserCheck,
   UserPlus,
@@ -29,6 +32,11 @@ const ICONS: Record<string, LucideIcon> = {
   verification_completed: BadgeCheck,
   security_alert: ShieldAlert,
   moderation_notice: CircleAlert,
+  // D4c: school-email verification outcomes.
+  domain_request_decided: MailQuestion,
+  verification_suspended: PauseCircle,
+  verification_restored: BadgeCheck,
+  verification_cleared: MailWarning,
 };
 
 export function NotificationItem({

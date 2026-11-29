@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     membership_verification_ttl_minutes: int = 30
     membership_verification_max_attempts: int = 5
     membership_verification_valid_days: int = 365
+    # D4c-2 emergency override: true forces new school-email verifications OFF regardless of the
+    # administrators' switch. It can never force them on (there is no "force on" setting).
+    verification_force_paused: bool = False
 
     # --- Email -----------------------------------------------------------------------------
     email_backend: Literal["console", "smtp", "none"] = "console"

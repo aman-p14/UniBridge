@@ -374,6 +374,14 @@ async def test_subdomain_policy_is_fixed_outside_review(
     assert "only while a domain is pending review" in message
 
 
+def _migration(name: str, filename: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, BACKEND / "alembic" / "versions" / filename)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_migration_0011_installs_exactly_the_model_rules() -> None:
     spec = importlib.util.spec_from_file_location(
         "m11", BACKEND / "alembic" / "versions" / "20261128_0011_staff_domain_review.py"
@@ -382,7 +390,10 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     m11 = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m11)
     assert m11.ACTOR_FUNCTION == domain_models.ACTOR_FUNCTION
-    assert m11.DOMAIN_TRANSITION_0011 == domain_models.DOMAIN_TRANSITION_FUNCTION
+    # D4c's 0012 replaced the domain transition function; it must restore 0011's on downgrade.
+    m12 = _migration("m12", "20261128_0012_member_verification.py")
+    assert m12.DOMAIN_TRANSITION_0012 == domain_models.DOMAIN_TRANSITION_FUNCTION
+    assert m12.DOMAIN_TRANSITION_0011 == m11.DOMAIN_TRANSITION_0011
     assert m11.ASSOCIATION_CHECK_0011 == domain_models.ASSOCIATION_CHECK_FUNCTION
     assert m11.VERIFICATION_STATE_FUNCTION == membership_models.VERIFICATION_STATE_FUNCTION
 

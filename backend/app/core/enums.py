@@ -169,6 +169,11 @@ class NotificationType(StrEnum):
     SECURITY_ALERT = "security_alert"
     MODERATION_NOTICE = "moderation_notice"
     REPORT_RECEIVED = "report_received"  # to the reporter; never names the reported member
+    # D4c (D4-11, D4c-5): school email verification outcomes, to the member concerned only.
+    DOMAIN_REQUEST_DECIDED = "domain_request_decided"
+    VERIFICATION_SUSPENDED = "verification_suspended"
+    VERIFICATION_RESTORED = "verification_restored"
+    VERIFICATION_CLEARED = "verification_cleared"
 
 
 class ReportTargetType(StrEnum):
@@ -381,6 +386,7 @@ class DomainEventType(StrEnum):
     VERIFICATIONS_RESTORED = "verifications_restored"
     VERIFICATION_RESTORED = "verification_restored"
     VERIFICATION_CLEARED = "verification_cleared"
+    RECONSIDERED = "reconsidered"  # D4c-2: a revoked name reopened by an administrator
 
 
 class DomainRequestStatus(StrEnum):
@@ -414,6 +420,25 @@ class VerificationState(StrEnum):
     TRUSTED = "trusted"
     PENDING_DOMAIN_REVIEW = "pending_domain_review"
     SUSPENDED = "suspended"
+
+
+class VerificationDetail(StrEnum):
+    """The owner's explanation of their own claim (D4c, ``MembershipOut.verification_detail``).
+    ``verification_status`` keeps its three values; this says *why* a claim isn't trusted."""
+
+    VERIFIED = "verified"
+    EXPIRED = "expired"
+    PENDING_REVIEW = "pending_review"
+    SUSPENDED = "suspended"
+    NEEDS_REVERIFICATION = "needs_reverification"
+    UNVERIFIED = "unverified"
+
+
+class DomainRequestOutcome(StrEnum):
+    """What a ``domain_request_decided`` notification tells the requester (fixed codes only)."""
+
+    ACCEPTED = "accepted"  # the domain and this institution's link are now both approved
+    DECLINED = "declined"
 
 
 class VerificationRecordState(StrEnum):

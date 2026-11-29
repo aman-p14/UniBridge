@@ -52,6 +52,7 @@ from app.services.user_summaries import (
     build_affiliation_badge,
     build_user_summaries,
 )
+from app.services.verification_groups import shared_group_names
 from app.services.visibility import _community_clause
 
 UM = UniversityMembership
@@ -286,7 +287,10 @@ def _membership_matches(
 
 
 def matched_affiliation(
-    rows: Sequence[MembershipRow], membership_filter: MembershipFilter, now: datetime
+    rows: Sequence[MembershipRow],
+    membership_filter: MembershipFilter,
+    now: datetime,
+    group_names: dict[uuid.UUID, str] | None = None,
 ) -> AffiliationBadge | None:
     """Badge of the public membership that satisfied the filters (best one if several)."""
     candidates = [row for row in rows if _membership_matches(row[0], membership_filter, now)]
@@ -304,7 +308,7 @@ def matched_affiliation(
             row[0].id,
         ),
     )
-    return build_affiliation_badge(membership, university, major, now)
+    return build_affiliation_badge(membership, university, major, now, group_names)
 
 
 @dataclass(frozen=True)
@@ -366,6 +370,9 @@ async def _build_cards(
         db, ids, viewer_id=viewer.id, university_id=context[0] if len(context) == 1 else None
     )
     eligibility = await evaluate_requests(db, viewer, ids, now=now)
+    group_names = await shared_group_names(
+        db, [row[0] for rows_ in page.memberships.values() for row in rows_]
+    )
     cards: list[StudentCard] = []
     for row in rows:
         summary = summaries.get(row.user_id)
@@ -388,7 +395,7 @@ async def _build_cards(
                 user=summary,
                 academic_year=facts.academic_year,
                 affiliation=matched_affiliation(
-                    page.memberships.get(row.user_id, []), filters.membership, now
+                    page.memberships.get(row.user_id, []), filters.membership, now, group_names
                 ),
                 shared_interests=sorted(shared_interests, key=lambda r: (r.name.casefold(), r.id)),
                 shared_courses=sorted(shared_courses, key=lambda r: (r.code, r.id)),

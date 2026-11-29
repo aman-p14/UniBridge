@@ -35,7 +35,11 @@ from app.schemas.universities import (
 )
 from app.services.domains import accepted_domain_names
 from app.services.eligibility import verified_contributor_count_stmt, verified_contributor_counts
-from app.services.membership_reads import membership_load_options, to_membership_out
+from app.services.membership_reads import (
+    membership_load_options,
+    to_membership_out,
+    verification_explanations,
+)
 from app.utilities.pagination import PageParams, paginate_scalars
 from app.utilities.slugs import slugify
 
@@ -293,7 +297,8 @@ async def build_university_detail(
             .options(*membership_load_options())
         )
         if membership is not None:
-            my_membership = to_membership_out(membership, now)
+            explained = await verification_explanations(db, [membership], now)
+            my_membership = to_membership_out(membership, now, explained.get(membership.id))
 
     return UniversityDetail(
         id=university.id,

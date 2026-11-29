@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
@@ -105,3 +105,23 @@ class VerificationConfirm(APIModel):
         elif self.verification_id is None or self.code is None:
             raise ValueError("Enter the 6-digit code from the verification email.")
         return self
+
+
+class DomainReviewRequest(APIModel):
+    """D4c-1: "please review my school's email domain". The **domain only**: clients extract it
+    from an address before sending, and the server refuses anything that still looks like one."""
+
+    university_id: uuid.UUID
+    domain: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+
+
+class DomainReviewReceived(APIModel):
+    """The same answer whatever the domain's review state (D4c-4)."""
+
+    status: Literal["received"] = "received"
+
+
+class VerificationAvailability(APIModel):
+    """Whether members can start or confirm a school-email verification right now (D4c-2)."""
+
+    paused: bool

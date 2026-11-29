@@ -191,6 +191,9 @@ class DomainRequestGroupOut(APIModel):
     university_name: str
     email_domain_id: uuid.UUID | None = None
     candidate_status: EmailDomainStatus | None = None
+    # D4c-2: members asked for a domain whose latest record was revoked. Nothing was created; an
+    # administrator decides whether to reconsider it (``POST .../reconsider``).
+    reconsideration: bool = False
     # Exact only from 3 requests up (D4-12).
     requests: int | None = None
     few_requests: bool
@@ -235,4 +238,21 @@ class InstitutionGroupOut(APIModel):
 
 class GroupKindUpdate(APIModel):
     kind: InstitutionGroupKind
+    reason: Reason
+
+
+class VerificationSwitchOut(APIModel):
+    """The school-email verification switch (D4c-2). ``forced``: the environment override is
+    holding verification off, whatever the administrators' setting says."""
+
+    paused: bool
+    forced: bool
+    reason: str | None = None
+    changed_at: datetime | None = None
+    changed_by_role: str | None = None
+    request_id: str | None = None
+
+
+class VerificationSwitchUpdate(APIModel):
+    paused: bool
     reason: Reason

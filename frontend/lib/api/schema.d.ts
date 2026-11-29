@@ -685,6 +685,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/domain-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask UniBridge to review my school's email domain
+         * @description The domain only (never an address). Needs an affiliation with the institution, verified
+         *     or not. Always ``202 {"status": "received"}``, whatever the domain's review state; it never
+         *     grants verification. Rate-limited per member and per network.
+         */
+        post: operations["request_domain_review_api_v1_domain_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/verification/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether school-email verification is available right now
+         * @description Lets the app say "paused" up front instead of after the member types an address.
+         */
+        get: operations["verification_availability_api_v1_verification_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/me": {
         parameters: {
             query?: never;
@@ -2053,6 +2095,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/email-domains/{domain_id}/reconsider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconsider a revoked domain as a new record
+         * @description D4c-2. Administrators only, after step-up, with a reason. Creates a new record under
+         *     review (no evidence, no approved link) and keeps the revoked record and its history. Approval
+         *     needs fresh qualifying evidence; suspended verifications are never restored by this.
+         */
+        post: operations["reconsider_email_domain_api_v1_admin_email_domains__domain_id__reconsider_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/institutions": {
         parameters: {
             query?: never;
@@ -2193,6 +2257,28 @@ export interface paths {
         patch: operations["classify_institution_group_api_v1_admin_institution_groups__group_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/verification-switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether new school-email verifications are stopped */
+        get: operations["get_verification_switch_api_v1_admin_verification_switch_get"];
+        put?: never;
+        /**
+         * Stop or resume new school-email verifications
+         * @description Administrators only, after step-up. Stops new code requests and confirmations of pending
+         *     codes; never touches existing verifications or staff review, revocation and suspension.
+         */
+        post: operations["set_verification_switch_api_v1_admin_verification_switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2268,6 +2354,10 @@ export interface components {
             verified_domain?: string | null;
             /** Verified At */
             verified_at?: string | null;
+            /** Verification Scope */
+            verification_scope?: ("institution" | "shared") | null;
+            /** Shared Group Name */
+            shared_group_name?: string | null;
         };
         /** AnswerCreate */
         AnswerCreate: {
@@ -2959,7 +3049,7 @@ export interface components {
          * DomainEventType
          * @enum {string}
          */
-        DomainEventType: "discovered" | "rediscovered" | "review_started" | "approved" | "rejected" | "reopened" | "retired" | "revoked" | "association_proposed" | "association_approved" | "association_removed" | "association_revoked" | "evidence_added" | "subdomains_changed" | "verifications_suspended" | "verifications_restored" | "verification_restored" | "verification_cleared";
+        DomainEventType: "discovered" | "rediscovered" | "review_started" | "approved" | "rejected" | "reopened" | "retired" | "revoked" | "association_proposed" | "association_approved" | "association_removed" | "association_revoked" | "evidence_added" | "subdomains_changed" | "verifications_suspended" | "verifications_restored" | "verification_restored" | "verification_cleared" | "reconsidered";
         /**
          * DomainEvidenceKind
          * @enum {string}
@@ -3031,6 +3121,11 @@ export interface components {
             /** Email Domain Id */
             email_domain_id?: string | null;
             candidate_status?: components["schemas"]["EmailDomainStatus"] | null;
+            /**
+             * Reconsideration
+             * @default false
+             */
+            reconsideration: boolean;
             /** Requests */
             requests?: number | null;
             /** Few Requests */
@@ -3051,6 +3146,32 @@ export interface components {
          * @enum {string}
          */
         DomainRequestStatus: "open" | "accepted" | "declined" | "withdrawn";
+        /**
+         * DomainReviewReceived
+         * @description The same answer whatever the domain's review state (D4c-4).
+         */
+        DomainReviewReceived: {
+            /**
+             * Status
+             * @default received
+             * @constant
+             */
+            status: "received";
+        };
+        /**
+         * DomainReviewRequest
+         * @description D4c-1: "please review my school's email domain". The **domain only**: clients extract it
+         *     from an address before sending, and the server refuses anything that still looks like one.
+         */
+        DomainReviewRequest: {
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** Domain */
+            domain: string;
+        };
         /**
          * EmailDomainCheck
          * @description Registration hint: ``institutional`` addresses may be lost after graduation, so the UI
@@ -3532,6 +3653,13 @@ export interface components {
             verified_domain?: string | null;
             /** Verification Expires At */
             verification_expires_at?: string | null;
+            /** @default unverified */
+            verification_detail: components["schemas"]["VerificationDetail"];
+            verification_detail_reason?: components["schemas"]["VerificationStateReason"] | null;
+            /** Verification Scope */
+            verification_scope?: ("institution" | "shared") | null;
+            /** Shared Group Name */
+            shared_group_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3729,7 +3857,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "connection_request_received" | "connection_request_accepted" | "new_message" | "question_answered" | "answer_marked_helpful" | "verification_completed" | "security_alert" | "moderation_notice" | "report_received";
+        NotificationType: "connection_request_received" | "connection_request_accepted" | "new_message" | "question_answered" | "answer_marked_helpful" | "verification_completed" | "security_alert" | "moderation_notice" | "report_received" | "domain_request_decided" | "verification_suspended" | "verification_restored" | "verification_cleared";
         /**
          * OnboardingComplete
          * @description Lists left out (null) keep their current values; ``[]`` clears them.
@@ -5270,6 +5398,14 @@ export interface components {
             affiliation?: components["schemas"]["AffiliationBadge"] | null;
         };
         /**
+         * VerificationAvailability
+         * @description Whether members can start or confirm a school-email verification right now (D4c-2).
+         */
+        VerificationAvailability: {
+            /** Paused */
+            paused: boolean;
+        };
+        /**
          * VerificationConfirm
          * @description Either the emailed link ``token``, or ``verification_id`` plus the 6-digit ``code``.
          */
@@ -5281,6 +5417,13 @@ export interface components {
             /** Code */
             code?: string | null;
         };
+        /**
+         * VerificationDetail
+         * @description The owner's explanation of their own claim (D4c, ``MembershipOut.verification_detail``).
+         *     ``verification_status`` keeps its three values; this says *why* a claim isn't trusted.
+         * @enum {string}
+         */
+        VerificationDetail: "verified" | "expired" | "pending_review" | "suspended" | "needs_reverification" | "unverified";
         /** VerificationEmailRequest */
         VerificationEmailRequest: {
             /** Email */
@@ -5357,6 +5500,32 @@ export interface components {
          * @enum {string}
          */
         VerificationStatus: "unverified" | "verified" | "expired";
+        /**
+         * VerificationSwitchOut
+         * @description The school-email verification switch (D4c-2). ``forced``: the environment override is
+         *     holding verification off, whatever the administrators' setting says.
+         */
+        VerificationSwitchOut: {
+            /** Paused */
+            paused: boolean;
+            /** Forced */
+            forced: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Changed At */
+            changed_at?: string | null;
+            /** Changed By Role */
+            changed_by_role?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+        };
+        /** VerificationSwitchUpdate */
+        VerificationSwitchUpdate: {
+            /** Paused */
+            paused: boolean;
+            /** Reason */
+            reason: string;
+        };
         /** ViewerContext */
         ViewerContext: {
             /** @default none */
@@ -6898,6 +7067,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    request_domain_review_api_v1_domain_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainReviewReceived"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verification_availability_api_v1_verification_availability_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationAvailability"];
                 };
             };
             /** @description Validation error */
@@ -10596,6 +10845,50 @@ export interface operations {
             };
         };
     };
+    reconsider_email_domain_api_v1_admin_email_domains__domain_id__reconsider_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     search_staff_institutions_api_v1_admin_institutions_get: {
         parameters: {
             query?: {
@@ -10921,6 +11214,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstitutionGroupOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_verification_switch_api_v1_admin_verification_switch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationSwitchOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_verification_switch_api_v1_admin_verification_switch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationSwitchUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationSwitchOut"];
                 };
             };
             /** @description Validation error */

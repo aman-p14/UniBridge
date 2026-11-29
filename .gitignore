@@ -31,3 +31,4 @@ frontend/playwright/.cache/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+frontend/.e2e-state/

@@ -1,0 +1,51 @@
+import type { MembershipOut } from "@/lib/api/types";
+
+/**
+ * The domain part of a typed school address, normalized like the server does (lower case, no
+ * trailing dot). D4c-1: a review request sends **only** this, never the address.
+ * Returns null when there's no plausible domain to send.
+ */
+export function domainFromAddress(value: string): string | null {
+  const at = value.lastIndexOf("@");
+  const raw = (at >= 0 ? value.slice(at + 1) : value).trim().toLowerCase().replace(/\.+$/, "");
+  if (!raw || raw.includes("@") || /\s/.test(raw) || !raw.includes(".")) return null;
+  return raw;
+}
+
+export interface VerificationExplanationCopy {
+  tone: "info" | "warning";
+  text: string;
+}
+
+/**
+ * What the member's own affiliation card says about a claim that isn't simply verified or
+ * unverified. Plain, exact wording: never "verified student", never why staff acted.
+ */
+export function explainVerification(m: Pick<MembershipOut, "verification_detail" | "verification_scope" | "shared_group_name">): VerificationExplanationCopy | null {
+  switch (m.verification_detail) {
+    case "pending_review":
+      return { tone: "info", text: "Email verified previously. We're reviewing this school's email domain." };
+    case "suspended":
+      return { tone: "info", text: "Verification paused while we review this school's email domain. You don't need to do anything now." };
+    case "needs_reverification":
+      return { tone: "warning", text: "Please verify your school email again." };
+    case "expired":
+      return { tone: "warning", text: "Verification expired. Renew it with your current school email." };
+    case "verified":
+      if (m.verification_scope === "shared") {
+        const group = m.shared_group_name ? `by ${m.shared_group_name}` : "across a district or system";
+        return {
+          tone: "info",
+          text: `This email domain is shared ${group}. It shows you control that mailbox, not which campus you attend, so your campus stays self-reported.`,
+        };
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** Whether the member can (re)start a verification for this claim from their card. */
+export function canStartVerification(detail: MembershipOut["verification_detail"]): boolean {
+  return detail === "unverified" || detail === "expired" || detail === "needs_reverification";
+}

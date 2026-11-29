@@ -52,6 +52,62 @@ MODERATION_NOTICES: dict[str, tuple[str, str]] = {
 }
 
 
+# D4c: school-email verification notices. Fixed wording; the domain is the member's own and the
+# school name is looked up at read time. Never who asked, who decided, the evidence or reasons.
+AFFILIATIONS_LINK = "/settings/affiliations"
+VERIFICATION_TYPES = frozenset(
+    {
+        NotificationType.VERIFICATION_COMPLETED,
+        NotificationType.DOMAIN_REQUEST_DECIDED,
+        NotificationType.VERIFICATION_SUSPENDED,
+        NotificationType.VERIFICATION_RESTORED,
+        NotificationType.VERIFICATION_CLEARED,
+    }
+)
+
+
+def _verification_notice(
+    type_: NotificationType, data: dict[str, Any], school: str | None
+) -> tuple[str, str | None, str | None]:
+    domain = str(data.get("domain") or "") or None
+    school_text = school or "your school"
+    email = f"{domain} email" if domain else "school email"
+    match type_:
+        case NotificationType.DOMAIN_REQUEST_DECIDED if data.get("outcome") == "accepted":
+            return (
+                f"You can now verify your {email} for {school_text}",
+                "Verifying shows that you control that mailbox. It doesn't confirm enrollment.",
+                AFFILIATIONS_LINK,
+            )
+        case NotificationType.DOMAIN_REQUEST_DECIDED:
+            return (
+                f"We couldn't confirm {domain or 'that domain'} for {school_text}",
+                "Your affiliation stays self-reported. If you have another email address from "
+                "this school, you can verify with that one.",
+                AFFILIATIONS_LINK,
+            )
+        case NotificationType.VERIFICATION_SUSPENDED:
+            return (
+                f"Your {email} verification for {school_text} is paused",
+                "We're reviewing this school's email domain. Your verification badge is hidden "
+                "until the review ends. You don't need to do anything now.",
+                AFFILIATIONS_LINK,
+            )
+        case NotificationType.VERIFICATION_RESTORED:
+            return (
+                f"Your {email} verification for {school_text} is active again",
+                "Your affiliation shows its verification badge again.",
+                AFFILIATIONS_LINK,
+            )
+        case _:  # VERIFICATION_CLEARED
+            return (
+                f"Please verify your school email for {school_text} again",
+                "Your earlier verification ended after a review. You can verify again from your "
+                "affiliations with an address the school currently issues.",
+                AFFILIATIONS_LINK,
+            )
+
+
 def _uuid(value: Any) -> uuid.UUID | None:
     try:
         return uuid.UUID(str(value))
@@ -79,6 +135,15 @@ def _render(
             title = f"{subject} is verified"
             body = "Your affiliation now shows a verification badge."
             return title, body, "/settings/affiliations"
+        case (
+            NotificationType.DOMAIN_REQUEST_DECIDED
+            | NotificationType.VERIFICATION_SUSPENDED
+            | NotificationType.VERIFICATION_RESTORED
+            | NotificationType.VERIFICATION_CLEARED
+        ):
+            university_id = _uuid(data.get("university_id"))
+            school = university_names.get(university_id) if university_id else None
+            return _verification_notice(row.type, data, school)
         case NotificationType.CONNECTION_REQUEST_RECEIVED:
             title = f"{_actor_name(actor)} sent you a connection request"
             return title, None, "/connections?tab=received"
@@ -124,7 +189,7 @@ async def _university_names(db: AsyncSession, rows: Sequence[Notification]) -> d
     ids = {
         university_id
         for row in rows
-        if row.type is NotificationType.VERIFICATION_COMPLETED
+        if row.type in VERIFICATION_TYPES
         and (university_id := _uuid((row.data or {}).get("university_id"))) is not None
     }
     if not ids:
