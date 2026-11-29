@@ -125,6 +125,9 @@ class AffiliationBadge(APIModel):
     # mailbox, not enrollment at this campus. The group is named only from authoritative data.
     verification_scope: Literal["institution", "shared"] | None = None
     shared_group_name: str | None = None
+    # D4d-3: "current" = mailbox control now; "historical" = an alum's past verification, shown
+    # with its date (it doesn't show current mailbox control, enrollment, graduation or a campus).
+    verification_basis: Literal["current", "historical"] | None = None
 
 
 class UserSummary(APIModel):

@@ -57,7 +57,7 @@ from app.models.university import University
 from app.models.user import User
 from app.schemas.membership import MembershipOut
 from app.schemas.memberships import VerificationStarted
-from app.services import verification_controls
+from app.services import coordination, verification_controls
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
 from app.services.domains import AcceptedDomain, accepted_domain, blocked_reason
@@ -121,7 +121,8 @@ async def start_verification(
     db: AsyncSession, user: User, membership_id: uuid.UUID, address: InstitutionalEmail
 ) -> VerificationStarted:
     """Create a verification request for the caller's membership and email the code + link."""
-    await verification_controls.assert_open(db)  # D4c-2: before anything is created or sent
+    # D4c-2 / D4d-8: before anything is created or sent, holding the switch lock until commit.
+    await verification_controls.assert_open(db, coordinate=True)
     # Locking the membership serializes concurrent requests, so the later one supersedes.
     membership = await get_owned_membership(db, user.id, membership_id, for_update=True)
     university = await db.get(University, membership.university_id)
@@ -258,7 +259,38 @@ async def complete_verification(
 ) -> MembershipOut:
     """Record verification evidence on the membership and mark the request verified."""
     # D4c-2: a code sent before the switch was turned off can't be confirmed while it's off.
-    await verification_controls.assert_open(db)
+    # D4d-8: the shared switch lock is held until commit (see app.services.coordination).
+    await verification_controls.assert_open(db, coordinate=True)
+    university_id = await db.scalar(
+        select(UniversityMembership.university_id).where(
+            UniversityMembership.id == pending.membership_id,
+            UniversityMembership.user_id == user.id,
+        )
+    )
+    if university_id is None:
+        raise InvalidTokenError()
+    university = await db.get(University, university_id)
+    assert university is not None
+
+    def still_accepted(accepted: AcceptedDomain | None) -> bool:
+        # The same domain and association approved at start must still be approved now.
+        return accepted is not None and (
+            pending.email_domain_id is None or accepted.domain_id == pending.email_domain_id
+        )
+
+    accepted = await accepted_domain(db, university.id, pending.email_domain)
+    if not still_accepted(accepted):
+        raise _domain_not_accepted(university.name)
+    assert accepted is not None
+    # D4d-8: hold the domain and link against a concurrent revocation or retirement, then read
+    # their approval again: a decision committed before these locks is seen, and one that starts
+    # after them waits for this confirmation (lock order: switch, domain, link, membership).
+    await coordination.lock_domain(db, accepted.domain_id, share=True)
+    await coordination.lock_link(db, accepted.domain_id, university.id, share=True)
+    accepted = await accepted_domain(db, university.id, pending.email_domain)
+    if not still_accepted(accepted):
+        raise _domain_not_accepted(university.name)
+    assert accepted is not None
     membership = await db.scalar(
         select(UniversityMembership)
         .where(
@@ -266,17 +298,10 @@ async def complete_verification(
             UniversityMembership.user_id == user.id,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if membership is None:
         raise InvalidTokenError()
-    university = await db.get(University, membership.university_id)
-    assert university is not None
-    accepted = await accepted_domain(db, university.id, pending.email_domain)
-    # The same domain and association approved at start must still be approved now.
-    if accepted is None or (
-        pending.email_domain_id is not None and accepted.domain_id != pending.email_domain_id
-    ):
-        raise _domain_not_accepted(university.name)
     if await is_sanctioned_identifier(db, SANCTIONED_KIND, pending.email_hash):
         raise _email_in_use()
 
@@ -321,6 +346,9 @@ async def complete_verification(
                 expires_at=expires_at,
                 state=VerificationRecordState.TRUSTED,
                 source=VerificationRecordSource.CODE_FLOW,
+                # D4d: what the member said they were when the mailbox was checked; the alumni
+                # extension later depends on it, and nothing can change it afterwards.
+                relationship_at_verification=membership.relationship_type,
             )
             db.add(record)
             await db.flush()
@@ -338,6 +366,7 @@ async def complete_verification(
                     verified_email_hash=pending.email_hash,
                     verification_state=VerificationState.TRUSTED,
                     verification_scope=scope,
+                    verification_relationship=membership.relationship_type,
                     current_verification_id=record.id,
                 )
                 .execution_options(synchronize_session=False)

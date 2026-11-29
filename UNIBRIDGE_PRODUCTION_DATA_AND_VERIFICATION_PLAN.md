@@ -359,6 +359,10 @@ Approved decisions D2-1 to D2-8 (2026-11-28). The implementation, migration safe
 - [ ] Review how `unibridge.actor_role` and `unibridge.audit_maintenance` could be forged by arbitrary SQL with the runtime credentials, and document the trust boundary: the triggers guard against application bugs, not against SQL-capable attackers.
 - [ ] Decide what additional protection privileged trust-changing operations need. Options include a separate privileged role or `SECURITY DEFINER` functions for trust decisions, signed decision records, and alerting on trust changes outside the API.
 - [ ] Keep the launch-gate checks for persistent authorization-setting defaults (D4a) passing in staging and production.
+- [ ] **D4d test clock:** the custom settings `unibridge.test_clock` and `unibridge.deployed` are forgeable by any SQL-capable role; only the database-name check and privilege separation protect deployed data. Before staging:
+  - [ ] deployed databases are not named like test databases (`*_test`, `*_test_*`, `*_e2e`);
+  - [ ] the runtime role can't rename databases, `ALTER DATABASE/ROLE … SET`, or replace `unibridge_test_clock_allowed()` and the verification triggers;
+  - [ ] deployed readiness and `check_production_data` pass (they check all of the above that a connection can see).
 
 ### Required before public verification is enabled: linearize confirmations with the switch and revocations (from the D4c review)
 

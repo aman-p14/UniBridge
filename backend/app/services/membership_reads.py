@@ -22,6 +22,7 @@ from app.core.enums import (
 from app.models.membership import MembershipVerification, UniversityMembership
 from app.schemas.membership import MembershipOut
 from app.schemas.refs import MajorRef, UniversityRef
+from app.services import trust
 from app.services.user_summaries import RELATIONSHIP_PRIORITY
 from app.services.verification_groups import authoritative_group_names
 
@@ -41,6 +42,7 @@ class VerificationExplanation:
     reason: VerificationStateReason | None = None
     scope: str | None = None  # "institution" | "shared"
     group_name: str | None = None
+    extended_until: datetime | None = None
 
 
 UNVERIFIED = VerificationExplanation(VerificationDetail.UNVERIFIED)
@@ -86,13 +88,20 @@ async def verification_explanations(
             group_name = names.get(current.group_id)
         match m.verification_state:
             case VerificationState.TRUSTED:
-                status = m.verification_status(now)
-                detail = (
-                    VerificationDetail.VERIFIED
-                    if status is VerificationStatus.VERIFIED
-                    else VerificationDetail.EXPIRED
-                )
-                result[m.id] = VerificationExplanation(detail, reason, scope, group_name)
+                if m.verification_status(now) is VerificationStatus.VERIFIED:
+                    result[m.id] = VerificationExplanation(
+                        VerificationDetail.VERIFIED, reason, scope, group_name
+                    )
+                elif trust.is_alumni_extended(m, now):
+                    result[m.id] = VerificationExplanation(
+                        VerificationDetail.EXTENDED,
+                        reason,
+                        scope,
+                        group_name,
+                        trust.extension_ends_at(m.verification_expires_at),
+                    )
+                else:
+                    result[m.id] = VerificationExplanation(VerificationDetail.EXPIRED, reason)
             case VerificationState.PENDING_DOMAIN_REVIEW:
                 detail = (
                     VerificationDetail.NEEDS_REVERIFICATION
@@ -152,6 +161,7 @@ def to_membership_out(
         verification_detail_reason=explanation.reason,
         verification_scope=explanation.scope,  # type: ignore[arg-type]
         shared_group_name=explanation.group_name,
+        verification_extended_until=explanation.extended_until,
         created_at=membership.created_at,
         updated_at=membership.updated_at,
     )

@@ -121,6 +121,12 @@ class UniversityMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     verification_scope: Mapped[VerificationScope | None] = mapped_column(
         enum_column(VerificationScope, "verification_scope")
     )
+    # D4d: the relationship recorded when the current claim was verified (copied from its history
+    # record so the SQL trust clause stays a one-row check). NULL for legacy claims: no alumni
+    # extension. Set only by a new verification (database rule below).
+    verification_relationship: Mapped[MembershipRelationship | None] = mapped_column(
+        enum_column(MembershipRelationship, "verification_relationship")
+    )
     current_verification_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey(
             "membership_verifications.id",
@@ -224,6 +230,13 @@ class MembershipVerification(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     source: Mapped[VerificationRecordSource] = mapped_column(
         enum_column(VerificationRecordSource, "verification_record_source")
     )
+    # D4d: the member's relationship at confirmation (code flow only; NULL for legacy records,
+    # which therefore never get an alumni extension). Fixed once recorded.
+    relationship_at_verification: Mapped[MembershipRelationship | None] = mapped_column(
+        enum_column(MembershipRelationship, "relationship_at_verification")
+    )
+    # D4d-7: when the member was told this verification's normal validity ended (once).
+    expiry_notified_at: Mapped[datetime | None]
 
 
 class VerificationRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -284,7 +297,23 @@ BEGIN
                 MESSAGE = 'a verification record starts trusted (code flow) or pending review',
                 ERRCODE = 'check_violation';
         END IF;
+        -- D4d: only a completed code-flow verification records a relationship.
+        IF NEW.source <> 'code_flow' AND NEW.relationship_at_verification IS NOT NULL THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'only a code-flow verification records a relationship',
+                ERRCODE = 'check_violation';
+        END IF;
         RETURN NEW;
+    END IF;
+    -- D4d: what was checked, when, and as what relationship never changes afterwards.
+    IF (NEW.relationship_at_verification IS DISTINCT FROM OLD.relationship_at_verification
+            OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
+            OR NEW.expires_at IS DISTINCT FROM OLD.expires_at)
+            AND NOT unibridge_test_clock_allowed() THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'a verification record''s relationship and dates are fixed when it is '
+                || 'recorded',
+            ERRCODE = 'check_violation';
     END IF;
     IF NEW.state IS DISTINCT FROM OLD.state
             AND NEW.state IN ('trusted', 'suspended', 'cleared')
@@ -297,6 +326,48 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql
 """
+# D4d: the verification clock and recorded relationship on a membership change only with a new
+# verification (verified_at or the current record changes) or when the claim is cleared.
+#
+# ``unibridge_test_clock_allowed()`` lets local tests backdate data. Every condition must hold, and
+# anything missing or malformed means "no" (fail closed):
+# - ``unibridge.test_clock`` is exactly 'on' (set per transaction by the test harness only; no
+#   application code sets it);
+# - ``unibridge.deployed`` is exactly 'off' (deployed connections carry 'on'; a connection with no
+#   marker doesn't qualify);
+# - the database is a disposable test database by name (``*_test``, ``*_test_*``, ``*_e2e``). A
+#   connection can't change which database it's on, so this holds even against a role that forges
+#   both settings; deployed databases must not use such names (the launch gate checks).
+# The two settings alone are NOT a security boundary: any role that can run SQL can set them.
+TEST_CLOCK_FUNCTION = """
+CREATE OR REPLACE FUNCTION unibridge_test_clock_allowed() RETURNS boolean AS $$
+    SELECT coalesce(current_setting('unibridge.test_clock', true), '') = 'on'
+        AND coalesce(current_setting('unibridge.deployed', true), '') = 'off'
+        AND current_database() ~ '_(test|e2e)($|_)';
+$$ LANGUAGE sql STABLE
+"""
+MEMBERSHIP_CLOCK_FUNCTION = """
+CREATE OR REPLACE FUNCTION unibridge_membership_verification_clock() RETURNS trigger AS $$
+BEGIN
+    IF (NEW.verification_relationship IS DISTINCT FROM OLD.verification_relationship
+            OR NEW.verification_expires_at IS DISTINCT FROM OLD.verification_expires_at)
+            AND NEW.verified_at IS NOT DISTINCT FROM OLD.verified_at
+            AND NEW.current_verification_id IS NOT DISTINCT FROM OLD.current_verification_id
+            AND NOT unibridge_test_clock_allowed() THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'a membership''s verification clock and recorded relationship change only '
+                || 'with a new verification',
+            ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql
+"""
+MEMBERSHIP_CLOCK_TRIGGER = (
+    "CREATE TRIGGER university_memberships_verification_clock BEFORE UPDATE "
+    "ON university_memberships "
+    "FOR EACH ROW EXECUTE FUNCTION unibridge_membership_verification_clock()"
+)
 VERIFICATION_STATE_TRIGGER = (
     "CREATE TRIGGER membership_verifications_state_check BEFORE INSERT OR UPDATE "
     "ON membership_verifications "
@@ -307,8 +378,15 @@ VERIFICATION_STATE_TRIGGER = (
 def _register_verification_trigger() -> None:
     from app.models.domains import ACTOR_FUNCTION
 
-    for statement in (ACTOR_FUNCTION, VERIFICATION_STATE_FUNCTION, VERIFICATION_STATE_TRIGGER):
+    for statement in (
+        ACTOR_FUNCTION,
+        TEST_CLOCK_FUNCTION,
+        VERIFICATION_STATE_FUNCTION,
+        VERIFICATION_STATE_TRIGGER,
+    ):
         sa.event.listen(MembershipVerification.__table__, "after_create", sa.DDL(statement))
+    for statement in (TEST_CLOCK_FUNCTION, MEMBERSHIP_CLOCK_FUNCTION, MEMBERSHIP_CLOCK_TRIGGER):
+        sa.event.listen(UniversityMembership.__table__, "after_create", sa.DDL(statement))
 
 
 _register_verification_trigger()

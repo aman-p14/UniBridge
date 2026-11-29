@@ -295,3 +295,43 @@ asyncio.run(main())
 
 /** Where the switch test records the state to restore if it's interrupted (see global-setup). */
 export const SWITCH_MARKER = path.join(__dirname, "..", "..", ".e2e-state", "verification-switch.json");
+
+/**
+ * D4d: move a membership's current verification into the past (expired `daysAgo` days ago),
+ * against the disposable E2E database only. The database allows rewriting a verification's dates
+ * only with the transaction-local test clock on a non-deployed connection (never in staging or
+ * production), which is what this sets.
+ */
+export function backdateVerification(membershipId: string, daysAgo: number) {
+  assertDisposableE2ETarget();
+  const script = `
+import asyncio, sys
+from sqlalchemy import text
+from app.db.session import get_engine, get_sessionmaker
+
+async def main():
+    membership_id, days = sys.argv[1], int(sys.argv[2])
+    async with get_sessionmaker()() as db:
+        await db.execute(text("SELECT set_config('unibridge.test_clock', 'on', true)"))
+        await db.execute(text("SELECT set_config('unibridge.deployed', 'off', true)"))
+        params = {"m": membership_id, "d": days}
+        await db.execute(text(
+            "UPDATE membership_verifications SET expires_at = now() - make_interval(days => :d), "
+            "verified_at = now() - make_interval(days => :d + 365) "
+            "WHERE id = (SELECT current_verification_id FROM university_memberships WHERE id = :m)"
+        ), params)
+        await db.execute(text(
+            "UPDATE university_memberships SET verification_expires_at = now() - make_interval(days => :d), "
+            "verified_at = now() - make_interval(days => :d + 365) WHERE id = :m"
+        ), params)
+        await db.commit()
+    await get_engine().dispose()
+
+asyncio.run(main())
+`;
+  execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, membershipId, String(daysAgo)], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    stdio: "pipe",
+  });
+}

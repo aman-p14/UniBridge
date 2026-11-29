@@ -441,7 +441,15 @@ export function ReviewQueue() {
     "suspended",
   );
   const [offset, setOffset] = useState(0);
-  const query = { state, limit: PAGE_SIZE, offset };
+  // D4d-6: a finder for suspended verifications whose domain and link are approved again. Each
+  // restore is still one individual decision (step-up, checks, audit).
+  const [restorable, setRestorable] = useState(false);
+  const query = {
+    state,
+    limit: PAGE_SIZE,
+    offset,
+    restorable: state === "suspended" && restorable ? true : undefined,
+  };
   const list = useQuery({
     queryKey: qk.admin.verificationReviews(query),
     queryFn: () =>
@@ -506,6 +514,20 @@ export function ReviewQueue() {
         UniBridge never stores the email address that was verified, only its
         domain.
       </p>
+      {state === "suspended" ? (
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
+          <input
+            type="checkbox"
+            className="size-4 accent-[var(--primary)]"
+            checked={restorable}
+            onChange={(event) => {
+              setRestorable(event.target.checked);
+              setOffset(0);
+            }}
+          />
+          Only those whose domain and link are approved again
+        </label>
+      ) : null}
       <Tabs
         value={state}
         onValueChange={(value) => {

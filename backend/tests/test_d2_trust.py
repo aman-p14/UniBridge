@@ -53,7 +53,9 @@ CASES = [
     (VerificationState.TRUSTED, VerificationScope.INSTITUTION, False, False, True, True),
     (VerificationState.TRUSTED, VerificationScope.SHARED, False, False, True, False),
     (VerificationState.TRUSTED, VerificationScope.INSTITUTION, True, False, False, False),
-    (VerificationState.TRUSTED, VerificationScope.INSTITUTION, True, True, True, True),
+    # D4d-1 replaced D2's "alumni count forever": an expired claim with no relationship recorded
+    # at verification (as here) earns no alumni extension, whatever the member says now.
+    (VerificationState.TRUSTED, VerificationScope.INSTITUTION, True, True, False, False),
     (
         VerificationState.PENDING_DOMAIN_REVIEW,
         VerificationScope.LEGACY_UNREVIEWED,
@@ -316,10 +318,11 @@ async def test_restoration_requires_every_condition(db: AsyncSession) -> None:
     await db.flush()
 
     _, (restored, fresh) = await approve(db, staff, uni)
-    assert (restored, fresh) == (2, 3)
+    # D4d-1: a legacy record has no relationship recorded at verification, so an expired one is
+    # never kept as a historical alumni verification: that alum must verify again too.
+    assert (restored, fresh) == (1, 4)
     assert ok.verification_state is VerificationState.TRUSTED
-    assert expired_alum.verification_state is VerificationState.TRUSTED  # alumni keep a past one
-    for membership in (expired, conflicted, sanctioned):
+    for membership in (expired, expired_alum, conflicted, sanctioned):
         assert membership.verification_state is VerificationState.PENDING_DOMAIN_REVIEW
         record = await db.get(MembershipVerification, membership.current_verification_id)
         assert record is not None

@@ -1,4 +1,5 @@
 import type { MembershipOut } from "@/lib/api/types";
+import { formatMonthYear } from "@/lib/format";
 
 /**
  * The domain part of a typed school address, normalized like the server does (lower case, no
@@ -21,8 +22,19 @@ export interface VerificationExplanationCopy {
  * What the member's own affiliation card says about a claim that isn't simply verified or
  * unverified. Plain, exact wording: never "verified student", never why staff acted.
  */
-export function explainVerification(m: Pick<MembershipOut, "verification_detail" | "verification_scope" | "shared_group_name">): VerificationExplanationCopy | null {
+export function explainVerification(
+  m: Pick<MembershipOut, "verification_detail" | "verification_scope" | "shared_group_name"> &
+    Partial<Pick<MembershipOut, "verified_at" | "verification_extended_until">>,
+): VerificationExplanationCopy | null {
   switch (m.verification_detail) {
+    case "extended": {
+      const from = m.verified_at ? ` from ${formatMonthYear(m.verified_at)}` : "";
+      const until = m.verification_extended_until ? ` until ${formatMonthYear(m.verification_extended_until)}` : "";
+      return {
+        tone: "info",
+        text: `Past verification${from}. While you're listed as an alum it shows as a past verification${until}, not as current access to that mailbox. Verify again with a current school address if you have one.`,
+      };
+    }
     case "pending_review":
       return { tone: "info", text: "Email verified previously. We're reviewing this school's email domain." };
     case "suspended":
@@ -47,5 +59,5 @@ export function explainVerification(m: Pick<MembershipOut, "verification_detail"
 
 /** Whether the member can (re)start a verification for this claim from their card. */
 export function canStartVerification(detail: MembershipOut["verification_detail"]): boolean {
-  return detail === "unverified" || detail === "expired" || detail === "needs_reverification";
+  return detail === "unverified" || detail === "expired" || detail === "extended" || detail === "needs_reverification";
 }

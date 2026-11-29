@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck,
+  CalendarX,
   CircleAlert,
   Heart,
   MailQuestion,
@@ -37,6 +38,7 @@ const ICONS: Record<string, LucideIcon> = {
   verification_suspended: PauseCircle,
   verification_restored: BadgeCheck,
   verification_cleared: MailWarning,
+  verification_expired: CalendarX,
 };
 
 export function NotificationItem({

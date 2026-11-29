@@ -1,4 +1,4 @@
-import { BadgeCheck, CircleDashed, FlaskConical, Info } from "lucide-react";
+import { BadgeCheck, CircleDashed, FlaskConical, History, Info } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,6 +19,8 @@ export interface AffiliationLike {
   verification_scope?: "institution" | "shared" | null;
   /** Named only when the server has it from authoritative data. */
   shared_group_name?: string | null;
+  /** D4d-3: "historical" = an alum's past verification (not current mailbox control). */
+  verification_basis?: "current" | "historical" | null;
 }
 
 /**
@@ -71,17 +73,34 @@ export function VerificationBadge({
   const shared = affiliation.verification_scope === "shared";
   const group = shared ? affiliation.shared_group_name : null;
   const sharedText = shared ? (group ? ` (shared by ${group})` : " (shared)") : "";
+  const historical = affiliation.verification_basis === "historical";
   const badge = (
     <Badge variant="success" className={fit} tabIndex={focusable}>
-      <BadgeCheck aria-hidden="true" />
+      {historical ? <History aria-hidden="true" /> : <BadgeCheck aria-hidden="true" />}
       <span className={text}>
-        {compact
-          ? `Verified email${shared ? " (shared)" : ""}`
-          : `Verified ${affiliation.verified_domain} email${sharedText}${when ? ` · ${when}` : ""}`}
+        {historical
+          ? compact
+            ? "Past email verification"
+            : `Past verification: ${affiliation.verified_domain} email${sharedText}${when ? ` · ${when}` : ""}`
+          : compact
+            ? `Verified email${shared ? " (shared)" : ""}`
+            : `Verified ${affiliation.verified_domain} email${sharedText}${when ? ` · ${when}` : ""}`}
       </span>
     </Badge>
   );
   if (inert) return badge;
+  if (historical) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{badge}</TooltipTrigger>
+        <TooltipContent className="max-w-72">
+          This alum confirmed access to a {affiliation.verified_domain} email address{when ? ` in ${when}` : ""}. It&apos;s a
+          past check: it doesn&apos;t show they still have that mailbox, that they graduated, or which campus they attend, and
+          UniBridge isn&apos;t affiliated with or endorsed by {school}.
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{badge}</TooltipTrigger>

@@ -530,7 +530,7 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
               onClick={() => setVerifying(true)}
             >
               <MailCheck />{" "}
-              {membership.verification_detail === "expired"
+              {membership.verification_detail === "expired" || membership.verification_detail === "extended"
                 ? "Renew verification"
                 : membership.verification_detail === "needs_reverification"
                   ? "Verify again"

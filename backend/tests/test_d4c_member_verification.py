@@ -917,6 +917,19 @@ async def test_reconsideration_never_restores_suspended_verifications(
     assert row["verification_detail"] == "suspended" and row["verification_status"] == "unverified"
 
 
+def _head_revision() -> str:
+    from alembic.script import ScriptDirectory
+
+    from tests.test_migrations import _alembic_config
+
+    head = ScriptDirectory.from_config(_alembic_config()).get_current_head()
+    assert head is not None
+    return head
+
+
+HEAD_REVISION = _head_revision()
+
+
 # --- Migration 0012 -----------------------------------------------------------------------------
 
 
@@ -938,7 +951,9 @@ async def test_migration_0012_downgrade_refuses_to_drop_switch_history_or_new_no
             async with engine.begin() as conn:
                 await conn.run_sync(_run_alembic, "downgrade", "0011")
         async with engine.connect() as conn:
-            assert await conn.scalar(sql("SELECT version_num FROM alembic_version")) == "0012"
+            assert (
+                await conn.scalar(sql("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+            )
     finally:
         await engine.dispose()
 
@@ -976,7 +991,9 @@ async def test_migration_0012_downgrade_refuses_to_drop_switch_history_or_new_no
         async with engine.begin() as conn:
             await conn.run_sync(_run_alembic, "upgrade", "head")
         async with engine.connect() as conn:
-            assert await conn.scalar(sql("SELECT version_num FROM alembic_version")) == "0012"
+            assert (
+                await conn.scalar(sql("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+            )
     finally:
         await engine.dispose()
 

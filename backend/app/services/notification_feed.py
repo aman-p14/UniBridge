@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select, tuple_, update
@@ -62,6 +63,7 @@ VERIFICATION_TYPES = frozenset(
         NotificationType.VERIFICATION_SUSPENDED,
         NotificationType.VERIFICATION_RESTORED,
         NotificationType.VERIFICATION_CLEARED,
+        NotificationType.VERIFICATION_EXPIRED,
     }
 )
 
@@ -99,6 +101,23 @@ def _verification_notice(
                 "Your affiliation shows its verification badge again.",
                 AFFILIATIONS_LINK,
             )
+        case NotificationType.VERIFICATION_EXPIRED if data.get("extended_until"):
+            until = _month_year(data.get("extended_until"))
+            return (
+                f"Your {email} verification for {school_text} has ended",
+                "As an alum, your affiliation shows it as a past verification"
+                + (f" until {until}" if until else "")
+                + ". It doesn't show you still have that mailbox. Verify again with a current "
+                "school address if you have one.",
+                AFFILIATIONS_LINK,
+            )
+        case NotificationType.VERIFICATION_EXPIRED:
+            return (
+                f"Your {email} verification for {school_text} has expired",
+                "Your badge no longer shows. Verify again from your affiliations with an address "
+                "the school currently issues.",
+                AFFILIATIONS_LINK,
+            )
         case _:  # VERIFICATION_CLEARED
             return (
                 f"Please verify your school email for {school_text} again",
@@ -106,6 +125,13 @@ def _verification_notice(
                 "affiliations with an address the school currently issues.",
                 AFFILIATIONS_LINK,
             )
+
+
+def _month_year(value: Any) -> str | None:
+    try:
+        return datetime.fromisoformat(str(value)).strftime("%b %Y")
+    except (TypeError, ValueError):
+        return None
 
 
 def _uuid(value: Any) -> uuid.UUID | None:
@@ -140,6 +166,7 @@ def _render(
             | NotificationType.VERIFICATION_SUSPENDED
             | NotificationType.VERIFICATION_RESTORED
             | NotificationType.VERIFICATION_CLEARED
+            | NotificationType.VERIFICATION_EXPIRED
         ):
             university_id = _uuid(data.get("university_id"))
             school = university_names.get(university_id) if university_id else None

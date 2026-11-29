@@ -25,6 +25,7 @@ from app.models.university import Major, University
 from app.models.user import User, UserPreferences
 from app.schemas.common import AffiliationBadge, PublicAuthor, UserSummary
 from app.services.blocks import blocked_either_way_ids
+from app.services.trust import is_active
 from app.services.verification_groups import shared_group_names
 
 MASKED_NAME = "UniBridge member"
@@ -48,6 +49,7 @@ def build_affiliation_badge(
     """``group_names``: from ``verification_groups.shared_group_names`` (membership id -> name)."""
     now = now or datetime.now(UTC)
     trusted = membership.has_trusted_verification(now)
+    current = is_active(membership, now)
     scope: str | None = None
     if trusted and membership.verification_scope in (
         VerificationScope.INSTITUTION,
@@ -70,6 +72,7 @@ def build_affiliation_badge(
         verified_at=membership.verified_at if trusted else None,
         verification_scope=scope,  # type: ignore[arg-type]
         shared_group_name=(group_names or {}).get(membership.id) if shared else None,
+        verification_basis=("current" if current else "historical") if trusted else None,
     )
 
 

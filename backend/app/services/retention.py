@@ -25,6 +25,8 @@ from sqlalchemy import Exists, Select, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
+# D4d-7: registers its own maintenance job.
+import app.services.verification_expiry  # noqa: F401
 from app.core.config import get_settings
 from app.core.enums import ReportStatus, ReportTargetType
 from app.models.qa import Answer, Question

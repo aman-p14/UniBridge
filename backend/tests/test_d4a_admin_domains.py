@@ -395,7 +395,12 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     assert m12.DOMAIN_TRANSITION_0012 == domain_models.DOMAIN_TRANSITION_FUNCTION
     assert m12.DOMAIN_TRANSITION_0011 == m11.DOMAIN_TRANSITION_0011
     assert m11.ASSOCIATION_CHECK_0011 == domain_models.ASSOCIATION_CHECK_FUNCTION
-    assert m11.VERIFICATION_STATE_FUNCTION == membership_models.VERIFICATION_STATE_FUNCTION
+    # D4d's 0013 replaced the verification state function; it must restore 0011's on downgrade.
+    m13 = _migration("m13", "20261129_0013_verification_lifecycle.py")
+    assert m13.VERIFICATION_STATE_0013 == membership_models.VERIFICATION_STATE_FUNCTION
+    assert m13.VERIFICATION_STATE_0011 == m11.VERIFICATION_STATE_FUNCTION
+    assert m13.MEMBERSHIP_CLOCK_FUNCTION == membership_models.MEMBERSHIP_CLOCK_FUNCTION
+    assert m13.TEST_CLOCK_FUNCTION == membership_models.TEST_CLOCK_FUNCTION
 
 
 # --- Lifecycle through the API, audit and request ids ------------------------------------------

@@ -174,6 +174,7 @@ class NotificationType(StrEnum):
     VERIFICATION_SUSPENDED = "verification_suspended"
     VERIFICATION_RESTORED = "verification_restored"
     VERIFICATION_CLEARED = "verification_cleared"
+    VERIFICATION_EXPIRED = "verification_expired"  # D4d-7: normal validity ended (once)
 
 
 class ReportTargetType(StrEnum):
@@ -428,6 +429,7 @@ class VerificationDetail(StrEnum):
 
     VERIFIED = "verified"
     EXPIRED = "expired"
+    EXTENDED = "extended"  # D4d: past normal validity, shown as a historical alumni verification
     PENDING_REVIEW = "pending_review"
     SUSPENDED = "suspended"
     NEEDS_REVERIFICATION = "needs_reverification"

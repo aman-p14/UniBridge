@@ -2179,7 +2179,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Suspended or pending verifications */
+        /**
+         * Suspended or pending verifications
+         * @description ``restorable`` (D4d-6): only those whose domain and link are approved again. Each restore
+         *     is still an individual, audited decision.
+         */
         get: operations["list_verification_reviews_api_v1_admin_verification_reviews_get"];
         put?: never;
         post?: never;
@@ -2358,6 +2362,8 @@ export interface components {
             verification_scope?: ("institution" | "shared") | null;
             /** Shared Group Name */
             shared_group_name?: string | null;
+            /** Verification Basis */
+            verification_basis?: ("current" | "historical") | null;
         };
         /** AnswerCreate */
         AnswerCreate: {
@@ -3660,6 +3666,8 @@ export interface components {
             verification_scope?: ("institution" | "shared") | null;
             /** Shared Group Name */
             shared_group_name?: string | null;
+            /** Verification Extended Until */
+            verification_extended_until?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3857,7 +3865,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "connection_request_received" | "connection_request_accepted" | "new_message" | "question_answered" | "answer_marked_helpful" | "verification_completed" | "security_alert" | "moderation_notice" | "report_received" | "domain_request_decided" | "verification_suspended" | "verification_restored" | "verification_cleared";
+        NotificationType: "connection_request_received" | "connection_request_accepted" | "new_message" | "question_answered" | "answer_marked_helpful" | "verification_completed" | "security_alert" | "moderation_notice" | "report_received" | "domain_request_decided" | "verification_suspended" | "verification_restored" | "verification_cleared" | "verification_expired";
         /**
          * OnboardingComplete
          * @description Lists left out (null) keep their current values; ``[]`` clears them.
@@ -5423,7 +5431,7 @@ export interface components {
          *     ``verification_status`` keeps its three values; this says *why* a claim isn't trusted.
          * @enum {string}
          */
-        VerificationDetail: "verified" | "expired" | "pending_review" | "suspended" | "needs_reverification" | "unverified";
+        VerificationDetail: "verified" | "expired" | "extended" | "pending_review" | "suspended" | "needs_reverification" | "unverified";
         /** VerificationEmailRequest */
         VerificationEmailRequest: {
             /** Email */
@@ -11026,6 +11034,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: components["schemas"]["VerificationRecordState"];
+                restorable?: boolean;
                 /** @description Page size */
                 limit?: number;
                 /** @description Items to skip */
