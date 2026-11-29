@@ -8834,6 +8834,7 @@
           "admin: email domains"
         ],
         "summary": "Suspended or pending verifications",
+        "description": "``restorable`` (D4d-6): only those whose domain and link are approved again. Each restore\nis still an individual, audited decision.",
         "operationId": "list_verification_reviews_api_v1_admin_verification_reviews_get",
         "parameters": [
           {
@@ -8843,6 +8844,16 @@
             "schema": {
               "$ref": "#/components/schemas/VerificationRecordState",
               "default": "suspended"
+            }
+          },
+          {
+            "name": "restorable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Restorable"
             }
           },
           {
@@ -9460,6 +9471,21 @@
               }
             ],
             "title": "Shared Group Name"
+          },
+          "verification_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "historical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Basis"
           }
         },
         "type": "object",
@@ -12675,6 +12701,18 @@
             ],
             "title": "Shared Group Name"
           },
+          "verification_extended_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Extended Until"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -13267,7 +13305,8 @@
           "domain_request_decided",
           "verification_suspended",
           "verification_restored",
-          "verification_cleared"
+          "verification_cleared",
+          "verification_expired"
         ],
         "title": "NotificationType"
       },
@@ -17714,6 +17753,7 @@
         "enum": [
           "verified",
           "expired",
+          "extended",
           "pending_review",
           "suspended",
           "needs_reverification",

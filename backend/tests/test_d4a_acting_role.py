@@ -184,6 +184,8 @@ async def test_persistent_defaults_are_refused_or_flagged(db: AsyncSession) -> N
     (ALTER ROLE is transactional: the test's rollback undoes it.)"""
     from sqlalchemy.exc import DBAPIError
 
+    # Start from a clean connection: the test harness's D4d test clock is itself flagged.
+    await db.execute(text("SELECT set_config('unibridge.test_clock', '', true)"))
     assert await security_setting_findings(db) == []
     superuser = await db.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"))
     statement = "ALTER ROLE current_user SET unibridge.actor_role = 'admin'"

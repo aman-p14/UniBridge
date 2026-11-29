@@ -20,6 +20,7 @@ export async function memberAt(
   tag: string,
   name: string,
   college: string,
+  relationship: "enrolled" | "applied" | "alumni" = "enrolled",
 ) {
   const member = await createMember(page, { tag, name });
   const created = await apiSend<{ id: string }>(
@@ -40,7 +41,7 @@ export async function memberAt(
     "/memberships",
     {
       university_id: created.body!.id,
-      relationship: "enrolled",
+      relationship,
     },
   );
   expect(membership.status).toBe(201);

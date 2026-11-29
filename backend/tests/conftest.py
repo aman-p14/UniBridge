@@ -101,6 +101,12 @@ async def engine() -> AsyncIterator[AsyncEngine]:
 async def connection(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
     async with engine.connect() as conn:
         outer = await conn.begin()
+        # D4d: tests backdate verifications to simulate expiry. The database refuses changing a
+        # verification's dates without a new verification, except on a disposable test database
+        # with both transaction-local markers set explicitly (app.models.membership). Tests of that
+        # rule turn them off themselves.
+        await conn.execute(text("SELECT set_config('unibridge.test_clock', 'on', true)"))
+        await conn.execute(text("SELECT set_config('unibridge.deployed', 'off', true)"))
         try:
             yield conn
         finally:

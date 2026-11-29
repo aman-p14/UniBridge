@@ -40,5 +40,7 @@ class MembershipOut(APIModel):
     verification_detail_reason: VerificationStateReason | None = None
     verification_scope: Literal["institution", "shared"] | None = None
     shared_group_name: str | None = None
+    # D4d: for an ``extended`` claim, when its historical alumni standing ends.
+    verification_extended_until: datetime | None = None
     created_at: datetime
     updated_at: datetime

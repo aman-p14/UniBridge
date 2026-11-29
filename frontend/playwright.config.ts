@@ -13,7 +13,7 @@ const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
 const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
 const GLOBAL_STATE_SPECS = [/verification-switch\.spec\.ts/];
-const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/];
+const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
 
 export default defineConfig({
   testDir: "./e2e",

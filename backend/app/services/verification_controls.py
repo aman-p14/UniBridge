@@ -28,6 +28,7 @@ from app.core.exceptions import AppError, BadRequestError, ForbiddenError
 from app.core.logging import get_request_id
 from app.models.user import User
 from app.models.verification_controls import VerificationControlEvent
+from app.services import coordination
 from app.services.audit import record_audit
 
 logger = logging.getLogger(__name__)
@@ -89,7 +90,12 @@ async def is_paused(db: AsyncSession) -> bool:
     return latest is not None and latest.paused
 
 
-async def assert_open(db: AsyncSession) -> None:
+async def assert_open(db: AsyncSession, *, coordinate: bool = False) -> None:
+    """``coordinate`` (D4d-8): hold the shared switch lock for the rest of the transaction, so a
+    pause can't commit between this check and the caller's commit (and one already committed is
+    seen here)."""
+    if coordinate:
+        await coordination.switch_shared(db)
     if await is_paused(db):
         raise VerificationPausedError()
 
@@ -99,6 +105,8 @@ async def set_paused(db: AsyncSession, actor: User, *, paused: bool, reason: str
     re-checks the role so no other caller can change it."""
     if actor.role is not UserRole.ADMIN:
         raise ForbiddenError("Only UniBridge administrators can change verification.")
+    # D4d-8: waits for confirmations in progress; later ones see this change once committed.
+    await coordination.switch_exclusive(db)
     text = reason.strip()
     if len(text) < 3:
         raise BadRequestError("Give a reason.", code="reason_required")

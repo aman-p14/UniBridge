@@ -22,6 +22,7 @@ people can't receive mail at.
 from __future__ import annotations
 
 import ipaddress
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import exists, func, or_, select, text
@@ -30,7 +31,7 @@ from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.config import Environment, Settings
+from app.core.config import Environment, Settings, get_settings
 from app.core.enums import DataSource, EmailDomainSource
 from app.models.domains import EmailDomain, EmailDomainInstitution
 from app.models.membership import UniversityMembership
@@ -183,14 +184,30 @@ async def demo_data_findings(db: AsyncSession) -> list[DataFinding]:
 # be set per transaction by the service layer (``SELECT set_config(..., true)``), never as a
 # database, role or connection default: a default would make every transaction look like an
 # administrator (or a maintenance job) to the triggers.
-AUTHORIZATION_SETTINGS = ("unibridge.actor_role", "unibridge.audit_maintenance")
+AUTHORIZATION_SETTINGS = (
+    "unibridge.actor_role",
+    "unibridge.audit_maintenance",
+    "unibridge.test_clock",
+)
+# Disposable test databases by name; a deployed database must never be named like one, or the
+# D4d test clock (app.models.membership) could be enabled there by a connection that forges both
+# markers.
+TEST_DATABASE_NAME = r"_(test|e2e)($|_)"
 
 
-async def security_setting_findings(db: AsyncSession) -> list[DataFinding]:
+async def security_setting_findings(
+    db: AsyncSession, *, deployed: bool | None = None
+) -> list[DataFinding]:
     """Persistent defaults for the authorization settings (``ALTER DATABASE/ROLE ... SET``), and
     values already present when this transaction started (e.g. a ``-c`` option in
-    DATABASE_URL). Call before anything in the transaction sets them."""
+    DATABASE_URL). Call before anything in the transaction sets them. On a deployed connection
+    (D4d), also: the deployed marker is present, the database isn't named like a test database,
+    and the verification test clock is off (fails closed if its function is missing)."""
+    if deployed is None:
+        deployed = get_settings().is_deployed
     findings: list[DataFinding] = []
+    if deployed:
+        findings += await _deployed_test_clock_findings(db)
     defaults = await db.scalar(
         text(
             "SELECT count(*) FROM pg_db_role_setting s, unnest(s.setconfig) AS c(entry) "
@@ -215,4 +232,26 @@ async def security_setting_findings(db: AsyncSession) -> list[DataFinding]:
                 category="authorization settings already set on a new connection", count=preset
             )
         )
+    return findings
+
+
+async def _deployed_test_clock_findings(db: AsyncSession) -> list[DataFinding]:
+    findings: list[DataFinding] = []
+    marker = await db.scalar(text("SELECT current_setting('unibridge.deployed', true)"))
+    if marker != "on":
+        findings.append(
+            DataFinding(category="deployed connection without its deployed marker", count=1)
+        )
+    name = await db.scalar(text("SELECT current_database()"))
+    if name is not None and re.search(TEST_DATABASE_NAME, name):
+        findings.append(
+            DataFinding(category="deployed database named like a test database", count=1)
+        )
+    function = await db.scalar(text("SELECT to_regprocedure('unibridge_test_clock_allowed()')"))
+    if function is None:
+        findings.append(
+            DataFinding(category="verification lifecycle rules missing (0013)", count=1)
+        )
+    elif await db.scalar(text("SELECT unibridge_test_clock_allowed()")):
+        findings.append(DataFinding(category="verification test clock enabled", count=1))
     return findings

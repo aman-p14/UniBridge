@@ -39,7 +39,6 @@ from app.core.enums import (
     DomainRequestStatus,
     EmailDomainSource,
     EmailDomainStatus,
-    MembershipRelationship,
     UserRole,
     VerificationRecordState,
     VerificationScope,
@@ -58,7 +57,7 @@ from app.models.domains import (
 )
 from app.models.membership import MembershipVerification, UniversityMembership
 from app.models.user import User
-from app.services import verification_notices
+from app.services import coordination, trust, verification_notices
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
 from app.services.identity import domain_matches
@@ -310,6 +309,13 @@ async def live_domain(db: AsyncSession, name: str) -> EmailDomain | None:
     )
 
 
+async def _hold_for_decision(db: AsyncSession, domain: EmailDomain) -> None:
+    """D4d-8: take the domain row FOR UPDATE (waits for confirmations and restores holding it FOR
+    SHARE) and re-read it, so the decision applies to the latest committed state."""
+    await coordination.lock_domain(db, domain.id, share=False)
+    await db.refresh(domain)
+
+
 async def unresolved_revocation(db: AsyncSession, name: str) -> EmailDomain | None:
     """D4c-2: the revoked record when the most recent record for ``name`` was revoked and nothing
     live has replaced it. Such a name comes back only through an administrator's audited
@@ -500,6 +506,7 @@ async def retire_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
     """Normal end (the school stopped issuing it): history stays, nothing is suspended; claims
     expire on schedule and can't be renewed on this domain."""
     _require_staff(actor, admin=True)
+    await _hold_for_decision(db, domain)
     _expect(domain, EmailDomainStatus.APPROVED)
     await _set_status(
         db,
@@ -514,6 +521,7 @@ async def retire_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
 async def revoke_domain(db: AsyncSession, domain: EmailDomain, actor: User, reason: str) -> int:
     """Security problem or wrong domain: suspends every verification made through it."""
     _require_staff(actor, admin=True)
+    await _hold_for_decision(db, domain)
     _expect(domain, EmailDomainStatus.APPROVED)
     await _set_status(
         db,
@@ -727,6 +735,7 @@ async def remove_association(
 ) -> None:
     """Normal end of an association: nothing is suspended (like retiring a domain)."""
     _require_staff(actor, admin=True)
+    await _hold_for_decision(db, domain)
     association = await _association(db, domain, university_id, lock=True)
     if association is None or association.status not in (
         DomainAssociationStatus.PROPOSED,
@@ -761,6 +770,7 @@ async def revoke_association(
     """The association was wrong: suspends the verifications made through it at this
     institution, for review."""
     _require_staff(actor, admin=True)
+    await _hold_for_decision(db, domain)
     association = await _association(db, domain, university_id, lock=True)
     if association is None or association.status is not DomainAssociationStatus.APPROVED:
         raise ConflictError(
@@ -999,10 +1009,21 @@ async def _restore_blockers(
         or association.status is not DomainAssociationStatus.APPROVED
     ):
         blockers.append("domain or association not approved")
-    alumni = (
-        membership is not None and membership.relationship_type is MembershipRelationship.ALUMNI
-    )
-    if record.expires_at is not None and record.expires_at <= now and not alumni:
+    # D4d-2: an expired record is restorable only as a historical alumni verification: recorded
+    # as enrolled/alumni at verification, the member is an alum now, within the grace period.
+    if (
+        record.expires_at is not None
+        and record.expires_at <= now
+        and not (
+            membership is not None
+            and trust.alumni_extension_eligible(
+                record.relationship_at_verification,
+                membership.relationship_type,
+                record.expires_at,
+                now,
+            )
+        )
+    ):
         blockers.append("expired")
     # 4. Evidence supports the institution-domain relationship (demo fixtures stand in for it
     #    only where demo data is allowed: approve_demo_fixture checked that).
@@ -1187,7 +1208,6 @@ async def restore_verification(
         raise ConflictError(
             "Only a suspended verification can be restored.", code="verification_state_conflict"
         )
-    membership = await db.get(UniversityMembership, record.membership_id, with_for_update=True)
     domain: EmailDomain | None = None
     for candidate in await db.scalars(
         select(EmailDomain).where(EmailDomain.status == EmailDomainStatus.APPROVED)
@@ -1197,6 +1217,14 @@ async def restore_verification(
         ) and (domain is None or len(candidate.domain) > len(domain.domain)):
             domain = candidate
     association = await _association(db, domain, record.university_id) if domain else None
+    if domain is not None and association is not None:
+        # D4d-8: hold the domain and link against a concurrent revocation (lock order: domain,
+        # link, membership), then re-read them: the checks below use the latest committed state.
+        await coordination.lock_domain(db, domain.id, share=True)
+        await coordination.lock_link(db, domain.id, record.university_id, share=True)
+        await db.refresh(domain)
+        await db.refresh(association)
+    membership = await db.get(UniversityMembership, record.membership_id, with_for_update=True)
     if domain is None or association is None:
         raise ConflictError(
             "This domain isn't approved for the institution, so the member needs to verify again.",
@@ -1279,6 +1307,7 @@ async def clear_verification(
         membership.verified_email_hash = None
         membership.verification_state = None
         membership.verification_scope = None
+        membership.verification_relationship = None
         membership.current_verification_id = None
     await db.flush()
     if record.email_domain_id is not None:

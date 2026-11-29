@@ -471,8 +471,11 @@ async def list_verification_reviews(
     admin: AdminUser,
     params: PageParamsDep,
     state: VerificationRecordState = VerificationRecordState.SUSPENDED,
+    restorable: bool = False,
 ) -> Page[VerificationReviewOut]:
-    return await views.list_verification_reviews(db, params, state=state)
+    """``restorable`` (D4d-6): only those whose domain and link are approved again. Each restore
+    is still an individual, audited decision."""
+    return await views.list_verification_reviews(db, params, state=state, restorable=restorable)
 
 
 @router.post(

@@ -16,7 +16,7 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import String, cast, exists, func, select
+from sqlalchemy import String, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -528,7 +528,11 @@ async def decide_request_group(
 
 
 async def list_verification_reviews(
-    db: AsyncSession, params: PageParams, *, state: VerificationRecordState
+    db: AsyncSession,
+    params: PageParams,
+    *,
+    state: VerificationRecordState,
+    restorable: bool = False,
 ) -> Page[VerificationReviewOut]:
     if state not in (
         VerificationRecordState.SUSPENDED,
@@ -552,6 +556,28 @@ async def list_verification_reviews(
             MembershipVerification.state_changed_at.desc().nullslast(), MembershipVerification.id
         )
     )
+    if restorable:
+        # D4d-6: suspended verifications whose domain name has an approved record again with an
+        # approved link to the same institution. A finder only: each restore re-checks every
+        # condition and is decided one by one.
+        approved_again = (
+            select(EmailDomain.id)
+            .join(EmailDomainInstitution, EmailDomainInstitution.domain_id == EmailDomain.id)
+            .where(
+                EmailDomain.status == EmailDomainStatus.APPROVED,
+                EmailDomainInstitution.status == DomainAssociationStatus.APPROVED,
+                EmailDomainInstitution.university_id == MembershipVerification.university_id,
+                or_(
+                    EmailDomain.domain == MembershipVerification.domain,
+                    and_(
+                        EmailDomain.allow_subdomains.is_(True),
+                        MembershipVerification.domain.like(func.concat("%.", EmailDomain.domain)),
+                    ),
+                ),
+            )
+            .exists()
+        )
+        stmt = stmt.where(approved_again)
     rows, total = await paginate_rows(db, stmt, params)
     items = [
         VerificationReviewOut(

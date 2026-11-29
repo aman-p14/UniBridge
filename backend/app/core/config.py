@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     # D4c-2 emergency override: true forces new school-email verifications OFF regardless of the
     # administrators' switch. It can never force them on (there is no "force on" setting).
     verification_force_paused: bool = False
+    # D4d-2: how long after its normal expiry an eligible alumni verification stays visible as a
+    # historical verification. At most 5 (the approved cap): a higher value is refused at
+    # startup, never silently accepted. 0 turns the extension off.
+    alumni_grace_years: int = Field(default=5, ge=0, le=5)
 
     # --- Email -----------------------------------------------------------------------------
     email_backend: Literal["console", "smtp", "none"] = "console"

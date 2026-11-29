@@ -27,8 +27,12 @@ export function membershipBadge(m: MembershipOut): AffiliationLike {
     university_name: m.university.name,
     university_short_name: m.university.short_name,
     relationship: m.relationship,
-    verified: m.verification_status !== "unverified",
-    verification_current: m.verification_status === "verified",
+    // D4d: a badge only for a current verification or an alum's historical one; a plain expired
+    // claim shows as self-reported (the card explains it).
+    verified: m.verification_detail === "verified" || m.verification_detail === "extended",
+    verification_current: m.verification_detail === "verified",
+    verification_basis:
+      m.verification_detail === "verified" ? "current" : m.verification_detail === "extended" ? "historical" : null,
     verified_domain: m.verified_domain,
     verified_at: m.verified_at,
     verification_scope: m.verification_scope,

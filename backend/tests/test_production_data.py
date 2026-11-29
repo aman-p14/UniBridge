@@ -12,8 +12,8 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.api.v1 import health
 from app.core.config import Settings
@@ -208,9 +208,12 @@ async def test_launch_gate_command_fails_on_demo_data(
 
 
 @pytest.fixture
-def deployed(monkeypatch: pytest.MonkeyPatch) -> None:
+async def deployed(monkeypatch: pytest.MonkeyPatch, connection: AsyncConnection) -> None:
     monkeypatch.setattr(health, "get_settings", lambda: SimpleNamespace(is_deployed=True))
     monkeypatch.setattr(health, "_clean_until", 0.0)
+    # A deployed connection never carries the test harness's D4d test clock (conftest sets it per
+    # test transaction); the launch gate would rightly flag it.
+    await connection.execute(text("SELECT set_config('unibridge.test_clock', '', true)"))
 
 
 @pytest.mark.usefixtures("deployed")
