@@ -18,13 +18,14 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import ContentStatus, MembershipRelationship, UserStatus
+from app.core.enums import ContentStatus, MembershipRelationship, UserStatus, VerificationScope
 from app.models.membership import UniversityMembership
 from app.models.profile import StudentProfile
 from app.models.university import Major, University
 from app.models.user import User, UserPreferences
 from app.schemas.common import AffiliationBadge, PublicAuthor, UserSummary
 from app.services.blocks import blocked_either_way_ids
+from app.services.verification_groups import shared_group_names
 
 MASKED_NAME = "UniBridge member"
 
@@ -42,9 +43,18 @@ def build_affiliation_badge(
     university: University,
     major: Major | None,
     now: datetime | None = None,
+    group_names: dict[uuid.UUID, str] | None = None,
 ) -> AffiliationBadge:
+    """``group_names``: from ``verification_groups.shared_group_names`` (membership id -> name)."""
     now = now or datetime.now(UTC)
     trusted = membership.has_trusted_verification(now)
+    scope: str | None = None
+    if trusted and membership.verification_scope in (
+        VerificationScope.INSTITUTION,
+        VerificationScope.SHARED,
+    ):
+        scope = membership.verification_scope.value
+    shared = scope == VerificationScope.SHARED.value
     return AffiliationBadge(
         university_id=university.id,
         university_name=university.name,
@@ -58,6 +68,8 @@ def build_affiliation_badge(
         verification_current=membership.is_verified(now),
         verified_domain=membership.verified_domain if trusted else None,
         verified_at=membership.verified_at if trusted else None,
+        verification_scope=scope,  # type: ignore[arg-type]
+        shared_group_name=(group_names or {}).get(membership.id) if shared else None,
     )
 
 
@@ -77,9 +89,10 @@ async def public_affiliations(
         )
     ).all()
     now = datetime.now(UTC)
+    group_names = await shared_group_names(db, [membership for membership, _, _ in rows])
     grouped: dict[uuid.UUID, list[tuple[tuple[int, int, int], AffiliationBadge]]] = {}
     for membership, university, major in rows:
-        badge = build_affiliation_badge(membership, university, major, now)
+        badge = build_affiliation_badge(membership, university, major, now, group_names)
         sort_key = (
             0 if membership.is_primary else 1,
             RELATIONSHIP_PRIORITY[membership.relationship_type],

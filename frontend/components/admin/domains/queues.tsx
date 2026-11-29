@@ -187,6 +187,12 @@ function RequestRow({ group }: { group: DomainRequestGroupOut }) {
           <Badge variant="muted">No candidate yet</Badge>
         )}
       </div>
+      {group.reconsideration ? (
+        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          Reconsideration request: this domain was revoked. Nothing was created; an administrator decides whether to reconsider
+          it.
+        </p>
+      ) : null}
       <p className="text-sm">
         {group.university_name} ·{" "}
         <span className="font-medium">
@@ -204,7 +210,7 @@ function RequestRow({ group }: { group: DomainRequestGroupOut }) {
         {group.email_domain_id ? (
           <Button asChild size="sm" variant="outline" className="max-sm:h-11">
             <Link href={`/admin/domains/${group.email_domain_id}`}>
-              Open candidate
+              {group.reconsideration ? "Open revoked domain" : "Open candidate"}
             </Link>
           </Button>
         ) : (

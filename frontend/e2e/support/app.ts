@@ -169,7 +169,7 @@ export async function apiSend<T = Record<string, unknown>>(
 }
 
 const BACKEND_DIR = path.join(__dirname, "..", "..", "..", "backend");
-const E2E_DATABASE_URL =
+export const E2E_DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e";
 
 /**
@@ -216,3 +216,82 @@ asyncio.run(main())
     stdio: "pipe",
   });
 }
+
+/**
+ * A fictional district or system group (``institution_groups``), against the E2E database only.
+ * Real groups come from the IPEDS import; the E2E database has none, so shared-domain tests make
+ * one, recorded as administrator-entered so its name may appear on badges.
+ */
+export function createGroup(name: string): string {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to write to the development database.");
+  const script = `
+import asyncio, sys
+from app.core.enums import DataSource, InstitutionGroupKind
+from app.db.session import get_engine, get_sessionmaker
+from app.models.directory import InstitutionGroup
+
+async def main():
+    async with get_sessionmaker()() as db:
+        group = InstitutionGroup(name=sys.argv[1], kind=InstitutionGroupKind.DISTRICT, data_source=DataSource.ADMIN)
+        db.add(group)
+        await db.commit()
+        print(group.id)
+    await get_engine().dispose()
+
+asyncio.run(main())
+`;
+  return execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, name], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+    .toString()
+    .trim();
+}
+
+/**
+ * Destructive, platform-wide E2E steps (the verification switch) run only against a disposable,
+ * local target: a database whose name ends in "_e2e" on localhost, and a local API and web app.
+ * Anything else (a staging or production URL, the development database) is refused.
+ */
+export function assertDisposableE2ETarget() {
+  const env = (process.env.ENVIRONMENT ?? "").toLowerCase();
+  if (env === "staging" || env === "production") throw new Error(`Refusing destructive E2E steps with ENVIRONMENT=${env}.`);
+  const db = new URL(E2E_DATABASE_URL.replace(/^postgresql\+asyncpg:/, "postgresql:"));
+  const local = (host: string) => ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
+  if (!local(db.hostname) || !/_e2e$/.test(db.pathname.slice(1))) {
+    throw new Error(`Refusing destructive E2E steps against ${db.hostname}/${db.pathname.slice(1)}: not a local *_e2e database.`);
+  }
+  for (const url of [API_URL, WEB_URL]) {
+    if (!local(new URL(url).hostname)) throw new Error(`Refusing destructive E2E steps against ${url}.`);
+  }
+}
+
+/**
+ * Set the verification switch directly in the E2E database (an appended history row, as the
+ * service writes). Used only to repair state left by an interrupted switch test.
+ */
+export function setVerificationSwitchDirectly(paused: boolean, reason: string) {
+  assertDisposableE2ETarget();
+  const script = `
+import asyncio, sys
+from app.db.session import get_engine, get_sessionmaker
+from app.models.verification_controls import VerificationControlEvent
+
+async def main():
+    async with get_sessionmaker()() as db:
+        db.add(VerificationControlEvent(paused=sys.argv[1] == "1", reason=sys.argv[2]))
+        await db.commit()
+    await get_engine().dispose()
+
+asyncio.run(main())
+`;
+  execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, paused ? "1" : "0", reason], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    stdio: "pipe",
+  });
+}
+
+/** Where the switch test records the state to restore if it's interrupted (see global-setup). */
+export const SWITCH_MARKER = path.join(__dirname, "..", "..", ".e2e-state", "verification-switch.json");

@@ -69,7 +69,11 @@ from app.services.blocks import is_blocked_between
 from app.services.connection_rules import CannotRequestReason, evaluate_request
 from app.services.eligibility import discoverable_member_clause, suppress_small_count
 from app.services.matching import courses_visible_to_viewer
-from app.services.membership_reads import list_user_memberships, to_membership_out
+from app.services.membership_reads import (
+    list_user_memberships,
+    to_membership_out,
+    verification_explanations,
+)
 from app.services.user_summaries import build_user_summaries, public_affiliations
 from app.services.visibility import (
     can_view_profile,
@@ -254,6 +258,7 @@ async def build_own_profile(db: AsyncSession, user: User) -> OwnProfile:
     courses = await list_courses(db, user.id)
     majors = await list_intended_majors(db, user.id)
     memberships = await list_user_memberships(db, user.id)
+    explained = await verification_explanations(db, memberships, now)
     onboarding_completed = user.onboarding_completed_at is not None
     return OwnProfile(
         user_id=user.id,
@@ -275,7 +280,7 @@ async def build_own_profile(db: AsyncSession, user: User) -> OwnProfile:
         skills=skills,
         courses=courses,
         intended_majors=majors,
-        memberships=[to_membership_out(m, now) for m in memberships],
+        memberships=[to_membership_out(m, now, explained.get(m.id)) for m in memberships],
         preferences=PreferencesOut.model_validate(prefs),
         onboarding_completed=onboarding_completed,
         onboarding_goals=list(user.onboarding_goals or []),

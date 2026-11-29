@@ -18,6 +18,7 @@ from app.schemas.memberships import (
 )
 from app.services import memberships as memberships_service
 from app.services import verification as verification_service
+from app.services import verification_controls
 from app.services.identity import normalize_institutional_email
 from app.services.membership_reads import list_user_memberships_out
 
@@ -91,6 +92,8 @@ async def confirm_verification(
     """Confirm with the emailed link ``token``, or ``verification_id`` + ``code`` (at most 5
     attempts per code)."""
     await rate_limit.check("verification_confirm_user", user.id)
+    # D4c-2: refuse while verification is paused, before a code attempt is spent.
+    await verification_controls.assert_open(db)
     if payload.token is not None:
         pending = await verification_service.claim_by_token(db, user.id, payload.token)
     else:

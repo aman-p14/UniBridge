@@ -60,6 +60,7 @@ from app.schemas.admin_domains import (
     VerificationReviewOut,
 )
 from app.schemas.common import Page
+from app.services import verification_notices
 from app.services.audit import record_audit
 from app.services.universities import contains_pattern
 from app.utilities.pagination import PageParams, paginate_rows, paginate_scalars
@@ -452,6 +453,7 @@ async def list_request_groups(
             university_name=uni_name,
             email_domain_id=uuid.UUID(domain_id) if domain_id else None,
             candidate_status=EmailDomainStatus(candidate) if candidate else None,
+            reconsideration=candidate == EmailDomainStatus.REVOKED.value,
             requests=_banded(int(n)),
             few_requests=int(n) < FEW,
             first_requested_at=first,
@@ -501,6 +503,9 @@ async def decide_request_group(
         request.decided_at = now
         request.decided_by_id = actor.id
     await db.flush()
+    if not accepted:
+        # D4-11: each requester learns the outcome (never who else asked, or why in detail).
+        await verification_notices.requests_declined(db, open_requests)
     if open_requests:
         await record_audit(
             db,

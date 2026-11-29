@@ -12,6 +12,7 @@ export const qk = {
   },
   preferences: ["preferences"] as const,
   memberships: ["memberships"] as const,
+  verificationAvailability: ["verification", "availability"] as const,
   universities: {
     all: ["universities"] as const,
     list: (params: object) => ["universities", "list", params] as const,
@@ -84,5 +85,6 @@ export const qk = {
     verificationReviews: (params: object) => ["admin", "domains", "reviews", params] as const,
     institutionGroups: (params: object) => ["admin", "domains", "groups", params] as const,
     staffInstitutions: (q: string) => ["admin", "institutions", q] as const,
+    verificationSwitch: ["admin", "verification-switch"] as const,
   },
 } as const;

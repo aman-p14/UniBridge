@@ -1024,6 +1024,8 @@ async def apply(
         if not host or university is None or domains.blocked_reason(host):
             continue
         domain = await domains.live_domain(db, host)
+        if domain is None and await domains.unresolved_revocation(db, host) is not None:
+            continue  # D4c-2: a revoked name returns only through an admin's reconsideration
         created = domain is None
         if domain is not None and await domains.rediscover_domain(
             db, domain, actor, import_run_id=run.id

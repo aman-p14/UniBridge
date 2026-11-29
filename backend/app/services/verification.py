@@ -57,9 +57,10 @@ from app.models.university import University
 from app.models.user import User
 from app.schemas.membership import MembershipOut
 from app.schemas.memberships import VerificationStarted
+from app.services import verification_controls
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
-from app.services.domains import AcceptedDomain, accepted_domain
+from app.services.domains import AcceptedDomain, accepted_domain, blocked_reason
 from app.services.email import enqueue_email, mask_email, membership_verification_email
 from app.services.identity import InstitutionalEmail
 from app.services.memberships import get_membership_out, get_owned_membership
@@ -96,11 +97,18 @@ def _code_digest(code: str, verification_id: uuid.UUID) -> str:
     return keyed_digest(code, purpose=f"membership-verification-code:{verification_id}")
 
 
-def _domain_not_accepted(university_name: str) -> BadRequestError:
+def _domain_not_accepted(university_name: str, domain: str | None = None) -> BadRequestError:
+    """``details`` (D4c) tell the member's own client which domain it was and whether they can
+    ask UniBridge to review it. Only the domain, never the address, and nothing about the
+    domain's review state: the answer is the same for unknown, pending, rejected or revoked."""
+    details = None
+    if domain is not None:
+        details = {"domain": domain, "can_request_review": blocked_reason(domain) is None}
     return BadRequestError(
         f"Use your {university_name} email address. This email domain isn't accepted "
         f"for {university_name}.",
         code="domain_not_accepted",
+        details=details,
     )
 
 
@@ -113,13 +121,14 @@ async def start_verification(
     db: AsyncSession, user: User, membership_id: uuid.UUID, address: InstitutionalEmail
 ) -> VerificationStarted:
     """Create a verification request for the caller's membership and email the code + link."""
+    await verification_controls.assert_open(db)  # D4c-2: before anything is created or sent
     # Locking the membership serializes concurrent requests, so the later one supersedes.
     membership = await get_owned_membership(db, user.id, membership_id, for_update=True)
     university = await db.get(University, membership.university_id)
     assert university is not None  # FK (ON DELETE RESTRICT)
     accepted = await accepted_domain(db, university.id, address.domain)
     if accepted is None:
-        raise _domain_not_accepted(university.name)
+        raise _domain_not_accepted(university.name, address.domain)
 
     now = datetime.now(UTC)
     settings = get_settings()
@@ -248,6 +257,8 @@ async def complete_verification(
     db: AsyncSession, user: User, pending: PendingVerification
 ) -> MembershipOut:
     """Record verification evidence on the membership and mark the request verified."""
+    # D4c-2: a code sent before the switch was turned off can't be confirmed while it's off.
+    await verification_controls.assert_open(db)
     membership = await db.scalar(
         select(UniversityMembership)
         .where(

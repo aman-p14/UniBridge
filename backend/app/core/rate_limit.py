@@ -57,6 +57,8 @@ LIMITS: dict[str, RateLimit] = {
     "membership_verification_user": RateLimit(6, HOUR),
     "membership_verification_address": RateLimit(3, DAY),
     "verification_confirm_user": RateLimit(20, HOUR),
+    "domain_request_user": RateLimit(5, DAY),  # D4c-1: review requests per member
+    "domain_request_ip": RateLimit(20, DAY),  # and per network (sock-puppet bursts)
     # People data (anti-scraping)
     "people_search_user": RateLimit(60, HOUR),
     "profile_view_user": RateLimit(200, DAY),

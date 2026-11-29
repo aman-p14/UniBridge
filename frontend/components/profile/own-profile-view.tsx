@@ -31,6 +31,8 @@ export function membershipBadge(m: MembershipOut): AffiliationLike {
     verification_current: m.verification_status === "verified",
     verified_domain: m.verified_domain,
     verified_at: m.verified_at,
+    verification_scope: m.verification_scope,
+    shared_group_name: m.shared_group_name,
   };
 }
 

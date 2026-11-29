@@ -266,6 +266,11 @@ class DomainRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     decision_reason: Mapped[DomainRequestDecision | None] = mapped_column(
         enum_column(DomainRequestDecision, "domain_request_decision")
     )
+    # D4c: what the requester has been told, so nobody is notified twice. A decline is told once;
+    # "you can now verify" is told once per approved link, identified by the email-domain record
+    # whose link to this institution was approved (D4c-1: also after an earlier decline).
+    declined_notified_at: Mapped[datetime | None]
+    accepted_notified_domain_id: Mapped[uuid.UUID | None]  # no FK: a notice record, not a link
 
 
 class LegacyUniversityEmailDomain(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -321,6 +326,17 @@ BEGIN
         IF NEW.dismissed_by_import_run_id IS NOT NULL THEN
             RAISE EXCEPTION USING MESSAGE = 'a new email domain is not dismissed',
                 ERRCODE = 'check_violation';
+        END IF;
+        -- D4c-2: a name whose most recent record was revoked comes back only through an
+        -- administrator's reconsideration (the acting role set by the service layer).
+        IF (SELECT d.status FROM email_domains d
+            WHERE d.domain = NEW.domain AND d.id <> NEW.id
+            ORDER BY d.created_at DESC, d.id DESC LIMIT 1) = 'revoked'
+                AND NOT unibridge_actor_may_decide_trust() THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'a revoked email domain comes back only through an administrator''s '
+                    || 'reconsideration',
+                ERRCODE = 'insufficient_privilege';
         END IF;
         RETURN NEW;
     END IF;

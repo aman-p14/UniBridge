@@ -12,10 +12,12 @@ import { defineConfig, devices } from "@playwright/test";
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
 const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
-const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/];
+const GLOBAL_STATE_SPECS = [/verification-switch\.spec\.ts/];
+const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/];
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   outputDir: "./test-results",
   timeout: 60_000,
   expect: { timeout: 10_000 },
@@ -32,6 +34,15 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testIgnore: GLOBAL_STATE_SPECS,
+      use: { ...devices["Desktop Chrome"], channel: channel === "chromium" ? undefined : channel },
+    },
+    // Specs that change platform-wide state (the D4c verification switch) run alone, after the
+    // rest of the desktop suite, so they can't disturb tests running in parallel.
+    {
+      name: "desktop-global-state",
+      testMatch: GLOBAL_STATE_SPECS,
+      dependencies: ["desktop"],
       use: { ...devices["Desktop Chrome"], channel: channel === "chromium" ? undefined : channel },
     },
     // Opt-in cross-browser smoke: the core journeys in Playwright's Firefox build and a Chromium

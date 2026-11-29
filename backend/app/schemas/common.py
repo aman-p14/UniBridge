@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints
 
@@ -121,6 +121,10 @@ class AffiliationBadge(APIModel):
     verification_current: bool = False
     verified_domain: str | None = None
     verified_at: datetime | None = None
+    # D4c-3, trusted claims only: "shared" = a district- or system-wide domain, which proves the
+    # mailbox, not enrollment at this campus. The group is named only from authoritative data.
+    verification_scope: Literal["institution", "shared"] | None = None
+    shared_group_name: str | None = None
 
 
 class UserSummary(APIModel):

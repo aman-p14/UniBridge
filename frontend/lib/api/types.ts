@@ -138,3 +138,7 @@ export type UserSummary = Future<"UserSummary">;
 export type AffiliationBadge = Future<"AffiliationBadge">;
 export type PublicAuthor = Future<"PublicAuthor">;
 export type NotificationOut = Future<"NotificationOut">;
+
+// D4c: member verification experience.
+export type VerificationDetail = Schemas["VerificationDetail"];
+export type VerificationSwitchOut = Schemas["VerificationSwitchOut"];

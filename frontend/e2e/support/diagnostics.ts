@@ -4,7 +4,8 @@ import { test, type Page } from "@playwright/test";
  * Evidence for intermittent hydration errors (hardening batch 2). React's minified #418 doesn't say
  * where it happened, and it wouldn't reproduce on demand, so when it recurs the report must carry:
  * the page URL on every recorded browser error, and, for hydration errors, the page HTML and a
- * screenshot attached to the test.
+ * screenshot attached to the test. Since D4c also the server's HTML for the same URL, so the
+ * server and client markup can be compared (the client DOM alone is what React rebuilt).
  */
 
 export const HYDRATION_ERROR = /hydrat|Minified React error #4(18|19|21|22|23|25)\b/i;
@@ -33,6 +34,14 @@ async function attachEvidence(page: Page, text: string) {
     const info = test.info();
     await info.attach(`hydration-${n}.txt`, { body: `${text}\n\nURL: ${url}\nAt: ${new Date().toISOString()}`, contentType: "text/plain" });
     await info.attach(`hydration-${n}.html`, { body: await page.content(), contentType: "text/html" });
+    // D4c: the HTML the server sends for the same URL (with this page's cookies). page.content()
+    // is the DOM after React recovered, so without this the two sides can't be compared.
+    try {
+      const server = await page.request.get(url, { headers: { Accept: "text/html" } });
+      await info.attach(`hydration-${n}.server.html`, { body: await server.text(), contentType: "text/html" });
+    } catch {
+      // Best effort: the error and the client DOM are still recorded.
+    }
     await info.attach(`hydration-${n}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   } catch {
     // The page may already be navigating or closed; the message and URL are still recorded.

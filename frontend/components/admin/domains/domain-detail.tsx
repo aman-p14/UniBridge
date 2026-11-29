@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Info, ShieldAlert } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { AdminError } from "@/components/admin/admin-ui";
@@ -39,6 +40,7 @@ import {
   LINK_SCOPE_LABELS,
   LINK_STATUS_LABELS,
   VERIFICATION_RECORD_STATE_LABELS,
+  VERIFICATION_STATE_REASON_LABELS,
 } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
@@ -121,8 +123,17 @@ function ActionButton({
 }
 
 function Actions({ domain, role, run }: { domain: EmailDomainDetail; role: StaffRole | null; run: Run }) {
-  const [dialog, setDialog] = useState<null | "approve" | "reject" | "reopen" | "subdomains" | "link" | ImpactMode>(null);
+  const router = useRouter();
+  const [dialog, setDialog] = useState<null | "approve" | "reject" | "reopen" | "subdomains" | "link" | "reconsider" | ImpactMode>(null);
   const path = { params: { path: { domain_id: domain.id } } };
+  // D4c-2: a revoked name comes back only as a new record that an administrator opens on purpose.
+  const reconsider = useDomainAction({
+    domainId: domain.id,
+    run,
+    action: (reason: string) =>
+      unwrap(api.POST("/api/v1/admin/email-domains/{domain_id}/reconsider", { ...path, body: { reason } })),
+    success: () => `Reconsideration opened for ${domain.domain}. Add fresh evidence before approving.`,
+  });
   const review = useDomainAction({
     domainId: domain.id,
     run,
@@ -217,7 +228,18 @@ function Actions({ domain, role, run }: { domain: EmailDomainDetail; role: Staff
               </ActionButton>
             </>
           ) : null}
+          {admin && domain.status === "revoked" ? (
+            <ActionButton blocker={null} onClick={() => setDialog("reconsider")}>
+              Reconsider
+            </ActionButton>
+          ) : null}
         </div>
+        {domain.status === "revoked" ? (
+          <p className="text-xs text-muted-foreground">
+            Revoked is final for this record. Reconsidering opens a new record under review; it needs fresh qualifying evidence
+            and never restores suspended verifications.
+          </p>
+        ) : null}
         {domain.status === "approved" ? (
           <p className="text-xs text-muted-foreground">Subdomain policy can change only during review. Changing it now needs a new review.</p>
         ) : null}
@@ -265,6 +287,23 @@ function Actions({ domain, role, run }: { domain: EmailDomainDetail; role: Staff
         error={reject.visibleError}
         onConfirm={(reason) => reject.mutate(reason, { onSuccess: () => closeOn(true) })}
       />
+      <ReasonDialog
+        open={dialog === "reconsider"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={`Reconsider ${domain.domain}?`}
+        description="A new record opens under review, with no evidence and no approved link. This revoked record and its history stay as they are."
+        confirmLabel="Open reconsideration"
+        pending={reconsider.isPending}
+        error={reconsider.visibleError}
+        onConfirm={(reason) =>
+          reconsider.mutate(reason, {
+            onSuccess: (fresh) => {
+              setDialog(null);
+              router.push(`/admin/domains/${fresh.id}`);
+            },
+          })
+        }
+      />
       <ProposeLinkDialog open={dialog === "link"} onOpenChange={(open) => !open && setDialog(null)} domain={domain} run={run} />
       <ImpactDialog
         open={dialog === "retire" || dialog === "revoke"}
@@ -299,7 +338,8 @@ function LinkActions({ domain, link, role, run }: { domain: EmailDomainDetail; l
       unwrap(api.POST("/api/v1/admin/email-domains/{domain_id}/links/{university_id}/remove", { ...path, body: { reason } })),
     success: () => `Link to ${link.university_name} removed.`,
   });
-  if (role !== "admin" || link.status === "removed" || link.status === "revoked") return null;
+  // A revoked domain is final: its verifications are already suspended, so its links offer nothing.
+  if (role !== "admin" || domain.status === "revoked" || link.status === "removed" || link.status === "revoked") return null;
   const blocker = linkApproveBlocker(domain, link, role);
   return (
     <div className="flex flex-wrap gap-2">
@@ -519,7 +559,12 @@ function Timeline({ domain }: { domain: EmailDomainDetail }) {
             {event.from_status && event.to_status ? ` · ${statusText(event.from_status)} → ${statusText(event.to_status)}` : ""}
             {event.affected_count != null ? ` · ${event.affected_count} affected` : ""}
           </p>
-          {event.reason ? <p className="text-sm text-muted-foreground">“{event.reason}”</p> : null}
+          {event.reason ? (
+            <p className="text-sm text-muted-foreground">
+              {/* System reasons are fixed codes; staff reasons are their own words. */}
+              {VERIFICATION_STATE_REASON_LABELS[event.reason] ?? `“${event.reason}”`}
+            </p>
+          ) : null}
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span>{actorText(event.actor_role)}</span>
             <span aria-hidden="true">·</span>
@@ -587,6 +632,11 @@ export function DomainDetailView({ domainId }: { domainId: string }) {
           <Banner>A shared district or system domain verifies that mailbox, not a specific campus. The campus stays self-reported.</Banner>
         ) : null}
         {domain.source === "demo_seed" ? <Banner>Demo fixture: never accepted in staging or production.</Banner> : null}
+        {domain.status === "revoked" && domain.has_open_requests ? (
+          <Banner tone="warning">
+            Members asked UniBridge to reconsider this revoked domain. Nothing was created; an administrator decides.
+          </Banner>
+        ) : null}
       </div>
 
       <Actions domain={domain} role={role} run={stepUp.run} />

@@ -23,7 +23,11 @@ from app.models.university import Major
 from app.models.user import User
 from app.schemas.membership import MembershipOut
 from app.schemas.memberships import MembershipCreate, MembershipUpdate
-from app.services.membership_reads import membership_load_options, to_membership_out
+from app.services.membership_reads import (
+    membership_load_options,
+    to_membership_out,
+    verification_explanations,
+)
 from app.services.universities import UniversityNotFoundError, get_visible_university
 from app.services.user_summaries import RELATIONSHIP_PRIORITY
 
@@ -60,7 +64,9 @@ async def get_membership_out(
     )
     if membership is None:
         raise MembershipNotFoundError()
-    return to_membership_out(membership, datetime.now(UTC))
+    now = datetime.now(UTC)
+    explained = await verification_explanations(db, [membership], now)
+    return to_membership_out(membership, now, explained.get(membership.id))
 
 
 async def _validate_majors(db: AsyncSession, *major_ids: uuid.UUID | None) -> None:

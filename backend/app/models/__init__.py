@@ -41,6 +41,7 @@ from app.models.safety import (
 from app.models.saved import SavedAnswer, SavedProfile, SavedQuestion, SavedUniversity
 from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import AuthToken, User, UserActivityDay, UserPreferences, UserSession
+from app.models.verification_controls import VerificationControlEvent
 
 __all__ = [
     "Answer",
@@ -93,5 +94,6 @@ __all__ = [
     "UserPreferences",
     "UserSession",
     "UserSkill",
+    "VerificationControlEvent",
     "VerificationRequest",
 ]

@@ -58,6 +58,7 @@ from app.models.domains import (
 )
 from app.models.membership import MembershipVerification, UniversityMembership
 from app.models.user import User
+from app.services import verification_notices
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
 from app.services.identity import domain_matches
@@ -309,6 +310,28 @@ async def live_domain(db: AsyncSession, name: str) -> EmailDomain | None:
     )
 
 
+async def unresolved_revocation(db: AsyncSession, name: str) -> EmailDomain | None:
+    """D4c-2: the revoked record when the most recent record for ``name`` was revoked and nothing
+    live has replaced it. Such a name comes back only through an administrator's audited
+    reconsideration (``reconsider_domain``); the database enforces the same rule on insert."""
+    if await live_domain(db, name) is not None:
+        return None
+    latest = await db.scalar(
+        select(EmailDomain)
+        .where(EmailDomain.domain == name)
+        .order_by(EmailDomain.created_at.desc(), EmailDomain.id.desc())
+        .limit(1)
+    )
+    return latest if latest is not None and latest.status is EmailDomainStatus.REVOKED else None
+
+
+def _revoked(name: str) -> ConflictError:
+    return ConflictError(
+        f"{name} was revoked. An administrator must reconsider it before it can be reviewed again.",
+        code="domain_revoked",
+    )
+
+
 async def discover_domain(
     db: AsyncSession,
     raw: str,
@@ -325,6 +348,8 @@ async def discover_domain(
     name = normalize_domain(raw)
     _assert_not_blocked(name)
     domain = await live_domain(db, name)
+    if domain is None and await unresolved_revocation(db, name) is not None:
+        raise _revoked(name)
     if domain is None:
         domain = EmailDomain(
             domain=name,
@@ -435,6 +460,7 @@ async def approve_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> 
     await _set_status(db, domain, EmailDomainStatus.APPROVED, actor, DomainEventType.APPROVED)
     for university_id in await _approved_association_ids(db, domain):
         await restore_historical_verifications(db, domain, university_id, actor)
+    await verification_notices.domain_now_accepted(db, domain)
 
 
 async def reject_domain(
@@ -498,6 +524,78 @@ async def revoke_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
         reason=_reason(reason),
     )
     return await _suspend(db, domain, None, VerificationStateReason.DOMAIN_REVOKED, actor)
+
+
+async def reconsider_domain(
+    db: AsyncSession, revoked: EmailDomain, actor: User, reason: str
+) -> EmailDomain:
+    """D4c-2: an administrator reopens a revoked name for review. A **new** record starts
+    ``pending_review`` with no evidence (approval needs fresh qualifying evidence) and no approved
+    link; the revoked record and its history stay as they are. Open member requests for the old
+    record move to the new one and their institutions get proposed links. Suspended
+    verifications are never restored by this (an administrator restores them one by one)."""
+    _require_staff(actor, admin=True)
+    text = _reason(reason)
+    current = await unresolved_revocation(db, revoked.domain)
+    if (
+        revoked.status is not EmailDomainStatus.REVOKED
+        or current is None
+        or current.id != revoked.id
+    ):
+        raise ConflictError(
+            "Only the most recent, revoked record of a domain can be reconsidered.",
+            code="domain_state_conflict",
+        )
+    await act_as(db, actor)
+    domain = EmailDomain(
+        domain=revoked.domain,
+        status=EmailDomainStatus.PENDING_REVIEW,
+        source=EmailDomainSource.STAFF,
+        status_changed_at=datetime.now(UTC),
+        status_changed_by_id=actor.id,
+    )
+    db.add(domain)
+    await db.flush()  # the database refuses this unless the acting role is admin
+    await _event(
+        db,
+        revoked,
+        DomainEventType.RECONSIDERED,
+        actor,
+        reason=f"Reconsideration opened as a new record ({domain.id}): {text}"[:1000],
+    )
+    await _event(
+        db,
+        domain,
+        DomainEventType.RECONSIDERED,
+        actor,
+        to_status=domain.status.value,
+        reason=f"Reconsideration of revoked record {revoked.id}: {text}"[:1000],
+    )
+    requests = (
+        await db.scalars(
+            select(DomainRequest)
+            .where(
+                DomainRequest.email_domain_id == revoked.id,
+                DomainRequest.status == DomainRequestStatus.OPEN,
+            )
+            .with_for_update()
+        )
+    ).all()
+    for university_id in sorted({r.university_id for r in requests}):
+        await propose_association(db, domain, university_id)
+    for request in requests:
+        request.email_domain_id = domain.id
+    await db.flush()
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        actor_role=actor.role.value,
+        action="email_domain.reconsidered",
+        target_type="email_domain",
+        target_id=domain.id,
+        details={"domain": domain.domain, "revoked_id": str(revoked.id), "reason": text},
+    )
+    return domain
 
 
 def _reason(reason: str) -> str:
@@ -602,7 +700,9 @@ async def approve_association(
         to_status=DomainAssociationStatus.APPROVED.value,
     )
     if domain.status is EmailDomainStatus.APPROVED:
-        return await restore_historical_verifications(db, domain, university_id, actor)
+        outcome = await restore_historical_verifications(db, domain, university_id, actor)
+        await verification_notices.domain_now_accepted(db, domain, [university_id])
+        return outcome
     return (0, 0)
 
 
@@ -808,6 +908,8 @@ async def approve_demo_fixture(
     name = normalize_domain(raw)
     domain = await live_domain(db, name)
     now = datetime.now(UTC)
+    if domain is None and await unresolved_revocation(db, name) is not None:
+        raise _revoked(name)
     if domain is None:
         domain = EmailDomain(
             domain=name,
@@ -982,6 +1084,14 @@ async def restore_historical_verifications(
         membership.verification_state = VerificationState.TRUSTED
         membership.verification_scope = scope
         restored += 1
+        if membership.current_verification_id == record.id:
+            await verification_notices.verification_restored(
+                db,
+                user_id=record.user_id,
+                membership_id=record.membership_id,
+                university_id=record.university_id,
+                domain=record.domain,
+            )
     await db.flush()
     if restored or fresh:
         await _event(
@@ -1031,12 +1141,29 @@ async def _suspend(
         )
     )
     if ids:
-        await db.execute(
-            update(UniversityMembership)
-            .where(UniversityMembership.current_verification_id.in_(ids))
-            .values(verification_state=VerificationState.SUSPENDED)
-            .execution_options(synchronize_session=False)
-        )
+        paused = (
+            await db.execute(
+                update(UniversityMembership)
+                .where(UniversityMembership.current_verification_id.in_(ids))
+                .values(verification_state=VerificationState.SUSPENDED)
+                .returning(
+                    UniversityMembership.user_id,
+                    UniversityMembership.id,
+                    UniversityMembership.university_id,
+                    UniversityMembership.verified_domain,
+                )
+                .execution_options(synchronize_session=False)
+            )
+        ).all()
+        # D4-11: each member whose current claim was paused is told (nothing about why).
+        for user_id, membership_id, member_university_id, verified_domain in paused:
+            await verification_notices.verification_suspended(
+                db,
+                user_id=user_id,
+                membership_id=membership_id,
+                university_id=member_university_id,
+                domain=verified_domain or domain.domain,
+            )
     await _event(
         db,
         domain,
@@ -1106,6 +1233,14 @@ async def restore_verification(
     await _event(
         db, domain, DomainEventType.VERIFICATION_RESTORED, actor, university_id=record.university_id
     )
+    if membership.current_verification_id == record.id:
+        await verification_notices.verification_restored(
+            db,
+            user_id=record.user_id,
+            membership_id=record.membership_id,
+            university_id=record.university_id,
+            domain=record.domain,
+        )
 
 
 async def clear_verification(
@@ -1129,6 +1264,14 @@ async def clear_verification(
     record.state_changed_by_id = actor.id
     membership = await db.get(UniversityMembership, record.membership_id, with_for_update=True)
     if membership is not None and membership.current_verification_id == record.id:
+        # D4c-5: a neutral notice with guidance, never the reason or the evidence.
+        await verification_notices.verification_cleared(
+            db,
+            user_id=record.user_id,
+            membership_id=record.membership_id,
+            university_id=record.university_id,
+            domain=record.domain,
+        )
         membership.verified_at = None
         membership.verification_expires_at = None
         membership.verification_method = None
@@ -1173,6 +1316,16 @@ async def request_domain(
     if existing is not None:
         return existing
     domain = await live_domain(db, name)
+    revoked = await unresolved_revocation(db, name) if domain is None else None
+    if revoked is not None:
+        # D4c-2: no new candidate over a revocation. The request is kept against the revoked
+        # record, where staff see it as a request to reconsider; nothing else changes.
+        request = DomainRequest(
+            user_id=user.id, university_id=university_id, domain=name, email_domain_id=revoked.id
+        )
+        db.add(request)
+        await db.flush()
+        return request
     if domain is None:
         domain = await discover_domain(
             db, name, source=EmailDomainSource.MEMBER_REQUEST, university_id=university_id
@@ -1203,6 +1356,8 @@ async def decide_domain_request(
     request.decided_at = datetime.now(UTC)
     request.decided_by_id = actor.id
     await db.flush()
+    if not accepted:
+        await verification_notices.requests_declined(db, [request])
     await record_audit(
         db,
         actor_id=actor.id,

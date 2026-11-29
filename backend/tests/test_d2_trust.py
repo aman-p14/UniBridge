@@ -362,7 +362,17 @@ async def test_revoking_a_domain_suspends_its_verifications_everywhere(db: Async
     # Restoring needs an approved domain again; the revoked record is final.
     with pytest.raises(ConflictError, match="verify again"):
         await domains.restore_verification(db, record, staff)
-    await approve(db, staff, uni)  # re-reviewed as a new record, with new evidence
+    # D4c-2: the revoked name comes back only through an administrator's reconsideration, as a
+    # new record with new evidence; approving it doesn't restore anyone by itself.
+    with pytest.raises(ConflictError, match="must reconsider"):
+        await reviewed_domain(db, staff, "college.edu", uni)
+    fresh = await domains.reconsider_domain(db, domain, staff, "Mail system replaced")
+    await domains.propose_association(db, fresh, uni.id, actor=staff)
+    await evidence(db, staff, fresh, university=uni)
+    await domains.approve_domain(db, fresh, staff)
+    await domains.approve_association(db, fresh, uni.id, staff)
+    await db.refresh(membership)
+    assert membership.verification_state is VerificationState.SUSPENDED
     await domains.restore_verification(db, record, staff)
     assert membership.verification_state is VerificationState.TRUSTED
     assert record.state_reason is VerificationStateReason.STAFF_RESTORED
@@ -463,7 +473,11 @@ async def test_my_affiliations_keep_their_shape_for_a_pending_claim(
     body = (await client.get(f"{API}/memberships")).json()
     item = body[0] if isinstance(body, list) else body["items"][0]
     assert item["verification_status"] == "unverified"
-    assert "verification_state" not in item and "verification_scope" not in item
+    # The internal trust state never leaves the server. D4-1/D4c added ``verification_scope``
+    # and ``verification_detail``: a pending claim has no scope and says it's being reviewed.
+    assert "verification_state" not in item
+    assert item["verification_scope"] is None
+    assert item["verification_detail"] == "pending_review"
 
 
 async def test_an_unapproved_domain_is_refused_at_start(

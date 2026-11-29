@@ -2141,6 +2141,100 @@
         }
       }
     },
+    "/api/v1/domain-requests": {
+      "post": {
+        "tags": [
+          "memberships"
+        ],
+        "summary": "Ask UniBridge to review my school's email domain",
+        "description": "The domain only (never an address). Needs an affiliation with the institution, verified\nor not. Always ``202 {\"status\": \"received\"}``, whatever the domain's review state; it never\ngrants verification. Rate-limited per member and per network.",
+        "operationId": "request_domain_review_api_v1_domain_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainReviewReceived"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/verification/availability": {
+      "get": {
+        "tags": [
+          "memberships"
+        ],
+        "summary": "Whether school-email verification is available right now",
+        "description": "Lets the app say \"paused\" up front instead of after the member types an address.",
+        "operationId": "verification_availability_api_v1_verification_availability_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationAvailability"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/me": {
       "get": {
         "tags": [
@@ -8406,6 +8500,70 @@
         }
       }
     },
+    "/api/v1/admin/email-domains/{domain_id}/reconsider": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Reconsider a revoked domain as a new record",
+        "description": "D4c-2. Administrators only, after step-up, with a reason. Creates a new record under\nreview (no evidence, no approved link) and keeps the revoked record and its history. Approval\nneeds fresh qualifying evidence; suspended verifications are never restored by this.",
+        "operationId": "reconsider_email_domain_api_v1_admin_email_domains__domain_id__reconsider_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/institutions": {
       "get": {
         "tags": [
@@ -9034,6 +9192,97 @@
           }
         }
       }
+    },
+    "/api/v1/admin/verification-switch": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Whether new school-email verifications are stopped",
+        "operationId": "get_verification_switch_api_v1_admin_verification_switch_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationSwitchOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Stop or resume new school-email verifications",
+        "description": "Administrators only, after step-up. Stops new code requests and confirmations of pending\ncodes; never touches existing verifications or staff review, revocation and suspension.",
+        "operationId": "set_verification_switch_api_v1_admin_verification_switch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationSwitchUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationSwitchOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9185,6 +9434,32 @@
               }
             ],
             "title": "Verified At"
+          },
+          "verification_scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "institution",
+                  "shared"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Scope"
+          },
+          "shared_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Group Name"
           }
         },
         "type": "object",
@@ -10781,7 +11056,8 @@
           "verifications_suspended",
           "verifications_restored",
           "verification_restored",
-          "verification_cleared"
+          "verification_cleared",
+          "reconsidered"
         ],
         "title": "DomainEventType"
       },
@@ -10976,6 +11252,11 @@
               }
             ]
           },
+          "reconsideration": {
+            "type": "boolean",
+            "title": "Reconsideration",
+            "default": false
+          },
           "requests": {
             "anyOf": [
               {
@@ -11022,6 +11303,41 @@
           "withdrawn"
         ],
         "title": "DomainRequestStatus"
+      },
+      "DomainReviewReceived": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "received",
+            "title": "Status",
+            "default": "received"
+          }
+        },
+        "type": "object",
+        "title": "DomainReviewReceived",
+        "description": "The same answer whatever the domain's review state (D4c-4)."
+      },
+      "DomainReviewRequest": {
+        "properties": {
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "domain": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Domain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "university_id",
+          "domain"
+        ],
+        "title": "DomainReviewRequest",
+        "description": "D4c-1: \"please review my school's email domain\". The **domain only**: clients extract it\nfrom an address before sending, and the server refuses anything that still looks like one."
       },
       "EmailDomainCheck": {
         "properties": {
@@ -12319,6 +12635,46 @@
             ],
             "title": "Verification Expires At"
           },
+          "verification_detail": {
+            "$ref": "#/components/schemas/VerificationDetail",
+            "default": "unverified"
+          },
+          "verification_detail_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationStateReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification_scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "institution",
+                  "shared"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Scope"
+          },
+          "shared_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Group Name"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12907,7 +13263,11 @@
           "verification_completed",
           "security_alert",
           "moderation_notice",
-          "report_received"
+          "report_received",
+          "domain_request_decided",
+          "verification_suspended",
+          "verification_restored",
+          "verification_cleared"
         ],
         "title": "NotificationType"
       },
@@ -17291,6 +17651,20 @@
         "title": "UserSummary",
         "description": "Minimal, privacy-safe representation of a member for authenticated surfaces.\n\n``masked`` = the member is unavailable to this viewer (blocked, suspended or hidden); render\nthe placeholder name without a profile link."
       },
+      "VerificationAvailability": {
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "title": "VerificationAvailability",
+        "description": "Whether members can start or confirm a school-email verification right now (D4c-2)."
+      },
       "VerificationConfirm": {
         "properties": {
           "token": {
@@ -17334,6 +17708,19 @@
         "type": "object",
         "title": "VerificationConfirm",
         "description": "Either the emailed link ``token``, or ``verification_id`` plus the 6-digit ``code``."
+      },
+      "VerificationDetail": {
+        "type": "string",
+        "enum": [
+          "verified",
+          "expired",
+          "pending_review",
+          "suspended",
+          "needs_reverification",
+          "unverified"
+        ],
+        "title": "VerificationDetail",
+        "description": "The owner's explanation of their own claim (D4c, ``MembershipOut.verification_detail``).\n``verification_status`` keeps its three values; this says *why* a claim isn't trusted."
       },
       "VerificationEmailRequest": {
         "properties": {
@@ -17497,6 +17884,90 @@
         ],
         "title": "VerificationStatus",
         "description": "Derived (never stored): computed from membership verification timestamps."
+      },
+      "VerificationSwitchOut": {
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          },
+          "forced": {
+            "type": "boolean",
+            "title": "Forced"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Role"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused",
+          "forced"
+        ],
+        "title": "VerificationSwitchOut",
+        "description": "The school-email verification switch (D4c-2). ``forced``: the environment override is\nholding verification off, whatever the administrators' setting says."
+      },
+      "VerificationSwitchUpdate": {
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused",
+          "reason"
+        ],
+        "title": "VerificationSwitchUpdate"
       },
       "ViewerContext": {
         "properties": {

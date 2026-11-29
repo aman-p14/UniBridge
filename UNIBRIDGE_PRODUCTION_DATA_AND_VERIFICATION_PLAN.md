@@ -360,6 +360,21 @@ Approved decisions D2-1 to D2-8 (2026-11-28). The implementation, migration safe
 - [ ] Decide what additional protection privileged trust-changing operations need. Options include a separate privileged role or `SECURITY DEFINER` functions for trust decisions, signed decision records, and alerting on trust changes outside the API.
 - [ ] Keep the launch-gate checks for persistent authorization-setting defaults (D4a) passing in staging and production.
 
+### Required before public verification is enabled: linearize confirmations with the switch and revocations (from the D4c review)
+
+**Not optional.** D4c checks the verification switch and the domain's approval when a confirmation starts, but doesn't lock against concurrent changes. A confirmation already in progress when an administrator pauses verification, or revokes the domain or link, can still commit a trusted claim a few milliseconds later.
+
+**Desired behavior:** every outcome must equal some serial order of the operations:
+- **Pause first:** the confirmation is refused and no claim is created.
+- **Revocation first:** the confirmation is refused (domain not accepted) and no trusted claim is created.
+- **Confirmation first:** the claim is created, a later pause leaves it untouched, and a later revocation suspends it.
+
+**Mechanism to implement and test:**
+- [ ] The switch is one serialization point. Starting and confirming take a transaction-scoped *shared* advisory lock on a fixed key, then read the switch. A switch change takes the *exclusive* lock before writing.
+- [ ] A confirmation re-checks domain and link approval **after** taking `FOR SHARE` locks on the domain and association rows. Revoke, retire and link revoke already take `FOR UPDATE`. Under READ COMMITTED the confirmation then waits for an in-flight revocation and sees its result.
+- [ ] Concurrency tests on PostgreSQL 16 and 18 with two connections, covering each interleaving (pause vs confirm, revoke vs confirm, link revoke vs confirm, retire vs confirm), asserting the serial outcomes above.
+- [ ] A launch-gate check that verification starts paused in a fresh staging or production environment until this is done.
+
 
 - [ ] D1 to D5 are merged and pass CI on GitHub Actions. CI has **not run yet** (B-7).
 - [ ] `python -m app.scripts.check_production_data` exits 0 against production and staging, and the readiness probe is 200 there.

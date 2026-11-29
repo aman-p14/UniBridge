@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, EyeOff, GraduationCap, MailCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { BadgeCheck, EyeOff, GraduationCap, Info, MailCheck, Pencil, Plus, Send, Star, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -32,12 +32,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { useUniversityBySlug } from "@/hooks/use-catalog";
 import { useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
-import { errorMessage } from "@/lib/api/errors";
+import { errorMessage, isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/query-keys";
 import type { MajorRef, MembershipOut, MembershipRelationship, VerificationStarted } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { label, RELATIONSHIP_DESCRIPTIONS, RELATIONSHIP_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+import { canStartVerification, domainFromAddress, explainVerification } from "@/lib/verification";
 
 const EXPERIENCED = new Set<string>(["enrolled", "alumni"]);
 const MAX_MEMBERSHIPS = 25; // MAX_MEMBERSHIPS_PER_USER in backend/app/services/memberships.py
@@ -217,7 +219,64 @@ function MembershipDialog({
   );
 }
 
-/** Two steps: send a code to a university address, then enter it (or open the emailed link). */
+/** Asking UniBridge to review a domain it doesn't accept yet (D4c-1). Sends the domain only. */
+function ReviewRequestPanel({
+  membership,
+  domain,
+  onTryAnother,
+}: {
+  membership: MembershipOut;
+  domain: string;
+  onTryAnother: () => void;
+}) {
+  const school = membership.university.short_name || membership.university.name;
+  const ask = useMutation({
+    mutationFn: () =>
+      unwrap(api.POST("/api/v1/domain-requests", { body: { university_id: membership.university.id, domain } })),
+  });
+  return (
+    <div className="min-w-0 space-y-4">
+      <div role="status" className="min-w-0 space-y-2 rounded-lg border border-info/30 bg-info/8 px-3 py-3 text-sm">
+        {ask.isSuccess ? (
+          <p>
+            Thanks. We&apos;ll let you know if <span className="font-mono [overflow-wrap:anywhere]">{domain}</span> is accepted
+            for {school}.
+          </p>
+        ) : (
+          <>
+            <p className="font-medium">
+              We can&apos;t verify <span className="font-mono [overflow-wrap:anywhere]">{domain}</span> addresses for {school}{" "}
+              yet.
+            </p>
+            <p className="text-muted-foreground">
+              You can ask us to review this domain. We send the domain only; we don&apos;t keep your address. A request
+              doesn&apos;t verify you.
+            </p>
+          </>
+        )}
+      </div>
+      <FormError message={ask.isError ? errorMessage(ask.error) : undefined} />
+      <DialogFooter className="sm:flex-wrap sm:justify-between">
+        <Button type="button" variant="ghost" onClick={onTryAnother}>
+          Try another address
+        </Button>
+        {!ask.isSuccess ? (
+          <Button type="button" className="sm:ml-auto" onClick={() => ask.mutate()} disabled={ask.isPending}>
+            {ask.isPending ? <Spinner /> : <Send />} Ask UniBridge to review this domain
+          </Button>
+        ) : null}
+      </DialogFooter>
+    </div>
+  );
+}
+
+const PAUSED_COPY = "Verifying school emails is paused for now. Your existing verification isn't affected. Please try again later.";
+
+function isPaused(error: unknown): boolean {
+  return isApiError(error) && error.code === "verification_paused";
+}
+
+/** Two steps: send a code to a school address, then enter it (or open the emailed link). */
 function VerifyDialog({
   membership,
   open,
@@ -230,9 +289,16 @@ function VerifyDialog({
   const invalidate = useInvalidateMemberships();
   const university = useUniversityBySlug(open ? membership.university.slug : null);
   const domains = university.data?.accepted_email_domains ?? [];
+  const availability = useQuery({
+    queryKey: qk.verificationAvailability,
+    queryFn: () => unwrap(api.GET("/api/v1/verification/availability")),
+    enabled: open,
+    staleTime: 0,
+  });
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [started, setStarted] = useState<VerificationStarted | null>(null);
+  const [reviewDomain, setReviewDomain] = useState<string | null>(null);
   const send = useMutation({
     mutationFn: () =>
       unwrap(
@@ -245,28 +311,50 @@ function VerifyDialog({
       setStarted(result);
       setCode("");
     },
+    onError: (error) => {
+      // D4c-1: offer a review only for a domain the server says can be reviewed; the domain is
+      // taken from the typed address here, and only the domain is ever sent.
+      const details = isApiError(error) ? (error.details as { can_request_review?: boolean } | null) : null;
+      if (isApiError(error) && error.code === "domain_not_accepted" && details?.can_request_review) {
+        setReviewDomain(domainFromAddress(email));
+      }
+    },
   });
   const confirm = useMutation({
     mutationFn: () =>
       unwrap(api.POST("/api/v1/verifications/confirm", { body: { verification_id: started!.verification_id, code: code.trim() } })),
     onSuccess: (verified) => {
       invalidate();
-      toast.success(`Verified ${verified.verified_domain ?? "university"} email.`);
+      toast.success(`Verified ${verified.verified_domain ?? "school"} email.`);
       onOpenChange(false);
     },
   });
+  const paused = availability.data?.paused === true || isPaused(send.error) || isPaused(confirm.error);
+  const school = membership.university.short_name || membership.university.name;
+
+  function tryAnother() {
+    setReviewDomain(null);
+    setEmail("");
+    send.reset();
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Verify your {membership.university.short_name || membership.university.name} email</DialogTitle>
+          <DialogTitle>Verify your {school} email</DialogTitle>
           <DialogDescription>
             We only record that you confirmed an address at the school&apos;s email domain. That shows you receive email
             there; it doesn&apos;t confirm enrollment or graduation. The address itself is never stored or shown.
           </DialogDescription>
         </DialogHeader>
-        {!started ? (
+        {paused ? (
+          <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-3 text-sm">
+            {PAUSED_COPY}
+          </p>
+        ) : reviewDomain ? (
+          <ReviewRequestPanel membership={membership} domain={reviewDomain} onTryAnother={tryAnother} />
+        ) : !started ? (
           <form
             noValidate
             className="space-y-4"
@@ -284,13 +372,13 @@ function VerifyDialog({
                 value={email}
                 maxLength={320}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder={domains[0] ? `you@${domains[0]}` : "you@university.edu"}
+                placeholder={domains[0] ? `you@${domains[0]}` : "you@college.edu"}
               />
               {domains.length > 0 ? <FieldDescription>Accepted: {domains.join(", ")}</FieldDescription> : null}
             </Field>
             <FormError message={send.isError ? errorMessage(send.error) : undefined} />
             <DialogFooter>
-              <Button type="submit" disabled={send.isPending || !email.trim()}>
+              <Button type="submit" disabled={send.isPending || !email.trim() || availability.isLoading}>
                 {send.isPending ? <Spinner /> : <MailCheck />} Send code
               </Button>
             </DialogFooter>
@@ -336,6 +424,24 @@ function VerifyDialog({
   );
 }
 
+/** The member's own explanation of a claim (D4c): paused, being reviewed, verify again, shared. */
+function VerificationNote({ membership }: { membership: MembershipOut }) {
+  const note = explainVerification(membership);
+  if (!note) return null;
+  const Icon = note.tone === "warning" ? TriangleAlert : Info;
+  return (
+    <p
+      className={cn(
+        "flex items-start gap-2 rounded-lg border px-3 py-2 text-sm",
+        note.tone === "warning" ? "border-warning/40 bg-warning/10" : "border-info/30 bg-info/8",
+      )}
+    >
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>{note.text}</span>
+    </p>
+  );
+}
+
 function MembershipCard({ membership, existingUniversityIds }: { membership: MembershipOut; existingUniversityIds: string[] }) {
   const { data: me } = useMe();
   const invalidate = useInvalidateMemberships();
@@ -370,6 +476,7 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
     },
   });
   const verified = membership.verification_status === "verified";
+  const canVerify = canStartVerification(membership.verification_detail);
   const experienced = EXPERIENCED.has(membership.relationship);
   return (
     <Card>
@@ -412,8 +519,9 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
             <span className="text-muted-foreground">Renew by {formatDate(membership.verification_expires_at)}</span>
           ) : null}
         </div>
+        <VerificationNote membership={membership} />
         <div className="flex flex-wrap gap-2">
-          {!verified ? (
+          {canVerify ? (
             <Button
               size="sm"
               variant={experienced ? "default" : "outline"}
@@ -421,7 +529,12 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
               title={me?.email_verified ? undefined : "Confirm your account email first"}
               onClick={() => setVerifying(true)}
             >
-              <MailCheck /> {membership.verification_status === "expired" ? "Renew verification" : "Verify school email"}
+              <MailCheck />{" "}
+              {membership.verification_detail === "expired"
+                ? "Renew verification"
+                : membership.verification_detail === "needs_reverification"
+                  ? "Verify again"
+                  : "Verify school email"}
             </Button>
           ) : null}
           {!membership.is_primary ? (
@@ -433,8 +546,8 @@ function MembershipCard({ membership, existingUniversityIds }: { membership: Mem
             <Trash2 /> Remove
           </Button>
         </div>
-        {!verified && !me?.email_verified ? (
-          <p className="text-xs text-muted-foreground">Confirm your account email before verifying a university address.</p>
+        {canVerify && !me?.email_verified ? (
+          <p className="text-xs text-muted-foreground">Confirm your account email before verifying a school address.</p>
         ) : null}
       </CardContent>
       {editing ? (

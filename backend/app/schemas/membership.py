@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from app.core.enums import MembershipRelationship, VerificationStatus
+from app.core.enums import (
+    MembershipRelationship,
+    VerificationDetail,
+    VerificationStateReason,
+    VerificationStatus,
+)
 from app.schemas.common import APIModel
 from app.schemas.refs import MajorRef, UniversityRef
 
@@ -28,5 +34,11 @@ class MembershipOut(APIModel):
     verified_at: datetime | None = None
     verified_domain: str | None = None
     verification_expires_at: datetime | None = None
+    # D4c (owner only): why the claim is or isn't trusted. ``verification_status`` keeps its
+    # three values for compatibility; these say "paused", "being reviewed", "verify again".
+    verification_detail: VerificationDetail = VerificationDetail.UNVERIFIED
+    verification_detail_reason: VerificationStateReason | None = None
+    verification_scope: Literal["institution", "shared"] | None = None
+    shared_group_name: str | None = None
     created_at: datetime
     updated_at: datetime

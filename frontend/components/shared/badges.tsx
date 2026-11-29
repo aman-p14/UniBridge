@@ -15,6 +15,10 @@ export interface AffiliationLike {
   verification_current?: boolean;
   verified_domain?: string | null;
   verified_at?: string | null;
+  /** D4c-3: "shared" = a district- or system-wide domain (proves the mailbox, not the campus). */
+  verification_scope?: "institution" | "shared" | null;
+  /** Named only when the server has it from authoritative data. */
+  shared_group_name?: string | null;
 }
 
 /**
@@ -64,11 +68,16 @@ export function VerificationBadge({
   }
   const when = affiliation.verified_at ? formatMonthYear(affiliation.verified_at) : null;
   const past = affiliation.verification_current === false;
+  const shared = affiliation.verification_scope === "shared";
+  const group = shared ? affiliation.shared_group_name : null;
+  const sharedText = shared ? (group ? ` (shared by ${group})` : " (shared)") : "";
   const badge = (
     <Badge variant="success" className={fit} tabIndex={focusable}>
       <BadgeCheck aria-hidden="true" />
       <span className={text}>
-        {compact ? "Verified email" : `Verified ${affiliation.verified_domain} email${when ? ` · ${when}` : ""}`}
+        {compact
+          ? `Verified email${shared ? " (shared)" : ""}`
+          : `Verified ${affiliation.verified_domain} email${sharedText}${when ? ` · ${when}` : ""}`}
       </span>
     </Badge>
   );
@@ -78,8 +87,11 @@ export function VerificationBadge({
       <TooltipTrigger asChild>{badge}</TooltipTrigger>
       <TooltipContent className="max-w-72">
         {past ? "Confirmed" : "This member confirmed"} access to a {affiliation.verified_domain} email
-        address{when ? ` in ${when}` : ""}. That doesn’t confirm enrollment or graduation, and UniBridge isn’t
-        affiliated with or endorsed by {school}.
+        address{when ? ` in ${when}` : ""}.{" "}
+        {shared
+          ? `That address is shared ${group ? `by ${group}` : "across a district or system"}, so it doesn’t show which campus they attend; the ${school} affiliation is self-reported. `
+          : ""}
+        That doesn’t confirm enrollment or graduation, and UniBridge isn’t affiliated with or endorsed by {school}.
       </TooltipContent>
     </Tooltip>
   );

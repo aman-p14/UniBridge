@@ -3,16 +3,27 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.membership import UniversityMembership
+from app.core.enums import (
+    VerificationDetail,
+    VerificationRecordState,
+    VerificationScope,
+    VerificationState,
+    VerificationStateReason,
+    VerificationStatus,
+)
+from app.models.membership import MembershipVerification, UniversityMembership
 from app.schemas.membership import MembershipOut
 from app.schemas.refs import MajorRef, UniversityRef
 from app.services.user_summaries import RELATIONSHIP_PRIORITY
+from app.services.verification_groups import authoritative_group_names
 
 
 def membership_load_options() -> list:
@@ -24,11 +35,99 @@ def membership_load_options() -> list:
     ]
 
 
-def to_membership_out(
-    membership: UniversityMembership, now: datetime | None = None
-) -> MembershipOut:
-    """Serialize a membership loaded with ``membership_load_options()``."""
+@dataclass(frozen=True)
+class VerificationExplanation:
+    detail: VerificationDetail
+    reason: VerificationStateReason | None = None
+    scope: str | None = None  # "institution" | "shared"
+    group_name: str | None = None
+
+
+UNVERIFIED = VerificationExplanation(VerificationDetail.UNVERIFIED)
+
+
+async def verification_explanations(
+    db: AsyncSession, memberships: Sequence[UniversityMembership], now: datetime | None = None
+) -> dict[uuid.UUID, VerificationExplanation]:
+    """The owner's explanation of each claim (D4c). Reads the current verification record (and,
+    after staff cleared one, the cleared record) in one query; never another member's data."""
     now = now or datetime.now(UTC)
+    if not memberships:
+        return {}
+    ids = [m.id for m in memberships]
+    records = (
+        await db.scalars(
+            select(MembershipVerification)
+            .where(MembershipVerification.membership_id.in_(ids))
+            .order_by(
+                MembershipVerification.membership_id,
+                MembershipVerification.created_at.desc(),
+            )
+        )
+    ).all()
+    by_id = {r.id: r for r in records}
+    latest: dict[uuid.UUID, MembershipVerification] = {}
+    for record in records:
+        latest.setdefault(record.membership_id, record)  # newest first per membership
+    shared_groups = {
+        r.group_id for r in by_id.values() if r.scope is VerificationScope.SHARED and r.group_id
+    }
+    names = await authoritative_group_names(db, shared_groups)
+
+    result: dict[uuid.UUID, VerificationExplanation] = {}
+    for m in memberships:
+        current = by_id.get(m.current_verification_id) if m.current_verification_id else None
+        reason = current.state_reason if current else None
+        scope: str | None = None
+        group_name: str | None = None
+        if m.verification_scope in (VerificationScope.INSTITUTION, VerificationScope.SHARED):
+            scope = m.verification_scope.value
+        if m.verification_scope is VerificationScope.SHARED and current and current.group_id:
+            group_name = names.get(current.group_id)
+        match m.verification_state:
+            case VerificationState.TRUSTED:
+                status = m.verification_status(now)
+                detail = (
+                    VerificationDetail.VERIFIED
+                    if status is VerificationStatus.VERIFIED
+                    else VerificationDetail.EXPIRED
+                )
+                result[m.id] = VerificationExplanation(detail, reason, scope, group_name)
+            case VerificationState.PENDING_DOMAIN_REVIEW:
+                detail = (
+                    VerificationDetail.NEEDS_REVERIFICATION
+                    if reason is VerificationStateReason.NEEDS_FRESH_VERIFICATION
+                    else VerificationDetail.PENDING_REVIEW
+                )
+                result[m.id] = VerificationExplanation(detail, reason)
+            case VerificationState.SUSPENDED:
+                result[m.id] = VerificationExplanation(VerificationDetail.SUSPENDED, reason)
+            case _:
+                last = latest.get(m.id)
+                if last is not None and last.state is VerificationRecordState.CLEARED:
+                    result[m.id] = VerificationExplanation(
+                        VerificationDetail.NEEDS_REVERIFICATION, last.state_reason
+                    )
+                else:
+                    result[m.id] = UNVERIFIED
+    return result
+
+
+def to_membership_out(
+    membership: UniversityMembership,
+    now: datetime | None = None,
+    explanation: VerificationExplanation | None = None,
+) -> MembershipOut:
+    """Serialize a membership loaded with ``membership_load_options()``. Pass the
+    ``verification_explanations`` entry; without it the detail falls back to the status alone."""
+    now = now or datetime.now(UTC)
+    if explanation is None:
+        status = membership.verification_status(now)
+        explanation = (
+            VerificationExplanation(VerificationDetail(status.value))
+            if status is not VerificationStatus.UNVERIFIED
+            else UNVERIFIED
+        )
     return MembershipOut(
         id=membership.id,
         university=UniversityRef.model_validate(membership.university),
@@ -49,6 +148,10 @@ def to_membership_out(
         verified_at=membership.verified_at,
         verified_domain=membership.verified_domain,
         verification_expires_at=membership.verification_expires_at,
+        verification_detail=explanation.detail,
+        verification_detail_reason=explanation.reason,
+        verification_scope=explanation.scope,  # type: ignore[arg-type]
+        shared_group_name=explanation.group_name,
         created_at=membership.created_at,
         updated_at=membership.updated_at,
     )
@@ -79,4 +182,6 @@ async def list_user_memberships(db: AsyncSession, user_id: uuid.UUID) -> list[Un
 
 async def list_user_memberships_out(db: AsyncSession, user_id: uuid.UUID) -> list[MembershipOut]:
     now = datetime.now(UTC)
-    return [to_membership_out(m, now) for m in await list_user_memberships(db, user_id)]
+    memberships = await list_user_memberships(db, user_id)
+    explained = await verification_explanations(db, memberships, now)
+    return [to_membership_out(m, now, explained.get(m.id)) for m in memberships]
