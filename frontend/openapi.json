@@ -7967,7 +7967,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonBody"
+                "$ref": "#/components/schemas/RetireBody"
               }
             }
           }
@@ -8012,7 +8012,7 @@
           "admin: email domains"
         ],
         "summary": "Revoke a domain (step-up)",
-        "description": "Suspends every verification made through it, in the same transaction.",
+        "description": "Suspends every verification made through it, in the same transaction. Needs the exact\ndomain name typed back and a current impact preview (D4b-2); the server checks both.",
         "operationId": "revoke_email_domain_api_v1_admin_email_domains__domain_id__revoke_post",
         "parameters": [
           {
@@ -8031,7 +8031,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonBody"
+                "$ref": "#/components/schemas/RevokeBody"
               }
             }
           }
@@ -8367,7 +8367,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonBody"
+                "$ref": "#/components/schemas/RevokeBody"
               }
             }
           }
@@ -8379,6 +8379,105 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuspensionSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/institutions": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Find institutions, including unpublished drafts (staff)",
+        "description": "For linking domains to imported records before publication. The public directory never\nlists drafts; this staff-only search does, with minimal fields.",
+        "operationId": "search_staff_institutions_api_v1_admin_institutions_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "include_drafts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Drafts"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StaffInstitutionOut_"
                 }
               }
             }
@@ -10781,6 +10880,11 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "proposed_by_import": {
+            "type": "boolean",
+            "title": "Proposed By Import",
+            "default": false
           }
         },
         "type": "object",
@@ -11078,6 +11182,16 @@
           "dismissed_by_import": {
             "type": "boolean",
             "title": "Dismissed By Import"
+          },
+          "rediscovered": {
+            "type": "boolean",
+            "title": "Rediscovered",
+            "default": false
+          },
+          "previously_rejected": {
+            "type": "boolean",
+            "title": "Previously Rejected",
+            "default": false
           },
           "link_details": {
             "items": {
@@ -11599,13 +11713,18 @@
             },
             "type": "object",
             "title": "By Institution"
+          },
+          "preview_token": {
+            "type": "string",
+            "title": "Preview Token"
           }
         },
         "type": "object",
         "required": [
           "domain_id",
           "live_verifications",
-          "by_institution"
+          "by_institution",
+          "preview_token"
         ],
         "title": "ImpactOut",
         "description": "What retiring or revoking would touch (counts only)."
@@ -13233,6 +13352,15 @@
         "type": "object",
         "title": "OnboardingPreferences"
       },
+      "OperatingStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "merged"
+        ],
+        "title": "OperatingStatus"
+      },
       "OwnProfile": {
         "properties": {
           "user_id": {
@@ -13897,6 +14025,37 @@
           "offset"
         ],
         "title": "Page[SkillRef]"
+      },
+      "Page_StaffInstitutionOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffInstitutionOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[StaffInstitutionOut]"
       },
       "Page_StaffUserRef_": {
         "properties": {
@@ -14818,6 +14977,16 @@
         ],
         "title": "PublicProfile",
         "description": "Field allow-list for viewing a member. Only public affiliations; ``is_international``\nonly when true; ``courses`` is null when the owner's course visibility excludes you."
+      },
+      "PublicationStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "published",
+          "withdrawn"
+        ],
+        "title": "PublicationStatus",
+        "description": "Approval state of a directory record. Only ``published`` records can be active."
       },
       "QuestionCard": {
         "properties": {
@@ -15924,6 +16093,63 @@
         ],
         "title": "RestoreSummary"
       },
+      "RetireBody": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "preview_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "RetireBody"
+      },
+      "RevokeBody": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "confirm_domain": {
+            "type": "string",
+            "maxLength": 253,
+            "minLength": 1,
+            "title": "Confirm Domain"
+          },
+          "preview_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Preview Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "confirm_domain",
+          "preview_token"
+        ],
+        "title": "RevokeBody",
+        "description": "Revocation needs the exact domain name typed back and a current impact preview (D4b-2)."
+      },
       "RoleUpdate": {
         "properties": {
           "role": {
@@ -16069,6 +16295,67 @@
         "type": "object",
         "title": "StaffActor",
         "description": "Who performed a staff action (role snapshot at the time; survives account deletion)."
+      },
+      "StaffInstitutionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "ipeds_unitid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ipeds Unitid"
+          },
+          "publication_status": {
+            "$ref": "#/components/schemas/PublicationStatus"
+          },
+          "operating_status": {
+            "$ref": "#/components/schemas/OperatingStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "publication_status",
+          "operating_status"
+        ],
+        "title": "StaffInstitutionOut",
+        "description": "Staff institution search (D4b-3): includes unpublished drafts, minimal fields."
       },
       "StaffUserDetail": {
         "properties": {

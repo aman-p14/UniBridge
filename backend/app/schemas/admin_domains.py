@@ -19,6 +19,8 @@ from app.core.enums import (
     EmailDomainStatus,
     InstitutionGroupKind,
     MembershipRelationship,
+    OperatingStatus,
+    PublicationStatus,
     VerificationRecordState,
     VerificationStateReason,
 )
@@ -57,6 +59,8 @@ class DomainLinkOut(APIModel):
     approved_at: datetime | None = None
     ended_at: datetime | None = None
     created_at: datetime
+    # Proposed by an import (IPEDS website match) rather than by a staff member.
+    proposed_by_import: bool = False
 
 
 class EvidenceOut(APIModel):
@@ -95,6 +99,10 @@ class EmailDomainDetail(EmailDomainSummary):
     revoked_at: datetime | None = None
     import_run_id: uuid.UUID | None = None
     dismissed_by_import: bool
+    # Found again by a later import after an automatic dismissal (D4-10).
+    rediscovered: bool = False
+    # Rejected at some point in its history (including automatic dismissals).
+    previously_rejected: bool = False
     link_details: list[DomainLinkOut]
     evidence_items: list[EvidenceOut]
     events: list[DomainEventOut]
@@ -109,6 +117,9 @@ class ImpactOut(APIModel):
     university_id: uuid.UUID | None = None
     live_verifications: int
     by_institution: dict[str, int]
+    # Send with retire/revoke: refused as stale if the domain, its links or the affected
+    # verifications changed after this preview.
+    preview_token: str
 
 
 class DomainCreate(APIModel):
@@ -128,6 +139,31 @@ class EvidenceCreate(APIModel):
 
 class ReasonBody(APIModel):
     reason: Reason
+
+
+class RetireBody(APIModel):
+    reason: Reason
+    preview_token: Annotated[str | None, Field(max_length=128)] = None
+
+
+class RevokeBody(APIModel):
+    """Revocation needs the exact domain name typed back and a current impact preview (D4b-2)."""
+
+    reason: Reason
+    confirm_domain: Annotated[str, Field(min_length=1, max_length=253)]
+    preview_token: Annotated[str, Field(min_length=16, max_length=128)]
+
+
+class StaffInstitutionOut(APIModel):
+    """Staff institution search (D4b-3): includes unpublished drafts, minimal fields."""
+
+    id: uuid.UUID
+    name: str
+    city: str | None = None
+    state: str | None = None
+    ipeds_unitid: int | None = None
+    publication_status: PublicationStatus
+    operating_status: OperatingStatus
 
 
 class SubdomainsBody(APIModel):

@@ -184,3 +184,35 @@ export function grantRole(email: string, role: "moderator" | "admin" | "user") {
     { cwd: BACKEND_DIR, env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL }, stdio: "pipe" },
   );
 }
+
+/**
+ * Record "my school uses this domain" requests through the real service
+ * (`app.services.domains.request_domain`), against the E2E database only. Members get an API for
+ * this in D4c; until then the staff request queue is exercised with requests made this way.
+ */
+export function requestDomain(emails: string[], universityId: string, domain: string) {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to write to the development database.");
+  const script = `
+import asyncio, sys, uuid
+from sqlalchemy import select
+from app.db.session import get_engine, get_sessionmaker
+from app.models.user import User
+from app.services.domains import request_domain
+
+async def main():
+    university_id, domain, *emails = sys.argv[1:]
+    async with get_sessionmaker()() as db:
+        for email in emails:
+            user = await db.scalar(select(User).where(User.email == email))
+            await request_domain(db, user, uuid.UUID(university_id), domain)
+        await db.commit()
+    await get_engine().dispose()
+
+asyncio.run(main())
+`;
+  execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, universityId, domain, ...emails], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    stdio: "pipe",
+  });
+}

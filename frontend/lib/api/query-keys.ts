@@ -77,5 +77,12 @@ export const qk = {
     actions: (params: object) => ["admin", "actions", params] as const,
     catalog: ["admin", "catalog"] as const,
     audit: (params: object) => ["admin", "audit", params] as const,
+    domains: (params: object) => ["admin", "domains", "list", params] as const,
+    domain: (id: string) => ["admin", "domains", "detail", id] as const,
+    domainImpact: (id: string, universityId: string | null) => ["admin", "domains", "impact", id, universityId] as const,
+    domainRequests: (params: object) => ["admin", "domains", "requests", params] as const,
+    verificationReviews: (params: object) => ["admin", "domains", "reviews", params] as const,
+    institutionGroups: (params: object) => ["admin", "domains", "groups", params] as const,
+    staffInstitutions: (q: string) => ["admin", "institutions", q] as const,
   },
 } as const;

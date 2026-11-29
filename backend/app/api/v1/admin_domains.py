@@ -43,6 +43,9 @@ from app.schemas.admin_domains import (
     LinkCreate,
     ReasonBody,
     RestoreSummary,
+    RetireBody,
+    RevokeBody,
+    StaffInstitutionOut,
     SubdomainsBody,
     SuspensionSummary,
     VerificationReviewOut,
@@ -244,12 +247,12 @@ async def reopen_email_domain(
     summary="Retire a domain (step-up)",
 )
 async def retire_email_domain(
-    domain_id: uuid.UUID, data: ReasonBody, db: DbSession, admin: StepUpAdmin
+    domain_id: uuid.UUID, data: RetireBody, db: DbSession, admin: StepUpAdmin
 ) -> EmailDomainDetail:
     await _write_limit(admin)
-    await domains.retire_domain(
-        db, await views.get_domain(db, domain_id, lock=True), admin, data.reason
-    )
+    domain = await views.get_domain(db, domain_id, lock=True)
+    await views.assert_current_preview(db, domain_id, None, data.preview_token)
+    await domains.retire_domain(db, domain, admin, data.reason)
     await db.commit()
     return await views.domain_detail(db, domain_id)
 
@@ -260,13 +263,15 @@ async def retire_email_domain(
     summary="Revoke a domain (step-up)",
 )
 async def revoke_email_domain(
-    domain_id: uuid.UUID, data: ReasonBody, db: DbSession, admin: StepUpAdmin
+    domain_id: uuid.UUID, data: RevokeBody, db: DbSession, admin: StepUpAdmin
 ) -> SuspensionSummary:
-    """Suspends every verification made through it, in the same transaction."""
+    """Suspends every verification made through it, in the same transaction. Needs the exact
+    domain name typed back and a current impact preview (D4b-2); the server checks both."""
     await _write_limit(admin)
-    suspended = await domains.revoke_domain(
-        db, await views.get_domain(db, domain_id, lock=True), admin, data.reason
-    )
+    domain = await views.get_domain(db, domain_id, lock=True)
+    views.assert_confirmed(domain, data.confirm_domain)
+    await views.assert_current_preview(db, domain_id, None, data.preview_token)
+    suspended = await domains.revoke_domain(db, domain, admin, data.reason)
     await db.commit()
     return SuspensionSummary(suspended=suspended)
 
@@ -357,16 +362,37 @@ async def remove_domain_link(
 async def revoke_domain_link(
     domain_id: uuid.UUID,
     university_id: uuid.UUID,
-    data: ReasonBody,
+    data: RevokeBody,
     db: DbSession,
     admin: StepUpAdmin,
 ) -> SuspensionSummary:
     await _write_limit(admin)
-    suspended = await domains.revoke_association(
-        db, await views.get_domain(db, domain_id, lock=True), university_id, admin, data.reason
-    )
+    domain = await views.get_domain(db, domain_id, lock=True)
+    views.assert_confirmed(domain, data.confirm_domain)
+    await views.assert_current_preview(db, domain_id, university_id, data.preview_token)
+    suspended = await domains.revoke_association(db, domain, university_id, admin, data.reason)
     await db.commit()
     return SuspensionSummary(suspended=suspended)
+
+
+# --- Staff institution search (D4b-3) -----------------------------------------------------------
+
+
+@router.get(
+    "/admin/institutions",
+    response_model=Page[StaffInstitutionOut],
+    summary="Find institutions, including unpublished drafts (staff)",
+)
+async def search_staff_institutions(
+    db: DbSession,
+    staff: ModeratorUser,
+    params: PageParamsDep,
+    q: Q = None,
+    include_drafts: bool = True,
+) -> Page[StaffInstitutionOut]:
+    """For linking domains to imported records before publication. The public directory never
+    lists drafts; this staff-only search does, with minimal fields."""
+    return await views.search_institutions(db, params, q=q, include_drafts=include_drafts)
 
 
 # --- Member requests (aggregated, D4-12) ---------------------------------------------------------

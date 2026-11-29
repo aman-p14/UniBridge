@@ -349,6 +349,18 @@ Approved decisions D2-1 to D2-8 (2026-11-28). The implementation, migration safe
 
 ## 8. Launch-readiness requirements
 
+### Required pre-staging security task: database privilege separation (from the D4a review)
+
+**This is not optional polish.** It must be completed and tested before staging is provisioned.
+
+- [ ] Separate the schema-owner and migration credentials from the **runtime** database role.
+- [ ] The deployed runtime role is **not** a superuser, owns no schema objects, and has only the DML grants it needs (no `CREATE`, `ALTER`, `DROP`, `TRUNCATE` or `TRIGGER`).
+- [ ] Verify on PostgreSQL 16 that the runtime role **cannot** disable, drop or replace the security triggers and functions (lifecycle, evidence, append-only, acting role, read-only legacy table). It can only use them.
+- [ ] Review how `unibridge.actor_role` and `unibridge.audit_maintenance` could be forged by arbitrary SQL with the runtime credentials, and document the trust boundary: the triggers guard against application bugs, not against SQL-capable attackers.
+- [ ] Decide what additional protection privileged trust-changing operations need. Options include a separate privileged role or `SECURITY DEFINER` functions for trust decisions, signed decision records, and alerting on trust changes outside the API.
+- [ ] Keep the launch-gate checks for persistent authorization-setting defaults (D4a) passing in staging and production.
+
+
 - [ ] D1 to D5 are merged and pass CI on GitHub Actions. CI has **not run yet** (B-7).
 - [ ] `python -m app.scripts.check_production_data` exits 0 against production and staging, and the readiness probe is 200 there.
 - [ ] Demo seeding is refused in staging and production. D1 tests cover this; repeat the check in the real environments.
