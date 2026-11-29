@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, exists, select, update
+from sqlalchemy import and_, exists, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -47,6 +47,7 @@ from app.core.enums import (
     VerificationStateReason,
 )
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError
+from app.core.logging import get_request_id
 from app.models.domains import (
     DOMAIN_FORMAT,
     DomainRequest,
@@ -194,6 +195,14 @@ def _require_staff(actor: User | None, *, admin: bool = False) -> None:
         raise ForbiddenError("Only UniBridge staff can review email domains.")
 
 
+async def act_as(db: AsyncSession, actor: User | None, *, seed: bool = False) -> None:
+    """Tell the database who is deciding, for this transaction (D4-2). The triggers allow a trust
+    decision only for ``admin`` (or ``seed`` on a non-deployed connection). Taken from the
+    authenticated actor's stored role, never from request input."""
+    role = "seed" if seed else (actor.role.value if actor is not None else "system")
+    await db.execute(text("SELECT set_config('unibridge.actor_role', :role, true)"), {"role": role})
+
+
 async def _event(
     db: AsyncSession,
     domain: EmailDomain,
@@ -219,6 +228,7 @@ async def _event(
             affected_count=affected_count,
             actor_id=actor.id if actor is not None else None,
             actor_role=role,
+            request_id=get_request_id(),
         )
     )
     await record_audit(
@@ -247,10 +257,14 @@ async def _set_status(
     *,
     reason: str | None = None,
     actor_role: str | None = None,
+    dismissed_by_run: uuid.UUID | None = None,
 ) -> None:
     previous = domain.status
     now = datetime.now(UTC)
+    await act_as(db, actor, seed=actor_role == SEED_ROLE)
     domain.status = status
+    if dismissed_by_run is not None:  # written in the same update as the dismissal itself
+        domain.dismissed_by_import_run_id = dismissed_by_run
     domain.status_changed_at = now
     domain.status_changed_by_id = actor.id if actor else None
     if reason is not None:
@@ -423,9 +437,18 @@ async def approve_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> 
         await restore_historical_verifications(db, domain, university_id, actor)
 
 
-async def reject_domain(db: AsyncSession, domain: EmailDomain, actor: User, reason: str) -> None:
-    """Reject after review, or dismiss a never-reviewed candidate (D3-6), with a reason."""
-    _require_staff(actor)
+async def reject_domain(
+    db: AsyncSession,
+    domain: EmailDomain,
+    actor: User,
+    reason: str,
+    *,
+    dismissed_by_run: uuid.UUID | None = None,
+) -> None:
+    """Reject after review, or dismiss a never-reviewed candidate (D3-6), with a reason.
+    Administrators only (D4-2). Only an import rollback passes ``dismissed_by_run``: the mark of
+    an automatic dismissal that a later import may undo (D4-10)."""
+    _require_staff(actor, admin=True)
     _expect(domain, EmailDomainStatus.PENDING_REVIEW, EmailDomainStatus.DISCOVERED)
     await _set_status(
         db,
@@ -434,11 +457,15 @@ async def reject_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
         actor,
         DomainEventType.REJECTED,
         reason=_reason(reason),
+        dismissed_by_run=dismissed_by_run
+        if domain.status is EmailDomainStatus.DISCOVERED
+        else None,
     )
 
 
 async def reopen_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> None:
-    _require_staff(actor)
+    """Re-review a rejected domain. It overrides a rejection, so administrators only."""
+    _require_staff(actor, admin=True)
     _expect(domain, EmailDomainStatus.REJECTED)
     await _set_status(db, domain, EmailDomainStatus.PENDING_REVIEW, actor, DomainEventType.REOPENED)
 
@@ -582,6 +609,7 @@ async def approve_association(
 async def _approve_association_row(
     db: AsyncSession, association: EmailDomainInstitution, actor: User | None
 ) -> None:
+    await act_as(db, actor, seed=actor is None)
     association.status = DomainAssociationStatus.APPROVED
     association.approved_at = datetime.now(UTC)
     association.approved_by_id = actor.id if actor else None
@@ -589,7 +617,13 @@ async def _approve_association_row(
 
 
 async def remove_association(
-    db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User, reason: str
+    db: AsyncSession,
+    domain: EmailDomain,
+    university_id: uuid.UUID,
+    actor: User,
+    reason: str,
+    *,
+    ended_by_run: uuid.UUID | None = None,
 ) -> None:
     """Normal end of an association: nothing is suspended (like retiring a domain)."""
     _require_staff(actor, admin=True)
@@ -602,9 +636,12 @@ async def remove_association(
             "This association has already ended.", code="association_state_conflict"
         )
     previous = association.status
+    await act_as(db, actor)
     association.status = DomainAssociationStatus.REMOVED
     association.status_reason = _reason(reason)
     association.ended_at = datetime.now(UTC)
+    if ended_by_run is not None and previous is DomainAssociationStatus.PROPOSED:
+        association.ended_by_import_run_id = ended_by_run
     await db.flush()
     await _event(
         db,
@@ -629,6 +666,7 @@ async def revoke_association(
         raise ConflictError(
             "Only an approved association can be revoked.", code="association_state_conflict"
         )
+    await act_as(db, actor)
     association.status = DomainAssociationStatus.REVOKED
     association.status_reason = _reason(reason)
     association.ended_at = datetime.now(UTC)
@@ -646,6 +684,113 @@ async def revoke_association(
     return await _suspend(
         db, domain, university_id, VerificationStateReason.ASSOCIATION_REVOKED, actor
     )
+
+
+async def set_subdomains(
+    db: AsyncSession, domain: EmailDomain, actor: User, *, allow: bool
+) -> None:
+    """D4-4: the matching scope changes only while the domain is under review (the database
+    enforces it too). An approved domain needs a new review to change it."""
+    _require_staff(actor, admin=True)
+    _expect(domain, EmailDomainStatus.PENDING_REVIEW)
+    if domain.allow_subdomains is allow:
+        return
+    await act_as(db, actor)
+    domain.allow_subdomains = allow
+    await db.flush()
+    await _event(
+        db,
+        domain,
+        DomainEventType.SUBDOMAINS_CHANGED,
+        actor,
+        to_status="subdomains allowed" if allow else "exact domain only",
+    )
+
+
+async def rediscover_domain(
+    db: AsyncSession, domain: EmailDomain, actor: User, *, import_run_id: uuid.UUID
+) -> bool:
+    """D4-10: a later import may bring back a candidate that a rollback dismissed automatically,
+    only if nobody reviewed, evidenced, requested or verified through it since (the database
+    re-checks every condition). It returns only as ``discovered``, never trusted, and new
+    evidence and approval are needed as for any candidate. Returns whether it came back."""
+    if domain.status is not EmailDomainStatus.REJECTED or domain.dismissed_by_import_run_id is None:
+        return False
+    if not await _untouched_since_dismissal(db, domain):
+        return False  # someone acted on it: it stays dismissed (the trigger would refuse anyway)
+    await act_as(db, actor)
+    previous = domain.status
+    domain.status = EmailDomainStatus.DISCOVERED
+    domain.status_reason = None
+    domain.status_changed_at = datetime.now(UTC)
+    domain.status_changed_by_id = actor.id
+    domain.import_run_id = import_run_id
+    await db.flush()
+    await _event(
+        db,
+        domain,
+        DomainEventType.REDISCOVERED,
+        actor,
+        from_status=previous.value,
+        to_status=domain.status.value,
+        reason="Found again by a later import after an automatic dismissal",
+    )
+    return True
+
+
+async def _untouched_since_dismissal(db: AsyncSession, domain: EmailDomain) -> bool:
+    """The same conditions the database checks for rediscovery (D4-10)."""
+    acted = await db.scalar(
+        select(
+            exists().where(EmailDomainEvidence.domain_id == domain.id)
+            | exists().where(DomainRequest.email_domain_id == domain.id)
+            | exists().where(MembershipVerification.email_domain_id == domain.id)
+            | exists().where(
+                EmailDomainEvent.domain_id == domain.id,
+                EmailDomainEvent.event.not_in(
+                    [
+                        DomainEventType.DISCOVERED,
+                        DomainEventType.REDISCOVERED,
+                        DomainEventType.ASSOCIATION_PROPOSED,
+                        DomainEventType.ASSOCIATION_REMOVED,
+                        DomainEventType.REJECTED,
+                    ]
+                ),
+            )
+        )
+    )
+    return not acted
+
+
+async def repropose_association(
+    db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User
+) -> bool:
+    """Bring back a proposed link that an import rollback ended (database-checked)."""
+    if domain.status is not EmailDomainStatus.DISCOVERED:
+        return False  # its domain stayed dismissed (someone acted on it): so does the link
+    association = await _association(db, domain, university_id, lock=True)
+    if (
+        association is None
+        or association.status is not DomainAssociationStatus.REMOVED
+        or association.ended_by_import_run_id is None
+    ):
+        return False
+    await act_as(db, actor)
+    association.status = DomainAssociationStatus.PROPOSED
+    association.status_reason = None
+    association.ended_at = None
+    await db.flush()
+    await _event(
+        db,
+        domain,
+        DomainEventType.ASSOCIATION_PROPOSED,
+        actor,
+        university_id=university_id,
+        from_status=DomainAssociationStatus.REMOVED.value,
+        to_status=DomainAssociationStatus.PROPOSED.value,
+        reason="Proposed again by a later import",
+    )
+    return True
 
 
 # --- Demo fixtures (D2-6) --------------------------------------------------------------------
@@ -811,6 +956,7 @@ async def restore_historical_verifications(
         )
     ).all()
     now = datetime.now(UTC)
+    await act_as(db, actor, seed=actor is None)
     shared = association.scope is DomainAssociationScope.SHARED
     restored = fresh = 0
     for record in records:
@@ -859,6 +1005,7 @@ async def _suspend(
     actor: User,
 ) -> int:
     now = datetime.now(UTC)
+    await act_as(db, actor)
     live = (
         VerificationRecordState.TRUSTED,
         VerificationRecordState.PENDING_DOMAIN_REVIEW,
@@ -943,6 +1090,7 @@ async def restore_verification(
             code="fresh_verification_required",
         )
     assert membership is not None
+    await act_as(db, actor)
     shared = association.scope is DomainAssociationScope.SHARED
     scope = VerificationScope.SHARED if shared else VerificationScope.INSTITUTION
     record.state = VerificationRecordState.TRUSTED
@@ -960,7 +1108,9 @@ async def restore_verification(
     )
 
 
-async def clear_verification(db: AsyncSession, record: MembershipVerification, actor: User) -> None:
+async def clear_verification(
+    db: AsyncSession, record: MembershipVerification, actor: User, reason: str | None = None
+) -> None:
     """Review queue: end a suspended or pending verification. The history row stays
     (``cleared``); the membership's current claim is emptied so the member can verify again."""
     _require_staff(actor, admin=True)
@@ -972,6 +1122,7 @@ async def clear_verification(db: AsyncSession, record: MembershipVerification, a
             "Only a suspended or pending verification can be cleared.",
             code="verification_state_conflict",
         )
+    await act_as(db, actor)
     record.state = VerificationRecordState.CLEARED
     record.state_reason = VerificationStateReason.STAFF_CLEARED
     record.state_changed_at = datetime.now(UTC)
@@ -996,6 +1147,7 @@ async def clear_verification(db: AsyncSession, record: MembershipVerification, a
                 DomainEventType.VERIFICATION_CLEARED,
                 actor,
                 university_id=record.university_id,
+                reason=reason.strip()[:1000] if reason else None,
             )
 
 

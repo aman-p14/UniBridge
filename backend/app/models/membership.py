@@ -267,3 +267,48 @@ class VerificationRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     group_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("institution_groups.id", ondelete="SET NULL")
     )
+
+
+# --- Database-level rule: trust-changing state transitions (D4-2) ----------------------------
+# A history record becomes trusted, suspended or cleared through an *update* only by an
+# administrator decision (restore, revoke, clear) or a local demo fixture; the acting role is set
+# per transaction by app.services.domains. A code-flow verification is *inserted* trusted, and a
+# superseded record is updated by the member's own new verification: both stay allowed.
+VERIFICATION_STATE_FUNCTION = """
+CREATE OR REPLACE FUNCTION unibridge_verification_state_check() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NOT ((NEW.state = 'trusted' AND NEW.source = 'code_flow')
+                OR NEW.state = 'pending_domain_review') THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'a verification record starts trusted (code flow) or pending review',
+                ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.state IS DISTINCT FROM OLD.state
+            AND NEW.state IN ('trusted', 'suspended', 'cleared')
+            AND NOT unibridge_actor_may_decide_trust() THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator can change whether a verification is trusted',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql
+"""
+VERIFICATION_STATE_TRIGGER = (
+    "CREATE TRIGGER membership_verifications_state_check BEFORE INSERT OR UPDATE "
+    "ON membership_verifications "
+    "FOR EACH ROW EXECUTE FUNCTION unibridge_verification_state_check()"
+)
+
+
+def _register_verification_trigger() -> None:
+    from app.models.domains import ACTOR_FUNCTION
+
+    for statement in (ACTOR_FUNCTION, VERIFICATION_STATE_FUNCTION, VERIFICATION_STATE_TRIGGER):
+        sa.event.listen(MembershipVerification.__table__, "after_create", sa.DDL(statement))
+
+
+_register_verification_trigger()

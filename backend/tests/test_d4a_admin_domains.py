@@ -1,0 +1,635 @@
+"""D4a: the staff domain-review API. Permission matrix, direct-API bypass attempts, database-level
+role enforcement, evidence, transitions, audit history with request ids, immediate revocation,
+aggregated requests and rediscovery."""
+
+from __future__ import annotations
+
+import importlib.util
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.enums import (
+    DomainEvidenceKind,
+    EmailDomainSource,
+    EmailDomainStatus,
+    InstitutionGroupKind,
+    UserRole,
+)
+from app.models import domains as domain_models
+from app.models import membership as membership_models
+from app.models.directory import InstitutionGroup
+from app.models.domains import DomainRequest, EmailDomain, EmailDomainEvent
+from app.models.safety import AuditLog
+from app.models.university import University
+from app.models.user import User
+from app.services import domains, ipeds
+from tests.conftest import ClientFactory
+from tests.factories import DEFAULT_PASSWORD, create_membership, create_university, create_user
+from tests.helpers_universities import API, only_verification_email
+from tests.test_d2_trust import legacy
+from tests.test_d3_ipeds import FIXTURE
+from tests.test_discovery import ids
+from tests.test_verification import confirm, start
+
+NOW = datetime.now(UTC)
+BACKEND = Path(__file__).resolve().parents[1]
+
+
+@dataclass
+class World:
+    admin: User
+    moderator: User
+    member: User
+    university: University
+    group: InstitutionGroup
+    domain: EmailDomain
+    record_id: Any
+
+
+async def make_world(db: AsyncSession) -> World:
+    admin = await create_user(db, role=UserRole.ADMIN, email="admin.staff@unibridge.org")
+    moderator = await create_user(db, role=UserRole.MODERATOR, email="mod.staff@unibridge.org")
+    member = await create_user(db, email="member.person@college.edu")
+    university = await create_university(db, domains=())
+    group = InstitutionGroup(name="Example District", kind=InstitutionGroupKind.ORGANIZATION)
+    db.add(group)
+    await db.flush()
+    domain = await domains.discover_domain(
+        db, "college.edu", source=EmailDomainSource.STAFF, university_id=university.id, actor=admin
+    )
+    await domains.start_review(db, domain, admin)
+    _, record = await legacy(db, await create_user(db, email="old.verifier@school.org"), university)
+    await db.commit()
+    return World(admin, moderator, member, university, group, domain, record.id)
+
+
+async def stepped_up(make_client: ClientFactory, user: User) -> httpx.AsyncClient:
+    client = await make_client(user)
+    response = await client.post(f"{API}/auth/reauth", json={"password": DEFAULT_PASSWORD})
+    assert response.status_code == 204
+    return client
+
+
+def evidence_body(world: World) -> dict[str, Any]:
+    return {
+        "kind": "student_it_documentation",
+        "reference": "https://it.college.edu/student-email",
+        "captured_at": NOW.isoformat(),
+        "university_id": str(world.university.id),
+    }
+
+
+# (method, path, body, least role): moderator | admin | step-up
+ENDPOINTS: list[tuple[str, str, Any, str]] = [
+    ("GET", "/admin/email-domains", None, "moderator"),
+    ("GET", "/admin/email-domains/{d}", None, "moderator"),
+    ("GET", "/admin/email-domains/{d}/impact", None, "admin"),
+    ("POST", "/admin/email-domains", {"domain": "new-college.edu"}, "moderator"),
+    ("POST", "/admin/email-domains/{d}/review", None, "moderator"),
+    ("POST", "/admin/email-domains/{d}/evidence", "evidence", "moderator"),
+    ("POST", "/admin/email-domains/{d}/approve", None, "step-up"),
+    ("POST", "/admin/email-domains/{d}/reject", {"reason": "Not student mail"}, "step-up"),
+    ("POST", "/admin/email-domains/{d}/reopen", None, "step-up"),
+    ("POST", "/admin/email-domains/{d}/retire", {"reason": "Replaced"}, "step-up"),
+    ("POST", "/admin/email-domains/{d}/revoke", {"reason": "Compromised"}, "step-up"),
+    ("POST", "/admin/email-domains/{d}/subdomains", {"allow": True}, "step-up"),
+    ("POST", "/admin/email-domains/{d}/links", {"university_id": "{u}"}, "moderator"),
+    ("POST", "/admin/email-domains/{d}/links/{u}/approve", None, "step-up"),
+    ("POST", "/admin/email-domains/{d}/links/{u}/remove", {"reason": "Ended"}, "step-up"),
+    ("POST", "/admin/email-domains/{d}/links/{u}/revoke", {"reason": "Wrong"}, "step-up"),
+    ("GET", "/admin/domain-requests", None, "moderator"),
+    (
+        "POST",
+        "/admin/domain-requests/decide",
+        {
+            "domain": "college.edu",
+            "university_id": "{u}",
+            "accepted": False,
+            "decision": "not_institutional",
+        },
+        "moderator",
+    ),
+    ("GET", "/admin/verification-reviews", None, "admin"),
+    ("POST", "/admin/verification-reviews/{r}/restore", None, "step-up"),
+    ("POST", "/admin/verification-reviews/{r}/clear", {"reason": "Not trusted"}, "step-up"),
+    ("GET", "/admin/institution-groups", None, "moderator"),
+    (
+        "PATCH",
+        "/admin/institution-groups/{g}",
+        {"kind": "district", "reason": "Checked charter"},
+        "admin",
+    ),
+]
+RANK = {"member": 0, "moderator": 1, "admin": 2, "step-up": 3}
+
+
+def fill(value: Any, world: World) -> Any:
+    if value == "evidence":
+        return evidence_body(world)
+    if isinstance(value, dict):
+        return {k: fill(v, world) for k, v in value.items()}
+    if isinstance(value, str):
+        return (
+            value.replace("{d}", str(world.domain.id))
+            .replace("{u}", str(world.university.id))
+            .replace("{r}", str(world.record_id))
+            .replace("{g}", str(world.group.id))
+        )
+    return value
+
+
+@pytest.mark.parametrize(("method", "path", "body", "least"), ENDPOINTS)
+@pytest.mark.parametrize("caller", ["anonymous", "member", "moderator", "admin", "step-up"])
+async def test_every_endpoint_enforces_its_role(
+    db: AsyncSession,
+    make_client: ClientFactory,
+    method: str,
+    path: str,
+    body: Any,
+    least: str,
+    caller: str,
+) -> None:
+    world = await make_world(db)
+    if caller == "anonymous":
+        client = await make_client()
+    elif caller == "step-up":
+        client = await stepped_up(make_client, world.admin)
+    else:
+        client = await make_client(
+            {"member": world.member, "moderator": world.moderator, "admin": world.admin}[caller]
+        )
+    response = await client.request(method, f"{API}{fill(path, world)}", json=fill(body, world))
+    if caller == "anonymous":
+        assert response.status_code in (401, 403), response.text
+    elif RANK[caller] < RANK[least]:
+        assert response.status_code == 403, response.text
+        if least == "step-up" and caller == "admin":
+            assert response.json()["error"]["code"] == "reauth_required"
+    else:
+        assert response.status_code not in (401, 403), response.text
+
+
+# --- Direct-API bypass attempts --------------------------------------------------------------
+
+
+async def test_even_a_stepped_up_admin_cannot_approve_without_evidence(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await stepped_up(make_client, world.admin)
+    response = await client.post(f"{API}/admin/email-domains/{world.domain.id}/approve")
+    assert response.status_code == 409 and response.json()["error"]["code"] == "evidence_required"
+    # Evidence about another institution doesn't approve this link either.
+    other = await create_university(db, domains=())
+    await db.commit()
+    body = {**evidence_body(world), "university_id": str(other.id)}
+    assert (
+        await client.post(f"{API}/admin/email-domains/{world.domain.id}/evidence", json=body)
+    ).status_code == 201
+    assert (
+        await client.post(f"{API}/admin/email-domains/{world.domain.id}/approve")
+    ).status_code == 200
+    link = await client.post(
+        f"{API}/admin/email-domains/{world.domain.id}/links/{world.university.id}/approve"
+    )
+    assert link.status_code == 409 and "this institution" in link.json()["error"]["message"]
+
+
+async def test_forged_fields_cannot_mix_scopes_or_skip_groups(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await make_client(world.moderator)
+    other = await create_university(db, domains=())
+    await db.commit()
+    # A shared link without a group is refused (database constraint), not silently accepted.
+    with pytest.raises(DBAPIError):
+        await client.post(
+            f"{API}/admin/email-domains/{world.domain.id}/links",
+            json={"university_id": str(other.id), "scope": "shared"},
+        )
+
+
+async def test_evidence_with_an_address_or_for_another_domain_is_refused(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await make_client(world.moderator)
+    body = {**evidence_body(world), "summary": "Confirmed by jane@college.edu"}
+    response = await client.post(f"{API}/admin/email-domains/{world.domain.id}/evidence", json=body)
+    assert response.status_code == 400 and "addresses" in response.json()["error"]["message"]
+    elsewhere = await domains.discover_domain(
+        db, "other.edu", source=EmailDomainSource.STAFF, actor=world.admin
+    )
+    await domains.start_review(db, elsewhere, world.admin)
+    row = await domains.add_evidence(
+        db,
+        elsewhere,
+        world.admin,
+        kind=DomainEvidenceKind.OTHER,
+        reference="https://x.edu/a",
+        captured_at=NOW,
+    )
+    await db.commit()
+    body = {**evidence_body(world), "supersedes_id": str(row.id)}
+    response = await client.post(f"{API}/admin/email-domains/{world.domain.id}/evidence", json=body)
+    assert response.status_code == 404
+
+
+# --- The database layer (D4-2) ----------------------------------------------------------------
+
+
+async def refused(db: AsyncSession, sql: str, params: dict[str, Any], role: str | None) -> str:
+    with pytest.raises(DBAPIError) as caught:
+        async with db.begin_nested():
+            if role is not None:
+                await db.execute(
+                    text("SELECT set_config('unibridge.actor_role', :r, true)"), {"r": role}
+                )
+            await db.execute(text(sql), params)
+    return str(caught.value.orig)
+
+
+@pytest.mark.parametrize("role", ["", "moderator", "user", "system", "seed-on-deployed"])
+async def test_the_database_refuses_trust_decisions_without_an_admin_acting_role(
+    db: AsyncSession, role: str
+) -> None:
+    world = await make_world(db)
+    await domains.add_evidence(
+        db,
+        world.domain,
+        world.admin,
+        kind=DomainEvidenceKind.STUDENT_IT_DOCUMENTATION,
+        reference="https://it.college.edu",
+        captured_at=NOW,
+        university_id=world.university.id,
+    )
+    actual_role = role
+    if role == "seed-on-deployed":
+        await db.execute(text("SET LOCAL unibridge.deployed = 'on'"))
+        actual_role = "seed"
+    message = await refused(
+        db,
+        "UPDATE email_domains SET status = 'approved', approved_at = now() WHERE id = :id",
+        {"id": world.domain.id},
+        actual_role,
+    )
+    assert "only an administrator" in message
+    message = await refused(
+        db,
+        "UPDATE membership_verifications SET state = 'trusted' WHERE id = :id",
+        {"id": world.record_id},
+        actual_role,
+    )
+    assert "only an administrator" in message
+
+
+async def test_a_connection_that_never_set_a_role_is_not_an_administrator() -> None:
+    """Regression: an unset role must refuse, not slip through as NULL (found in D4a testing)."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from tests.conftest import TEST_DATABASE_URL
+
+    fresh = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)  # a brand-new connection
+    try:
+        async with fresh.connect() as conn:
+            assert (
+                await conn.scalar(text("SELECT current_setting('unibridge.actor_role', true)"))
+                is None
+            )
+            assert await conn.scalar(text("SELECT unibridge_actor_may_decide_trust()")) is False
+    finally:
+        await fresh.dispose()
+
+
+async def test_a_member_superseding_their_own_record_is_still_allowed(db: AsyncSession) -> None:
+    world = await make_world(db)
+    async with db.begin_nested():
+        await db.execute(text("SELECT set_config('unibridge.actor_role', 'user', true)"))
+        await db.execute(
+            text("UPDATE membership_verifications SET state = 'superseded' WHERE id = :id"),
+            {"id": world.record_id},
+        )
+
+
+async def test_new_history_records_start_trusted_by_code_flow_or_pending(db: AsyncSession) -> None:
+    world = await make_world(db)
+    message = await refused(
+        db,
+        "INSERT INTO membership_verifications (user_id, membership_id, university_id, method,"
+        " domain, scope, email_hash, verified_at, state, source) SELECT user_id, membership_id,"
+        " university_id, method, domain, scope, email_hash, verified_at, 'trusted',"
+        " 'legacy_backfill' FROM membership_verifications WHERE id = :id",
+        {"id": world.record_id},
+        "admin",
+    )
+    assert "starts trusted (code flow) or pending" in message
+
+
+async def test_subdomain_policy_is_fixed_outside_review(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await stepped_up(make_client, world.admin)
+    assert (
+        await client.post(
+            f"{API}/admin/email-domains/{world.domain.id}/subdomains", json={"allow": True}
+        )
+    ).status_code == 200
+    await client.post(
+        f"{API}/admin/email-domains/{world.domain.id}/evidence", json=evidence_body(world)
+    )
+    assert (
+        await client.post(f"{API}/admin/email-domains/{world.domain.id}/approve")
+    ).status_code == 200
+    response = await client.post(
+        f"{API}/admin/email-domains/{world.domain.id}/subdomains", json={"allow": False}
+    )
+    assert response.status_code == 409
+    message = await refused(
+        db,
+        "UPDATE email_domains SET allow_subdomains = false WHERE id = :id",
+        {"id": world.domain.id},
+        "admin",
+    )
+    assert "only while a domain is pending review" in message
+
+
+def test_migration_0011_installs_exactly_the_model_rules() -> None:
+    spec = importlib.util.spec_from_file_location(
+        "m11", BACKEND / "alembic" / "versions" / "20261128_0011_staff_domain_review.py"
+    )
+    assert spec is not None and spec.loader is not None
+    m11 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m11)
+    assert m11.ACTOR_FUNCTION == domain_models.ACTOR_FUNCTION
+    assert m11.DOMAIN_TRANSITION_0011 == domain_models.DOMAIN_TRANSITION_FUNCTION
+    assert m11.ASSOCIATION_CHECK_0011 == domain_models.ASSOCIATION_CHECK_FUNCTION
+    assert m11.VERIFICATION_STATE_FUNCTION == membership_models.VERIFICATION_STATE_FUNCTION
+
+
+# --- Lifecycle through the API, audit and request ids ------------------------------------------
+
+
+async def test_decisions_are_audited_with_the_request_id(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await stepped_up(make_client, world.admin)
+    await client.post(
+        f"{API}/admin/email-domains/{world.domain.id}/evidence", json=evidence_body(world)
+    )
+    response = await client.post(
+        f"{API}/admin/email-domains/{world.domain.id}/reject",
+        json={"reason": "Not issued to students"},
+        headers={"X-Request-ID": "req-d4a-reject-0001"},
+    )
+    assert response.status_code == 200 and response.json()["status"] == "rejected"
+    event = await db.scalar(
+        select(EmailDomainEvent).where(
+            EmailDomainEvent.domain_id == world.domain.id, EmailDomainEvent.event == "rejected"
+        )
+    )
+    assert event is not None
+    assert (event.actor_id, event.actor_role, event.request_id) == (
+        world.admin.id,
+        "admin",
+        "req-d4a-reject-0001",
+    )
+    assert event.reason == "Not issued to students"
+    assert (
+        await db.scalar(
+            select(func.count()).where(
+                AuditLog.target_id == world.domain.id, AuditLog.action == "email_domain.rejected"
+            )
+        )
+        == 1
+    )
+    detail = (await client.get(f"{API}/admin/email-domains/{world.domain.id}")).json()
+    assert [e["event"] for e in detail["events"]][-1] == "rejected"
+    assert detail["evidence_items"][0]["qualifies"] is True
+
+
+async def test_transitions_through_the_api(db: AsyncSession, make_client: ClientFactory) -> None:
+    world = await make_world(db)
+    client = await stepped_up(make_client, world.admin)
+    base = f"{API}/admin/email-domains/{world.domain.id}"
+    assert (
+        await client.post(f"{base}/retire", json={"reason": "x" * 5})
+    ).status_code == 409  # not approved
+    assert (
+        await client.post(f"{base}/reject", json={"reason": "no"})
+    ).status_code == 422  # reason too short
+    assert (await client.post(f"{base}/reject", json={"reason": "Not student mail"})).json()[
+        "status"
+    ] == "rejected"
+    assert (await client.post(f"{base}/reopen")).json()["status"] == "pending_review"
+    await client.post(f"{base}/evidence", json=evidence_body(world))
+    assert (await client.post(f"{base}/approve")).json()["status"] == "approved"
+    assert (await client.post(f"{base}/reopen")).status_code == 409
+    assert (await client.post(f"{base}/retire", json={"reason": "New domain"})).json()[
+        "status"
+    ] == "retired"
+    assert (
+        await client.post(f"{base}/revoke", json={"reason": "Too late"})
+    ).status_code == 409  # final
+
+
+async def test_adding_an_existing_live_domain_returns_it(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await make_client(world.moderator)
+    response = await client.post(f"{API}/admin/email-domains", json={"domain": "College.EDU"})
+    assert response.status_code == 201 and response.json()["id"] == str(world.domain.id)
+    assert await db.scalar(select(func.count()).where(EmailDomain.domain == "college.edu")) == 1
+
+
+# --- Revocation takes effect immediately -------------------------------------------------------
+
+
+async def test_revocation_removes_trust_on_the_very_next_request(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    admin = await stepped_up(make_client, world.admin)
+    base = f"{API}/admin/email-domains/{world.domain.id}"
+    await admin.post(f"{base}/evidence", json=evidence_body(world))
+    assert (await admin.post(f"{base}/approve")).status_code == 200
+    assert (await admin.post(f"{base}/links/{world.university.id}/approve")).status_code == 200
+
+    student = await create_user(db, preferences={"discoverable": True})
+    membership = await create_membership(db, student, world.university)
+    await db.commit()
+    student_client = await make_client(student)
+    assert (await start(student_client, membership, "student@college.edu")).status_code == 201
+    token, _ = await only_verification_email(db, "student@college.edu")
+    assert (await confirm(student_client, token=token)).status_code == 200
+
+    viewer = await make_client(world.member)
+    search = "/students/search"
+    assert str(student.id) in await ids(viewer, search, verified_only="true")
+    impact = (await admin.get(f"{base}/impact")).json()
+    assert impact["live_verifications"] >= 1
+    revoked = await admin.post(f"{base}/revoke", json={"reason": "Mail system compromised"})
+    assert revoked.status_code == 200 and revoked.json()["suspended"] >= 1
+    assert str(student.id) not in await ids(viewer, search, verified_only="true")
+    mine = (await student_client.get(f"{API}/memberships")).json()
+    item = mine[0] if isinstance(mine, list) else mine["items"][0]
+    assert item["verification_status"] == "unverified"
+    queue = (
+        await admin.get(f"{API}/admin/verification-reviews", params={"state": "suspended"})
+    ).json()
+    assert any(row["user_id"] == str(student.id) for row in queue["items"])
+    assert all("@" not in row["domain"] for row in queue["items"])
+
+
+# --- Requests: aggregated and banded (D4-12) ---------------------------------------------------
+
+
+async def test_request_groups_hide_requesters_and_band_small_counts(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    for n in range(2):
+        await domains.request_domain(
+            db, await create_user(db, email=f"few{n}@school.org"), world.university.id, "few.edu"
+        )
+    for n in range(3):
+        await domains.request_domain(
+            db, await create_user(db, email=f"many{n}@school.org"), world.university.id, "many.edu"
+        )
+    await db.commit()
+    client = await make_client(world.moderator)
+    items = {
+        row["domain"]: row
+        for row in (await client.get(f"{API}/admin/domain-requests")).json()["items"]
+    }
+    assert items["few.edu"]["requests"] is None and items["few.edu"]["few_requests"] is True
+    assert items["many.edu"]["requests"] == 3 and items["many.edu"]["few_requests"] is False
+    assert not any(k in items["many.edu"] for k in ("user_id", "user_ids", "email", "requester"))
+    decided = await client.post(
+        f"{API}/admin/domain-requests/decide",
+        json={
+            "domain": "many.edu",
+            "university_id": str(world.university.id),
+            "accepted": False,
+            "decision": "not_institutional",
+        },
+    )
+    assert decided.json()["decided"] == 3
+    assert (
+        await db.scalar(
+            select(func.count()).where(
+                DomainRequest.domain == "many.edu", DomainRequest.status == "open"
+            )
+        )
+        == 0
+    )
+
+
+# --- Groups --------------------------------------------------------------------------------------
+
+
+async def test_group_classification_is_explicit_and_audited(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await make_client(world.admin)
+    response = await client.patch(
+        f"{API}/admin/institution-groups/{world.group.id}",
+        json={"kind": "district", "reason": "Board charter"},
+    )
+    assert response.status_code == 200 and response.json()["kind"] == "district"
+    assert (
+        await db.scalar(
+            select(func.count()).where(
+                AuditLog.target_id == world.group.id,
+                AuditLog.action == "institution_group.classified",
+            )
+        )
+        == 1
+    )
+
+
+# --- Rediscovery (D4-10) -------------------------------------------------------------------------
+
+
+async def test_only_untouched_automatic_dismissals_are_rediscovered(db: AsyncSession) -> None:
+    staff = await create_user(db, role=UserRole.ADMIN, email="directory.staff@unibridge.org")
+    first = await ipeds.apply(
+        db,
+        FIXTURE,
+        release="HD2023",
+        actor=staff,
+        dry_run_id=(await ipeds.dry_run(db, FIXTURE, release="HD2023", actor=staff)).id,
+    )
+    await ipeds.rollback(db, first, staff)
+    dismissed = (
+        await db.scalars(
+            select(EmailDomain).where(EmailDomain.status == EmailDomainStatus.REJECTED)
+        )
+    ).all()
+    assert dismissed and all(d.dismissed_by_import_run_id == first.id for d in dismissed)
+    # Staff look at one candidate after the dismissal: it must stay dismissed.
+    touched = next(d for d in dismissed if d.domain == "stanford.edu")
+    await domains.add_evidence(
+        db,
+        touched,
+        staff,
+        kind=DomainEvidenceKind.OTHER,
+        reference="https://it.stanford.example",
+        captured_at=NOW,
+    )
+
+    second = await ipeds.apply(
+        db,
+        FIXTURE,
+        release="HD2023",
+        actor=staff,
+        dry_run_id=(await ipeds.dry_run(db, FIXTURE, release="HD2023", actor=staff)).id,
+    )
+    await db.refresh(touched)
+    assert touched.status is EmailDomainStatus.REJECTED
+    others = [d for d in dismissed if d.id != touched.id]
+    for domain in others:
+        await db.refresh(domain)
+        assert domain.status is EmailDomainStatus.DISCOVERED  # a candidate again, never trusted
+        assert domain.import_run_id == second.id and domain.dismissed_by_import_run_id is None
+    events = set(
+        await db.scalars(
+            select(EmailDomainEvent.event).where(EmailDomainEvent.domain_id == others[0].id)
+        )
+    )
+    assert {"discovered", "rejected", "rediscovered"} <= {e.value for e in events}  # full history
+    assert (
+        await db.scalar(
+            select(func.count()).where(EmailDomain.status == EmailDomainStatus.APPROVED)
+        )
+        == 0
+    )
+
+
+async def test_a_staff_rejection_is_never_undone_by_an_import(db: AsyncSession) -> None:
+    world = await make_world(db)
+    await domains.reject_domain(db, world.domain, world.admin, "Not student mail")
+    assert world.domain.dismissed_by_import_run_id is None
+    message = await refused(
+        db,
+        "UPDATE email_domains SET status = 'discovered' WHERE id = :id",
+        {"id": world.domain.id},
+        "admin",
+    )
+    assert "can be rediscovered" in message
+    assert not await domains.rediscover_domain(
+        db, world.domain, world.admin, import_run_id=world.domain.id
+    )

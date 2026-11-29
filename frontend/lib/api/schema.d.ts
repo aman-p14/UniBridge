@@ -1786,6 +1786,391 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/email-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List email domains */
+        get: operations["list_email_domains_api_v1_admin_email_domains_get"];
+        put?: never;
+        /**
+         * Add a candidate email domain
+         * @description Adds (or returns the live record of) a ``discovered`` candidate. Never trusted.
+         */
+        post: operations["create_email_domain_api_v1_admin_email_domains_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an email domain */
+        get: operations["get_email_domain_api_v1_admin_email_domains__domain_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview what revoking would suspend */
+        get: operations["email_domain_impact_api_v1_admin_email_domains__domain_id__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start reviewing a candidate */
+        post: operations["start_domain_review_api_v1_admin_email_domains__domain_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add evidence (append-only) */
+        post: operations["add_domain_evidence_api_v1_admin_email_domains__domain_id__evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a domain (step-up) */
+        post: operations["approve_email_domain_api_v1_admin_email_domains__domain_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a domain (step-up) */
+        post: operations["reject_email_domain_api_v1_admin_email_domains__domain_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-review a rejected domain (step-up) */
+        post: operations["reopen_email_domain_api_v1_admin_email_domains__domain_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire a domain (step-up) */
+        post: operations["retire_email_domain_api_v1_admin_email_domains__domain_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a domain (step-up)
+         * @description Suspends every verification made through it, in the same transaction.
+         */
+        post: operations["revoke_email_domain_api_v1_admin_email_domains__domain_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/subdomains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set subdomain policy (step-up) */
+        post: operations["set_domain_subdomains_api_v1_admin_email_domains__domain_id__subdomains_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose a link to an institution */
+        post: operations["propose_domain_link_api_v1_admin_email_domains__domain_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a link (step-up)
+         * @description Needs evidence about this institution (or its group). Restores eligible historical
+         *     verifications (D2-3) and reports how many need a fresh verification.
+         */
+        post: operations["approve_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a link normally (step-up) */
+        post: operations["remove_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a wrong link (step-up) */
+        post: operations["revoke_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/domain-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domain requests by domain and institution */
+        get: operations["list_domain_requests_api_v1_admin_domain_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/domain-requests/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide the requests for a domain and institution */
+        post: operations["decide_domain_requests_api_v1_admin_domain_requests_decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/verification-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suspended or pending verifications */
+        get: operations["list_verification_reviews_api_v1_admin_verification_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/verification-reviews/{record_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a suspended verification (step-up) */
+        post: operations["restore_verification_record_api_v1_admin_verification_reviews__record_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/verification-reviews/{record_id}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear a suspended or pending verification (step-up) */
+        post: operations["clear_verification_record_api_v1_admin_verification_reviews__record_id__clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/institution-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** IPEDS organizations */
+        get: operations["list_institution_groups_api_v1_admin_institution_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/institution-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Classify an organization */
+        patch: operations["classify_institution_group_api_v1_admin_institution_groups__group_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2484,6 +2869,11 @@ export interface components {
          * @enum {string}
          */
         DataSource: "demo_seed" | "official" | "admin" | "user_submitted";
+        /** DecisionSummary */
+        DecisionSummary: {
+            /** Decided */
+            decided: number;
+        };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
             /** Password */
@@ -2495,6 +2885,146 @@ export interface components {
             delete_content: boolean;
         };
         /**
+         * DomainAssociationScope
+         * @enum {string}
+         */
+        DomainAssociationScope: "institution" | "shared";
+        /**
+         * DomainAssociationStatus
+         * @description proposed → approved | removed; approved → removed | revoked. ``revoked`` means the
+         *     association was wrong and suspends verifications made through it.
+         * @enum {string}
+         */
+        DomainAssociationStatus: "proposed" | "approved" | "removed" | "revoked";
+        /** DomainCreate */
+        DomainCreate: {
+            /** Domain */
+            domain: string;
+            /** University Id */
+            university_id?: string | null;
+        };
+        /** DomainEventOut */
+        DomainEventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            event: components["schemas"]["DomainEventType"];
+            /** University Id */
+            university_id?: string | null;
+            /** From Status */
+            from_status?: string | null;
+            /** To Status */
+            to_status?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Affected Count */
+            affected_count?: number | null;
+            /** Actor Id */
+            actor_id?: string | null;
+            /** Actor Role */
+            actor_role?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * DomainEventType
+         * @enum {string}
+         */
+        DomainEventType: "discovered" | "rediscovered" | "review_started" | "approved" | "rejected" | "reopened" | "retired" | "revoked" | "association_proposed" | "association_approved" | "association_removed" | "association_revoked" | "evidence_added" | "subdomains_changed" | "verifications_suspended" | "verifications_restored" | "verification_restored" | "verification_cleared";
+        /**
+         * DomainEvidenceKind
+         * @enum {string}
+         */
+        DomainEvidenceKind: "student_it_documentation" | "institutional_confirmation" | "edu_registration" | "dns_mx" | "website_match" | "other";
+        /** DomainLinkOut */
+        DomainLinkOut: {
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** University Name */
+            university_name: string;
+            /** University Slug */
+            university_slug: string;
+            scope: components["schemas"]["DomainAssociationScope"];
+            /** Group Id */
+            group_id?: string | null;
+            /** Group Name */
+            group_name?: string | null;
+            status: components["schemas"]["DomainAssociationStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * DomainRequestDecision
+         * @enum {string}
+         */
+        DomainRequestDecision: "approved" | "already_known" | "not_institutional" | "insufficient_evidence" | "consumer_provider";
+        /** DomainRequestDecisionIn */
+        DomainRequestDecisionIn: {
+            /** Domain */
+            domain: string;
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** Accepted */
+            accepted: boolean;
+            decision: components["schemas"]["DomainRequestDecision"];
+        };
+        /** DomainRequestGroupOut */
+        DomainRequestGroupOut: {
+            /** Domain */
+            domain: string;
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** University Name */
+            university_name: string;
+            /** Email Domain Id */
+            email_domain_id?: string | null;
+            candidate_status?: components["schemas"]["EmailDomainStatus"] | null;
+            /** Requests */
+            requests?: number | null;
+            /** Few Requests */
+            few_requests: boolean;
+            /**
+             * First Requested At
+             * Format: date-time
+             */
+            first_requested_at: string;
+            /**
+             * Last Requested At
+             * Format: date-time
+             */
+            last_requested_at: string;
+        };
+        /**
+         * DomainRequestStatus
+         * @enum {string}
+         */
+        DomainRequestStatus: "open" | "accepted" | "declined" | "withdrawn";
+        /**
          * EmailDomainCheck
          * @description Registration hint: ``institutional`` addresses may be lost after graduation, so the UI
          *     suggests a personal address for the account (institutional ones verify affiliations).
@@ -2503,6 +3033,113 @@ export interface components {
             /** Institutional */
             institutional: boolean;
             university?: components["schemas"]["UniversityRef"] | null;
+        };
+        /** EmailDomainDetail */
+        EmailDomainDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Domain */
+            domain: string;
+            status: components["schemas"]["EmailDomainStatus"];
+            source: components["schemas"]["EmailDomainSource"];
+            /** Allow Subdomains */
+            allow_subdomains: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Status Changed At */
+            status_changed_at?: string | null;
+            /** Links */
+            links: number;
+            /** Approved Links */
+            approved_links: number;
+            /** Shared */
+            shared: boolean;
+            /** Evidence */
+            evidence: number;
+            /** Qualifying Evidence */
+            qualifying_evidence: number;
+            /** Has Open Requests */
+            has_open_requests: boolean;
+            /** Open Requests */
+            open_requests?: number | null;
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Retired At */
+            retired_at?: string | null;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Import Run Id */
+            import_run_id?: string | null;
+            /** Dismissed By Import */
+            dismissed_by_import: boolean;
+            /** Link Details */
+            link_details: components["schemas"]["DomainLinkOut"][];
+            /** Evidence Items */
+            evidence_items: components["schemas"]["EvidenceOut"][];
+            /** Events */
+            events: components["schemas"]["DomainEventOut"][];
+            /** Verifications */
+            verifications: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * EmailDomainSource
+         * @enum {string}
+         */
+        EmailDomainSource: "ipeds_website" | "staff" | "member_request" | "legacy" | "demo_seed";
+        /**
+         * EmailDomainStatus
+         * @description Lifecycle of a domain. Only ``approved`` is accepted for verification.
+         *
+         *     discovered → pending_review | rejected (dismissed, D3-6); pending_review → approved | rejected;
+         *     rejected → pending_review;
+         *     approved → retired | revoked. ``retired`` and ``revoked`` are final.
+         * @enum {string}
+         */
+        EmailDomainStatus: "discovered" | "pending_review" | "approved" | "rejected" | "retired" | "revoked";
+        /** EmailDomainSummary */
+        EmailDomainSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Domain */
+            domain: string;
+            status: components["schemas"]["EmailDomainStatus"];
+            source: components["schemas"]["EmailDomainSource"];
+            /** Allow Subdomains */
+            allow_subdomains: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Status Changed At */
+            status_changed_at?: string | null;
+            /** Links */
+            links: number;
+            /** Approved Links */
+            approved_links: number;
+            /** Shared */
+            shared: boolean;
+            /** Evidence */
+            evidence: number;
+            /** Qualifying Evidence */
+            qualifying_evidence: number;
+            /** Has Open Requests */
+            has_open_requests: boolean;
+            /** Open Requests */
+            open_requests?: number | null;
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -2527,6 +3164,25 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** EvidenceCreate */
+        EvidenceCreate: {
+            kind: components["schemas"]["DomainEvidenceKind"];
+            /** Reference */
+            reference: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Summary */
+            summary?: string | null;
+            /** University Id */
+            university_id?: string | null;
+            /** Group Id */
+            group_id?: string | null;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+        };
         /** EvidenceMessage */
         EvidenceMessage: {
             /**
@@ -2544,10 +3200,51 @@ export interface components {
              */
             sent_at: string;
         };
+        /** EvidenceOut */
+        EvidenceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["DomainEvidenceKind"];
+            /** Qualifies */
+            qualifies: boolean;
+            /** Reference */
+            reference: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Summary */
+            summary?: string | null;
+            /** University Id */
+            university_id?: string | null;
+            /** Group Id */
+            group_id?: string | null;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /** Superseded */
+            superseded: boolean;
+            /** Added By Id */
+            added_by_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /** Email */
             email: string;
+        };
+        /** GroupKindUpdate */
+        GroupKindUpdate: {
+            kind: components["schemas"]["InstitutionGroupKind"];
+            /** Reason */
+            reason: string;
         };
         /** HealthOut */
         HealthOut: {
@@ -2555,6 +3252,50 @@ export interface components {
             status: string;
             /** Database */
             database?: string | null;
+        };
+        /**
+         * ImpactOut
+         * @description What retiring or revoking would touch (counts only).
+         */
+        ImpactOut: {
+            /**
+             * Domain Id
+             * Format: uuid
+             */
+            domain_id: string;
+            /** University Id */
+            university_id?: string | null;
+            /** Live Verifications */
+            live_verifications: number;
+            /** By Institution */
+            by_institution: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * InstitutionGroupKind
+         * @description A multi-institution or multi-campus organization: never listed as an institution.
+         *
+         *     ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
+         *     ``system`` and ``district`` are set by staff (D3-2: never assumed).
+         * @enum {string}
+         */
+        InstitutionGroupKind: "organization" | "system" | "district";
+        /** InstitutionGroupOut */
+        InstitutionGroupOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["InstitutionGroupKind"];
+            suggested_kind?: components["schemas"]["InstitutionGroupKind"] | null;
+            /** Ipeds System Code */
+            ipeds_system_code?: string | null;
+            /** Members */
+            members: number;
         };
         /** IntendedMajorSelection */
         IntendedMajorSelection: {
@@ -2600,6 +3341,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** LinkCreate */
+        LinkCreate: {
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** @default institution */
+            scope: components["schemas"]["DomainAssociationScope"];
+            /** Group Id */
+            group_id?: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -3187,6 +3940,39 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[DomainRequestGroupOut] */
+        Page_DomainRequestGroupOut_: {
+            /** Items */
+            items: components["schemas"]["DomainRequestGroupOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[EmailDomainSummary] */
+        Page_EmailDomainSummary_: {
+            /** Items */
+            items: components["schemas"]["EmailDomainSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[InstitutionGroupOut] */
+        Page_InstitutionGroupOut_: {
+            /** Items */
+            items: components["schemas"]["InstitutionGroupOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[MajorRef] */
         Page_MajorRef_: {
             /** Items */
@@ -3279,6 +4065,17 @@ export interface components {
         Page_UserSummary_: {
             /** Items */
             items: components["schemas"]["UserSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[VerificationReviewOut] */
+        Page_VerificationReviewOut_: {
+            /** Items */
+            items: components["schemas"]["VerificationReviewOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -3676,6 +4473,11 @@ export interface components {
             /** Unread Count */
             unread_count: number;
         };
+        /** ReasonBody */
+        ReasonBody: {
+            /** Reason */
+            reason: string;
+        };
         /**
          * RecommendationScope
          * @enum {string}
@@ -3959,6 +4761,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** RestoreSummary */
+        RestoreSummary: {
+            /** Restored */
+            restored: number;
+            /** Needs Fresh Verification */
+            needs_fresh_verification: number;
+        };
         /** RoleUpdate */
         RoleUpdate: {
             role: components["schemas"]["UserRole"];
@@ -4133,6 +4942,16 @@ export interface components {
             pending_request_id?: string | null;
             /** Connection Id */
             connection_id?: string | null;
+        };
+        /** SubdomainsBody */
+        SubdomainsBody: {
+            /** Allow */
+            allow: boolean;
+        };
+        /** SuspensionSummary */
+        SuspensionSummary: {
+            /** Suspended */
+            suspended: number;
         };
         /** TokenRequest */
         TokenRequest: {
@@ -4366,6 +5185,51 @@ export interface components {
             /** Email */
             email: string;
         };
+        /**
+         * VerificationRecordState
+         * @description A verification event in the history (``membership_verifications``).
+         * @enum {string}
+         */
+        VerificationRecordState: "trusted" | "pending_domain_review" | "suspended" | "cleared" | "superseded";
+        /** VerificationReviewOut */
+        VerificationReviewOut: {
+            /**
+             * Record Id
+             * Format: uuid
+             */
+            record_id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** University Name */
+            university_name: string;
+            relationship: components["schemas"]["MembershipRelationship"];
+            /** Domain */
+            domain: string;
+            state: components["schemas"]["VerificationRecordState"];
+            state_reason?: components["schemas"]["VerificationStateReason"] | null;
+            /**
+             * Verified At
+             * Format: date-time
+             */
+            verified_at: string;
+            /** Expires At */
+            expires_at?: string | null;
+        };
         /** VerificationStarted */
         VerificationStarted: {
             /**
@@ -4381,6 +5245,11 @@ export interface components {
              */
             expires_at: string;
         };
+        /**
+         * VerificationStateReason
+         * @enum {string}
+         */
+        VerificationStateReason: "legacy_unreviewed" | "domain_revoked" | "association_revoked" | "needs_fresh_verification" | "staff_restored" | "staff_cleared";
         /**
          * VerificationStatus
          * @description Derived (never stored): computed from membership verification timestamps.
@@ -8917,6 +9786,995 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AuditLogOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_email_domains_api_v1_admin_email_domains_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["EmailDomainStatus"] | null;
+                source?: components["schemas"]["EmailDomainSource"] | null;
+                q?: string | null;
+                university_id?: string | null;
+                has_requests?: boolean | null;
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EmailDomainSummary_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_email_domain_api_v1_admin_email_domains_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_email_domain_api_v1_admin_email_domains__domain_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    email_domain_impact_api_v1_admin_email_domains__domain_id__impact_get: {
+        parameters: {
+            query?: {
+                university_id?: string | null;
+            };
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_domain_review_api_v1_admin_email_domains__domain_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_domain_evidence_api_v1_admin_email_domains__domain_id__evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_email_domain_api_v1_admin_email_domains__domain_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_email_domain_api_v1_admin_email_domains__domain_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reopen_email_domain_api_v1_admin_email_domains__domain_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retire_email_domain_api_v1_admin_email_domains__domain_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_email_domain_api_v1_admin_email_domains__domain_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspensionSummary"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_domain_subdomains_api_v1_admin_email_domains__domain_id__subdomains_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubdomainsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    propose_domain_link_api_v1_admin_email_domains__domain_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreSummary"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain_id: string;
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspensionSummary"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_domain_requests_api_v1_admin_domain_requests_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DomainRequestStatus"];
+                q?: string | null;
+                university_id?: string | null;
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DomainRequestGroupOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_domain_requests_api_v1_admin_domain_requests_decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainRequestDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionSummary"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_verification_reviews_api_v1_admin_verification_reviews_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["VerificationRecordState"];
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_VerificationReviewOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_verification_record_api_v1_admin_verification_reviews__record_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_verification_record_api_v1_admin_verification_reviews__record_id__clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_institution_groups_api_v1_admin_institution_groups_get: {
+        parameters: {
+            query?: {
+                suggested?: components["schemas"]["InstitutionGroupKind"] | null;
+                kind?: components["schemas"]["InstitutionGroupKind"] | null;
+                q?: string | null;
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_InstitutionGroupOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    classify_institution_group_api_v1_admin_institution_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupKindUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstitutionGroupOut"];
                 };
             };
             /** @description Validation error */

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db_errors import CONSTRAINT_ERRORS
@@ -360,7 +360,8 @@ async def test_domain_must_still_be_accepted_at_confirm(
     _, membership, client = await member(db, make_client, utd)
     await start(client, membership, "moving@utdallas.edu")
     token, _ = await only_verification_email(db, "moving@utdallas.edu")
-    # The association ends (removed) between start and confirm.
+    # The association ends (removed, an administrator's decision) between start and confirm.
+    await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
     await db.execute(
         update(EmailDomainInstitution)
         .where(EmailDomainInstitution.university_id == utd.id)

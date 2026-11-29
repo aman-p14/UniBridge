@@ -53,6 +53,7 @@ LIMITS: dict[str, RateLimit] = {
     "reauth_user": RateLimit(10, 900),
     "confirm_email_change_ip": RateLimit(20, HOUR),
     # Institutional verification
+    "staff_domain_write": RateLimit(600, HOUR),  # staff review actions (runaway-script guard)
     "membership_verification_user": RateLimit(6, HOUR),
     "membership_verification_address": RateLimit(3, DAY),
     "verification_confirm_user": RateLimit(20, HOUR),

@@ -97,6 +97,10 @@ class EmailDomain(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     import_run_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("directory_import_runs.id", ondelete="SET NULL")
     )
+    # Set only when an import rollback dismissed this never-reviewed candidate (D4-10).
+    dismissed_by_import_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("directory_import_runs.id", ondelete="SET NULL")
+    )
 
 
 class EmailDomainInstitution(CreatedAtMixin, Base):
@@ -156,6 +160,10 @@ class EmailDomainInstitution(CreatedAtMixin, Base):
         sa.ForeignKey("users.id", ondelete="SET NULL")
     )
     ended_at: Mapped[datetime | None]
+    # Set only when an import rollback ended this proposed link (D4-10).
+    ended_by_import_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("directory_import_runs.id", ondelete="SET NULL")
+    )
 
 
 class EmailDomainEvidence(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -275,8 +283,22 @@ class LegacyUniversityEmailDomain(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 
 # --- Database-level rules (also created by ``create_all`` for the test database) --------------
+ACTOR_FUNCTION = """
+CREATE OR REPLACE FUNCTION unibridge_actor_may_decide_trust() RETURNS boolean AS $$
+    -- The acting role is set per transaction by the service layer (app.services.domains),
+    -- never from request input. 'seed' (demo fixtures) only counts on a non-deployed connection.
+    -- coalesce: on a connection that never set the role, current_setting() is NULL, and a NULL
+    -- here would make "IF NOT ..." skip the refusal. Unset means "not an administrator".
+    SELECT coalesce(current_setting('unibridge.actor_role', true), '') = 'admin'
+        OR (coalesce(current_setting('unibridge.actor_role', true), '') = 'seed'
+            AND coalesce(current_setting('unibridge.deployed', true), '') <> 'on');
+$$ LANGUAGE sql STABLE
+"""
+
 DOMAIN_TRANSITION_FUNCTION = """
 CREATE OR REPLACE FUNCTION unibridge_email_domain_transition() RETURNS trigger AS $$
+DECLARE
+    dismissal boolean;
 BEGIN
     -- Deployed connections (staging, production) carry unibridge.deployed = 'on' (set by the
     -- application for every connection): there, no demo fixture can be created, approved or
@@ -296,6 +318,10 @@ BEGIN
                 MESSAGE = 'a new email domain starts discovered or pending_review',
                 ERRCODE = 'check_violation';
         END IF;
+        IF NEW.dismissed_by_import_run_id IS NOT NULL THEN
+            RAISE EXCEPTION USING MESSAGE = 'a new email domain is not dismissed',
+                ERRCODE = 'check_violation';
+        END IF;
         RETURN NEW;
     END IF;
     IF NEW.domain IS DISTINCT FROM OLD.domain THEN
@@ -308,16 +334,63 @@ BEGIN
             MESSAGE = 'an email domain''s source only changes from legacy to demo_seed',
             ERRCODE = 'check_violation';
     END IF;
+    -- D4-4: the matching scope changes only while under review.
+    IF NEW.allow_subdomains IS DISTINCT FROM OLD.allow_subdomains
+            AND OLD.status <> 'pending_review' THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'subdomain policy changes only while a domain is pending review',
+            ERRCODE = 'check_violation';
+    END IF;
+    -- D3-6/D4-10: the automatic-dismissal marker is set only by a rollback dismissing a
+    -- never-reviewed candidate, and cleared by any other status change.
+    dismissal := OLD.status = 'discovered' AND NEW.status = 'rejected'
+        AND NEW.dismissed_by_import_run_id IS NOT NULL;
+    IF NEW.dismissed_by_import_run_id IS DISTINCT FROM OLD.dismissed_by_import_run_id
+            AND NEW.dismissed_by_import_run_id IS NOT NULL AND NOT dismissal THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only a rollback dismissing a candidate marks it as dismissed by an import',
+            ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status AND NOT dismissal THEN
+        NEW.dismissed_by_import_run_id := NULL;
+    END IF;
     IF NEW.status IS DISTINCT FROM OLD.status AND (OLD.status, NEW.status) NOT IN (
         ('discovered', 'pending_review'), ('discovered', 'rejected'),
         ('pending_review', 'approved'),
         ('pending_review', 'rejected'), ('rejected', 'pending_review'),
+        ('rejected', 'discovered'),
         ('approved', 'retired'), ('approved', 'revoked')
     ) THEN
         RAISE EXCEPTION USING
             MESSAGE = 'email domain status ' || OLD.status || ' -> ' || NEW.status
                 || ' is not allowed',
             ERRCODE = 'check_violation';
+    END IF;
+    -- D4-10: rediscovery only of an automatic, import-owned dismissal that nobody acted on.
+    IF OLD.status = 'rejected' AND NEW.status = 'discovered' AND (
+            OLD.dismissed_by_import_run_id IS NULL
+            OR EXISTS (SELECT 1 FROM email_domain_evidence e WHERE e.domain_id = NEW.id)
+            OR EXISTS (SELECT 1 FROM domain_requests r WHERE r.email_domain_id = NEW.id)
+            OR EXISTS (SELECT 1 FROM membership_verifications v WHERE v.email_domain_id = NEW.id)
+            OR EXISTS (
+                SELECT 1 FROM email_domain_events ev
+                WHERE ev.domain_id = NEW.id
+                  AND ev.event NOT IN ('discovered', 'rediscovered', 'association_proposed',
+                                       'association_removed', 'rejected')
+            )) THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only a candidate dismissed automatically by an import rollback, with no '
+                || 'review, evidence or request since, can be rediscovered',
+            ERRCODE = 'check_violation';
+    END IF;
+    -- D4-2: decisions about trust are the administrators' (role set by the service layer).
+    IF NEW.status IS DISTINCT FROM OLD.status
+            AND (NEW.status IN ('approved', 'rejected', 'retired', 'revoked')
+                 OR OLD.status = 'rejected')
+            AND NOT unibridge_actor_may_decide_trust() THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator can make this email domain decision',
+            ERRCODE = 'insufficient_privilege';
     END IF;
     -- PD-14: approval needs institution-authored evidence (not superseded), except for a
     -- marked demo fixture (kept out of deployed databases by the launch gate).
@@ -343,23 +416,68 @@ DOMAIN_TRANSITION_TRIGGER = (
 
 ASSOCIATION_CHECK_FUNCTION = """
 CREATE OR REPLACE FUNCTION unibridge_domain_association_check() RETURNS trigger AS $$
+DECLARE
+    rollback_end boolean;
 BEGIN
+    IF TG_OP = 'INSERT' AND NEW.ended_by_import_run_id IS NOT NULL THEN
+        RAISE EXCEPTION USING MESSAGE = 'a new domain association has not ended',
+            ERRCODE = 'check_violation';
+    END IF;
     IF TG_OP = 'UPDATE' THEN
+        rollback_end := OLD.status = 'proposed' AND NEW.status = 'removed'
+            AND NEW.ended_by_import_run_id IS NOT NULL;
+        IF NEW.ended_by_import_run_id IS DISTINCT FROM OLD.ended_by_import_run_id
+                AND NEW.ended_by_import_run_id IS NOT NULL AND NOT rollback_end THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'only a rollback ending a proposed association marks it as '
+                    || 'ended by an import',
+                ERRCODE = 'check_violation';
+        END IF;
+        IF NEW.status IS DISTINCT FROM OLD.status AND NOT rollback_end THEN
+            NEW.ended_by_import_run_id := NULL;
+        END IF;
         IF NEW.status IS DISTINCT FROM OLD.status AND (OLD.status, NEW.status) NOT IN (
             ('proposed', 'approved'), ('proposed', 'removed'),
-            ('approved', 'removed'), ('approved', 'revoked')
+            ('approved', 'removed'), ('approved', 'revoked'),
+            ('removed', 'proposed')
         ) THEN
             RAISE EXCEPTION USING
                 MESSAGE = 'domain association status ' || OLD.status || ' -> ' || NEW.status
                     || ' is not allowed',
                 ERRCODE = 'check_violation';
         END IF;
-        IF OLD.status <> 'proposed' AND (NEW.scope IS DISTINCT FROM OLD.scope
-                OR NEW.group_id IS DISTINCT FROM OLD.group_id) THEN
+        -- D4-10: a link comes back only if a rollback ended it and its domain was rediscovered.
+        IF OLD.status = 'removed' AND NEW.status = 'proposed' AND (
+                OLD.ended_by_import_run_id IS NULL
+                OR NOT EXISTS (SELECT 1 FROM email_domains d
+                               WHERE d.id = NEW.domain_id AND d.status = 'discovered')) THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'only an association ended by an import rollback can be proposed again',
+                ERRCODE = 'check_violation';
+        END IF;
+        IF OLD.status <> 'proposed' AND OLD.status <> 'removed'
+                AND (NEW.scope IS DISTINCT FROM OLD.scope
+                     OR NEW.group_id IS DISTINCT FROM OLD.group_id) THEN
             RAISE EXCEPTION USING
                 MESSAGE = 'a reviewed domain association keeps its scope and group',
                 ERRCODE = 'check_violation';
         END IF;
+        -- D4-2: approving, ending and revoking links are the administrators' decisions.
+        IF NEW.status IS DISTINCT FROM OLD.status
+                AND NEW.status IN ('approved', 'removed', 'revoked')
+                AND NOT unibridge_actor_may_decide_trust() THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'only an administrator can make this domain association decision',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    IF TG_OP = 'INSERT' AND NEW.status <> 'proposed'
+            AND NOT EXISTS (SELECT 1 FROM email_domains d
+                            WHERE d.id = NEW.domain_id AND d.source = 'demo_seed')
+            AND NOT unibridge_actor_may_decide_trust() THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator can create a reviewed domain association',
+            ERRCODE = 'insufficient_privilege';
     END IF;
     IF NEW.status = 'approved' AND (TG_OP = 'INSERT' OR OLD.status <> 'approved') THEN
         -- PD-14: evidence about this institution (or, shared, its group), not superseded,
@@ -432,8 +550,14 @@ LEGACY_READ_ONLY_TRIGGER = (
 )
 
 for _table, _ddl in (
-    (EmailDomain.__table__, (DOMAIN_TRANSITION_FUNCTION, DOMAIN_TRANSITION_TRIGGER)),
-    (EmailDomainInstitution.__table__, (ASSOCIATION_CHECK_FUNCTION, ASSOCIATION_CHECK_TRIGGER)),
+    (
+        EmailDomain.__table__,
+        (ACTOR_FUNCTION, DOMAIN_TRANSITION_FUNCTION, DOMAIN_TRANSITION_TRIGGER),
+    ),
+    (
+        EmailDomainInstitution.__table__,
+        (ACTOR_FUNCTION, ASSOCIATION_CHECK_FUNCTION, ASSOCIATION_CHECK_TRIGGER),
+    ),
     (EmailDomainEvidence.__table__, (APPEND_ONLY_FUNCTION, EVIDENCE_APPEND_ONLY_TRIGGER)),
     (EmailDomainEvent.__table__, (APPEND_ONLY_FUNCTION, EVENTS_APPEND_ONLY_TRIGGER)),
     (LegacyUniversityEmailDomain.__table__, (READ_ONLY_FUNCTION, LEGACY_READ_ONLY_TRIGGER)),

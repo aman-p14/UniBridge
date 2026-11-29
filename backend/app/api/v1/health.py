@@ -17,7 +17,7 @@ from sqlalchemy import text
 from app.api.dependencies import DbSession
 from app.core.config import get_settings
 from app.schemas.common import APIModel
-from app.services.production_data import demo_data_findings
+from app.services.production_data import demo_data_findings, security_setting_findings
 
 logger = logging.getLogger("app.readiness")
 
@@ -53,7 +53,7 @@ async def readiness(db: DbSession) -> HealthOut | JSONResponse:
     except Exception:
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "down"})
     if get_settings().is_deployed and time.monotonic() >= _clean_until:
-        findings = await demo_data_findings(db)
+        findings = await security_setting_findings(db) + await demo_data_findings(db)
         if findings:
             logger.error(
                 "Not ready: demo or fictional data in a deployed database: %s",

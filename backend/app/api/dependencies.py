@@ -12,6 +12,8 @@ Guards:
 * ``AdminUser``     admin only
 * ``OptionalUser``  user if signed in, else None (public GET endpoints that personalize)
 * ``require_recent_reauth(ctx)`` for sensitive admin actions (role changes, email reveal)
+* ``StepUpAdmin``   admin who completed a step-up challenge recently (D4-3): high-impact trust
+                    decisions on email domains and verifications
 """
 
 from __future__ import annotations
@@ -174,11 +176,25 @@ async def require_admin(user: Annotated[User, Depends(get_current_user)]) -> Use
 
 
 def require_recent_reauth(ctx: AuthContext) -> None:
-    """Raise unless the user confirmed their password within REAUTH_WINDOW_MINUTES."""
+    """Raise unless this session completed a step-up challenge within REAUTH_WINDOW_MINUTES.
+
+    Method-neutral (D4-3): any step-up method marks the session ``reauthenticated_at``. Today the
+    only method is the password (``POST /auth/reauth``), and every account has one. An external
+    sign-in provider must add its own step-up method (provider re-prompt or an emailed one-time
+    code) that sets the same marker before its accounts can pass this check."""
     window = timedelta(minutes=get_settings().reauth_window_minutes)
     confirmed = ctx.session.reauthenticated_at
     if confirmed is None or datetime.now(UTC) - confirmed > window:
         raise ReauthRequiredError()
+
+
+async def require_admin_step_up(
+    user: Annotated[User, Depends(require_admin)],
+    ctx: Annotated[AuthContext, Depends(get_auth_context)],
+) -> User:
+    """Admin first (a non-admin gets 403 without learning anything), then the step-up check."""
+    require_recent_reauth(ctx)
+    return user
 
 
 CurrentAuth = Annotated[AuthContext, Depends(get_auth_context)]
@@ -187,3 +203,4 @@ OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 VerifiedUser = Annotated[User, Depends(require_verified_active)]
 ModeratorUser = Annotated[User, Depends(require_moderator)]
 AdminUser = Annotated[User, Depends(require_admin)]
+StepUpAdmin = Annotated[User, Depends(require_admin_step_up)]
