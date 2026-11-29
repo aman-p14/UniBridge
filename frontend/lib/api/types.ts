@@ -114,6 +114,25 @@ export type StaffActor = Schemas["StaffActor"];
 export type AuditLogOut = Schemas["AuditLogOut"];
 export type UserStatus = Schemas["UserStatus"];
 
+// Staff email-domain review (D4a/D4b)
+export type EmailDomainSummary = Schemas["EmailDomainSummary"];
+export type EmailDomainDetail = Schemas["EmailDomainDetail"];
+export type EmailDomainStatus = Schemas["EmailDomainStatus"];
+export type EmailDomainSource = Schemas["EmailDomainSource"];
+export type DomainLinkOut = Schemas["DomainLinkOut"];
+export type EvidenceOut = Schemas["EvidenceOut"];
+export type DomainEventOut = Schemas["DomainEventOut"];
+export type DomainEvidenceKind = Schemas["DomainEvidenceKind"];
+export type DomainAssociationScope = Schemas["DomainAssociationScope"];
+export type ImpactOut = Schemas["ImpactOut"];
+export type DomainRequestGroupOut = Schemas["DomainRequestGroupOut"];
+export type DomainRequestDecision = Schemas["DomainRequestDecision"];
+export type VerificationReviewOut = Schemas["VerificationReviewOut"];
+export type VerificationRecordState = Schemas["VerificationRecordState"];
+export type InstitutionGroupOut = Schemas["InstitutionGroupOut"];
+export type InstitutionGroupKind = Schemas["InstitutionGroupKind"];
+export type StaffInstitutionOut = Schemas["StaffInstitutionOut"];
+
 // Shapes provided by endpoints still being built (resolve automatically when they land)
 export type UserSummary = Future<"UserSummary">;
 export type AffiliationBadge = Future<"AffiliationBadge">;

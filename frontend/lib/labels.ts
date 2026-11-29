@@ -226,3 +226,103 @@ export function label(map: Record<string, string>, key: string | null | undefine
   if (!key) return "";
   return map[key] ?? key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
+
+// --- Staff email-domain review (D4b). Mailbox control only: never "verified student". ----------
+
+export const DOMAIN_STATUS_LABELS: Record<string, string> = {
+  discovered: "Discovered",
+  pending_review: "Pending review",
+  approved: "Approved",
+  rejected: "Rejected",
+  retired: "Retired",
+  revoked: "Revoked",
+};
+
+export const DOMAIN_SOURCE_LABELS: Record<string, string> = {
+  ipeds_website: "IPEDS website",
+  staff: "Staff",
+  member_request: "Member request",
+  legacy: "Legacy (pre-review)",
+  demo_seed: "Demo fixture",
+};
+
+export const EVIDENCE_KIND_LABELS: Record<string, string> = {
+  student_it_documentation: "Student IT documentation",
+  institutional_confirmation: "Institutional confirmation",
+  edu_registration: ".edu registration",
+  dns_mx: "DNS mail records",
+  website_match: "Website match",
+  other: "Other",
+};
+
+export const EVIDENCE_KIND_HELP: Record<string, string> = {
+  student_it_documentation: "The institution's own page about student email. Qualifies for approval.",
+  institutional_confirmation: "Written confirmation from an authorized institutional representative. Qualifies for approval.",
+  edu_registration: "The .edu registry record. Supporting only: never enough on its own.",
+  dns_mx: "The domain's mail (MX) records. Supporting only.",
+  website_match: "The domain matches the institution's website. Supporting only.",
+  other: "Anything else useful for the review. Supporting only.",
+};
+
+export const LINK_STATUS_LABELS: Record<string, string> = {
+  proposed: "Proposed",
+  approved: "Approved",
+  removed: "Removed",
+  revoked: "Revoked",
+};
+
+export const LINK_SCOPE_LABELS: Record<string, string> = {
+  institution: "This institution only",
+  shared: "Shared by a district or system",
+};
+
+export const DOMAIN_EVENT_LABELS: Record<string, string> = {
+  discovered: "Discovered",
+  rediscovered: "Rediscovered by an import",
+  review_started: "Review started",
+  approved: "Approved",
+  rejected: "Rejected",
+  reopened: "Reopened for review",
+  retired: "Retired",
+  revoked: "Revoked",
+  association_proposed: "Link proposed",
+  association_approved: "Link approved",
+  association_removed: "Link removed",
+  association_revoked: "Link revoked",
+  evidence_added: "Evidence added",
+  subdomains_changed: "Subdomain policy changed",
+  verifications_suspended: "Verifications suspended",
+  verifications_restored: "Verifications restored",
+  verification_restored: "Verification restored",
+  verification_cleared: "Verification cleared",
+};
+
+export const REQUEST_DECISION_LABELS: Record<string, string> = {
+  not_institutional: "Not an institutional email domain",
+  consumer_provider: "A consumer email provider",
+  insufficient_evidence: "Not enough evidence",
+  already_known: "Already known",
+};
+
+export const GROUP_KIND_LABELS: Record<string, string> = {
+  organization: "Organization (as IPEDS reports it)",
+  system: "University system",
+  district: "Community-college district",
+};
+
+export const VERIFICATION_RECORD_STATE_LABELS: Record<string, string> = {
+  trusted: "Trusted",
+  pending_domain_review: "Pending review",
+  suspended: "Suspended",
+  cleared: "Cleared",
+  superseded: "Superseded",
+};
+
+export const VERIFICATION_STATE_REASON_LABELS: Record<string, string> = {
+  legacy_unreviewed: "Verified before domain review existed",
+  domain_revoked: "Its domain was revoked",
+  association_revoked: "Its institution link was revoked",
+  needs_fresh_verification: "Needs a fresh verification",
+  staff_restored: "Restored by staff",
+  staff_cleared: "Cleared by staff",
+};

@@ -10,6 +10,9 @@ shown only as "few", and nothing here returns a requester's identity or any emai
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -20,16 +23,19 @@ from sqlalchemy.orm import aliased
 from app.core.enums import (
     DomainAssociationScope,
     DomainAssociationStatus,
+    DomainEventType,
     DomainRequestDecision,
     DomainRequestStatus,
     EmailDomainSource,
     EmailDomainStatus,
+    ImportEntityType,
     InstitutionGroupKind,
+    PublicationStatus,
     UserRole,
     VerificationRecordState,
 )
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
-from app.models.directory import InstitutionGroup
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from app.models.directory import DirectoryImportChange, InstitutionGroup
 from app.models.domains import (
     DomainRequest,
     EmailDomain,
@@ -50,12 +56,13 @@ from app.schemas.admin_domains import (
     EvidenceOut,
     ImpactOut,
     InstitutionGroupOut,
+    StaffInstitutionOut,
     VerificationReviewOut,
 )
 from app.schemas.common import Page
 from app.services.audit import record_audit
 from app.services.universities import contains_pattern
-from app.utilities.pagination import PageParams, paginate_rows
+from app.utilities.pagination import PageParams, paginate_rows, paginate_scalars
 
 FEW = 3  # request counts below this are shown only as "few" (D4-12)
 
@@ -215,6 +222,15 @@ async def domain_detail(db: AsyncSession, domain_id: uuid.UUID) -> EmailDomainDe
             .order_by(EmailDomainEvent.created_at, EmailDomainEvent.id)
         )
     ).all()
+    imported_links = set(
+        await db.scalars(
+            select(DirectoryImportChange.current["university_id"].astext).where(
+                DirectoryImportChange.entity_type == ImportEntityType.EMAIL_DOMAIN_INSTITUTION,
+                DirectoryImportChange.entity_id == domain.id,
+            )
+        )
+    )
+    event_types = {e.event for e in event_rows}
     counts = dict(
         (
             await db.execute(
@@ -233,6 +249,8 @@ async def domain_detail(db: AsyncSession, domain_id: uuid.UUID) -> EmailDomainDe
         revoked_at=domain.revoked_at,
         import_run_id=domain.import_run_id,
         dismissed_by_import=domain.dismissed_by_import_run_id is not None,
+        rediscovered=DomainEventType.REDISCOVERED in event_types,
+        previously_rejected=DomainEventType.REJECTED in event_types,
         link_details=[
             DomainLinkOut(
                 university_id=link.university_id,
@@ -246,6 +264,7 @@ async def domain_detail(db: AsyncSession, domain_id: uuid.UUID) -> EmailDomainDe
                 approved_at=link.approved_at,
                 ended_at=link.ended_at,
                 created_at=link.created_at,
+                proposed_by_import=str(link.university_id) in imported_links,
             )
             for link, name, slug, group_name in link_rows
         ],
@@ -271,11 +290,12 @@ async def domain_detail(db: AsyncSession, domain_id: uuid.UUID) -> EmailDomainDe
     )
 
 
-async def impact(
-    db: AsyncSession, domain_id: uuid.UUID, university_id: uuid.UUID | None = None
-) -> ImpactOut:
-    """What a revocation would suspend now (counts only; retirement suspends nothing)."""
-    await get_domain(db, domain_id)
+async def _impact_state(
+    db: AsyncSession, domain_id: uuid.UUID, university_id: uuid.UUID | None
+) -> tuple[dict[str, int], dict[str, int], str]:
+    """Live verifications by institution (names and ids) and a token over everything a retire or
+    revoke decision depends on: the domain's status, its links and those verifications."""
+    domain = await get_domain(db, domain_id)
     conditions = [
         MembershipVerification.email_domain_id == domain_id,
         MembershipVerification.state.in_(
@@ -286,20 +306,108 @@ async def impact(
         conditions.append(MembershipVerification.university_id == university_id)
     rows = (
         await db.execute(
-            select(University.name, func.count())
+            select(University.id, University.name, func.count())
             .select_from(MembershipVerification)
             .join(University, University.id == MembershipVerification.university_id)
             .where(*conditions)
-            .group_by(University.name)
+            .group_by(University.id, University.name)
             .order_by(University.name)
         )
     ).all()
-    by_institution = {name: int(n) for name, n in rows}
+    links = (
+        await db.execute(
+            select(
+                EmailDomainInstitution.university_id,
+                EmailDomainInstitution.status,
+                EmailDomainInstitution.scope,
+            )
+            .where(EmailDomainInstitution.domain_id == domain_id)
+            .order_by(EmailDomainInstitution.university_id)
+        )
+    ).all()
+    state = {
+        "status": domain.status.value,
+        "status_changed_at": domain.status_changed_at.isoformat()
+        if domain.status_changed_at
+        else None,
+        "links": [[str(u), st.value, sc.value] for u, st, sc in links],
+        "verifications": [[str(uid), int(n)] for uid, _, n in rows],
+        "scope": str(university_id) if university_id else None,
+    }
+    token = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+    return {name: int(n) for _, name, n in rows}, {str(uid): int(n) for uid, _, n in rows}, token
+
+
+async def impact(
+    db: AsyncSession, domain_id: uuid.UUID, university_id: uuid.UUID | None = None
+) -> ImpactOut:
+    """What a revocation would suspend now (counts only; retirement suspends nothing)."""
+    by_institution, _, token = await _impact_state(db, domain_id, university_id)
     return ImpactOut(
         domain_id=domain_id,
         university_id=university_id,
         live_verifications=sum(by_institution.values()),
         by_institution=by_institution,
+        preview_token=token,
+    )
+
+
+async def assert_current_preview(
+    db: AsyncSession, domain_id: uuid.UUID, university_id: uuid.UUID | None, token: str | None
+) -> None:
+    """Refuse a retire/revoke decision made on a stale impact preview (D4b)."""
+    if token is None:
+        return
+    _, _, current = await _impact_state(db, domain_id, university_id)
+    if current != token:
+        raise ConflictError(
+            "This domain, its links or the verifications it affects changed after you opened the "
+            "preview. Review the new preview before deciding.",
+            code="impact_preview_stale",
+        )
+
+
+def assert_confirmed(domain: EmailDomain, typed: str) -> None:
+    """D4b-2: the exact normalized domain name, typed back (the server checks, not the UI)."""
+    if typed.strip().lower().rstrip(".") != domain.domain:
+        raise BadRequestError(
+            f"Type {domain.domain} exactly to confirm.", code="confirmation_mismatch"
+        )
+
+
+# --- Staff institution search (D4b-3) ---------------------------------------------------------
+
+
+async def search_institutions(
+    db: AsyncSession, params: PageParams, *, q: str | None, include_drafts: bool = True
+) -> Page[StaffInstitutionOut]:
+    """Staff only: includes unpublished drafts (imported official records awaiting validation and
+    member suggestions). The public directory never lists drafts."""
+    stmt = select(University)
+    if not include_drafts:
+        stmt = stmt.where(University.publication_status == PublicationStatus.PUBLISHED)
+    if q:
+        text = q.strip()
+        if re.fullmatch(r"\d{6}", text):
+            stmt = stmt.where(University.ipeds_unitid == int(text))
+        else:
+            stmt = stmt.where(University.name.ilike(contains_pattern(text), escape="\\"))
+    stmt = stmt.order_by(University.name, University.id)
+    rows, total = await paginate_scalars(db, stmt, params)
+    items = [
+        StaffInstitutionOut(
+            id=u.id,
+            name=u.name,
+            city=u.city,
+            state=u.state,
+            ipeds_unitid=u.ipeds_unitid,
+            publication_status=u.publication_status,
+            operating_status=u.operating_status,
+        )
+        for u in rows
+    ]
+    return Page[StaffInstitutionOut](
+        items=items, total=total, limit=params.limit, offset=params.offset
     )
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Flag, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
+import { Activity, AtSign, Flag, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -62,6 +62,7 @@ const NAV: SubNavItem[] = [
   { href: "/admin/reports", label: "Reports", icon: Flag, prefix: true },
   { href: "/admin/users", label: "Members", icon: Users, prefix: true },
   { href: "/admin/activity", label: "Activity", icon: Activity, prefix: true },
+  { href: "/admin/domains", label: "Email domains", icon: AtSign, prefix: true },
 ];
 
 export function AdminNav() {

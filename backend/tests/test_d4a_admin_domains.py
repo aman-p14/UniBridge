@@ -99,12 +99,22 @@ ENDPOINTS: list[tuple[str, str, Any, str]] = [
     ("POST", "/admin/email-domains/{d}/reject", {"reason": "Not student mail"}, "step-up"),
     ("POST", "/admin/email-domains/{d}/reopen", None, "step-up"),
     ("POST", "/admin/email-domains/{d}/retire", {"reason": "Replaced"}, "step-up"),
-    ("POST", "/admin/email-domains/{d}/revoke", {"reason": "Compromised"}, "step-up"),
+    (
+        "POST",
+        "/admin/email-domains/{d}/revoke",
+        {"reason": "Compromised", "confirm_domain": "college.edu", "preview_token": "0" * 64},
+        "step-up",
+    ),
     ("POST", "/admin/email-domains/{d}/subdomains", {"allow": True}, "step-up"),
     ("POST", "/admin/email-domains/{d}/links", {"university_id": "{u}"}, "moderator"),
     ("POST", "/admin/email-domains/{d}/links/{u}/approve", None, "step-up"),
     ("POST", "/admin/email-domains/{d}/links/{u}/remove", {"reason": "Ended"}, "step-up"),
-    ("POST", "/admin/email-domains/{d}/links/{u}/revoke", {"reason": "Wrong"}, "step-up"),
+    (
+        "POST",
+        "/admin/email-domains/{d}/links/{u}/revoke",
+        {"reason": "Wrong", "confirm_domain": "college.edu", "preview_token": "0" * 64},
+        "step-up",
+    ),
     ("GET", "/admin/domain-requests", None, "moderator"),
     (
         "POST",
@@ -439,9 +449,12 @@ async def test_transitions_through_the_api(db: AsyncSession, make_client: Client
     assert (await client.post(f"{base}/retire", json={"reason": "New domain"})).json()[
         "status"
     ] == "retired"
-    assert (
-        await client.post(f"{base}/revoke", json={"reason": "Too late"})
-    ).status_code == 409  # final
+    token = (await client.get(f"{base}/impact")).json()["preview_token"]
+    final = await client.post(
+        f"{base}/revoke",
+        json={"reason": "Too late", "confirm_domain": "college.edu", "preview_token": token},
+    )
+    assert final.status_code == 409  # retired is final
 
 
 async def test_adding_an_existing_live_domain_returns_it(
@@ -480,7 +493,14 @@ async def test_revocation_removes_trust_on_the_very_next_request(
     assert str(student.id) in await ids(viewer, search, verified_only="true")
     impact = (await admin.get(f"{base}/impact")).json()
     assert impact["live_verifications"] >= 1
-    revoked = await admin.post(f"{base}/revoke", json={"reason": "Mail system compromised"})
+    revoked = await admin.post(
+        f"{base}/revoke",
+        json={
+            "reason": "Mail system compromised",
+            "confirm_domain": "COLLEGE.edu",
+            "preview_token": impact["preview_token"],
+        },
+    )
     assert revoked.status_code == 200 and revoked.json()["suspended"] >= 1
     assert str(student.id) not in await ids(viewer, search, verified_only="true")
     mine = (await student_client.get(f"{API}/memberships")).json()
@@ -633,3 +653,124 @@ async def test_a_staff_rejection_is_never_undone_by_an_import(db: AsyncSession) 
     assert not await domains.rediscover_domain(
         db, world.domain, world.admin, import_run_id=world.domain.id
     )
+
+
+# --- D4b additions: revocation safeguards and staff institution search ------------------------
+
+
+async def approved_world(
+    db: AsyncSession, make_client: ClientFactory
+) -> tuple[World, httpx.AsyncClient]:
+    world = await make_world(db)
+    admin = await stepped_up(make_client, world.admin)
+    base = f"{API}/admin/email-domains/{world.domain.id}"
+    await admin.post(f"{base}/evidence", json=evidence_body(world))
+    assert (await admin.post(f"{base}/approve")).status_code == 200
+    assert (await admin.post(f"{base}/links/{world.university.id}/approve")).status_code == 200
+    return world, admin
+
+
+async def test_revocation_needs_the_exact_domain_typed_back(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world, admin = await approved_world(db, make_client)
+    base = f"{API}/admin/email-domains/{world.domain.id}"
+    token = (await admin.get(f"{base}/impact")).json()["preview_token"]
+    for typed in ("college.ed", "other.edu", "college.edu.evil"):
+        response = await admin.post(
+            f"{base}/revoke",
+            json={"reason": "Compromised", "confirm_domain": typed, "preview_token": token},
+        )
+        assert (
+            response.status_code == 400
+            and response.json()["error"]["code"] == "confirmation_mismatch"
+        )
+    missing = await admin.post(
+        f"{base}/revoke", json={"reason": "Compromised", "preview_token": token}
+    )
+    assert missing.status_code == 422
+    await db.refresh(world.domain)
+    assert world.domain.status is EmailDomainStatus.APPROVED
+
+
+async def test_a_stale_impact_preview_is_refused(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world, admin = await approved_world(db, make_client)
+    base = f"{API}/admin/email-domains/{world.domain.id}"
+    stale = (await admin.get(f"{base}/impact")).json()["preview_token"]
+    other = await create_university(db, domains=())  # something changes after the preview
+    await db.commit()
+    assert (
+        await admin.post(f"{base}/links", json={"university_id": str(other.id)})
+    ).status_code == 201
+    response = await admin.post(
+        f"{base}/revoke",
+        json={"reason": "Compromised", "confirm_domain": "college.edu", "preview_token": stale},
+    )
+    assert (
+        response.status_code == 409 and response.json()["error"]["code"] == "impact_preview_stale"
+    )
+    retire = await admin.post(f"{base}/retire", json={"reason": "Replaced", "preview_token": stale})
+    assert retire.status_code == 409
+    fresh = (await admin.get(f"{base}/impact")).json()["preview_token"]
+    assert fresh != stale
+    ok = await admin.post(
+        f"{base}/revoke",
+        json={"reason": "Compromised", "confirm_domain": "college.edu", "preview_token": fresh},
+    )
+    assert ok.status_code == 200
+
+
+async def test_detail_flags_rediscovery_rejections_and_import_links(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    world = await make_world(db)
+    client = await make_client(world.moderator)
+    detail = (await client.get(f"{API}/admin/email-domains/{world.domain.id}")).json()
+    assert (detail["rediscovered"], detail["previously_rejected"]) == (False, False)
+    assert detail["link_details"][0]["proposed_by_import"] is False
+
+
+async def test_staff_search_includes_drafts_and_the_public_search_does_not(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    from app.core.enums import DataSource, PublicationStatus
+
+    world = await make_world(db)
+    draft = University(
+        slug="draft-college-999999",
+        name="Draft Example College",
+        data_source=DataSource.OFFICIAL,
+        ipeds_unitid=999999,
+        is_active=False,
+        publication_status=PublicationStatus.DRAFT,
+    )
+    db.add(draft)
+    await db.commit()
+    staff = await make_client(world.moderator)
+    found = (await staff.get(f"{API}/admin/institutions", params={"q": "Draft Example"})).json()
+    assert [i["id"] for i in found["items"]] == [str(draft.id)]
+    assert found["items"][0]["publication_status"] == "draft"
+    fields = {
+        "id",
+        "name",
+        "city",
+        "state",
+        "ipeds_unitid",
+        "publication_status",
+        "operating_status",
+    }
+    assert set(found["items"][0]) == fields
+    assert (await staff.get(f"{API}/admin/institutions", params={"q": "999999"})).json()[
+        "total"
+    ] == 1
+    published_only = await staff.get(
+        f"{API}/admin/institutions", params={"q": "Draft Example", "include_drafts": "false"}
+    )
+    assert published_only.json()["total"] == 0
+    member = await make_client(world.member)
+    assert (await member.get(f"{API}/universities", params={"q": "Draft Example"})).json()[
+        "total"
+    ] == 0
+    assert (await member.get(f"{API}/admin/institutions")).status_code == 403

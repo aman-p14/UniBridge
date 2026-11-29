@@ -161,11 +161,16 @@ test("5C · signed-in pages have a footer with policies and support, hidden in a
       await expect(footer.getByRole("link", { name: /@/ })).toHaveAttribute("href", /^mailto:/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `no sideways scroll @${width}`).toBeLessThanOrEqual(0);
       if (width < 1024) {
-        // Scrolled to the end, the footer's links sit above the fixed tab bar.
+        // Scrolled to the end, the footer's links sit above the fixed tab bar. Measure the final
+        // layout: while the dashboard's cards are still loading (skeletons), the page is shorter
+        // and the data arriving afterwards pushes the footer down past a scroll made too early.
+        await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
         const privacy = footer.getByRole("link", { name: "Privacy" });
         await privacy.scrollIntoViewIfNeeded();
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await page.waitForTimeout(200);
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY))
+          .toBeLessThanOrEqual(1);
         const linkBottom = (await privacy.boundingBox())!;
         const bar = (await page.getByRole("navigation", { name: "Primary" }).boundingBox())!;
         expect(linkBottom.y + linkBottom.height, `footer clear of the tab bar @${width}`).toBeLessThanOrEqual(bar.y);

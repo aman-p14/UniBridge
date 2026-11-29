@@ -111,7 +111,25 @@ test("staff pages load cleanly at desktop, tablet and phone widths", async ({ pa
   const reports = await apiJson<{ items: { id: string }[] }>(page, `/admin/reports?target_user_id=${jordan!.user.id}&limit=1`);
   const reportId = reports.body.items[0]!.id;
 
-  const routes = ["/admin", "/admin/reports", `/admin/reports/${reportId}`, "/admin/users", `/admin/users/${jordan!.user.id}`, "/admin/activity"];
+  // A fictional email-domain candidate (RFC 2606 reserved name) for the domain detail page.
+  const candidate = await apiSend<{ id: string }>(page, "POST", "/admin/email-domains", {
+    domain: `sweep-${Date.now().toString(36)}.example.net`,
+  });
+  expect(candidate.status).toBe(201);
+
+  const routes = [
+    "/admin",
+    "/admin/reports",
+    `/admin/reports/${reportId}`,
+    "/admin/users",
+    `/admin/users/${jordan!.user.id}`,
+    "/admin/activity",
+    "/admin/domains",
+    `/admin/domains/${candidate.body!.id}`,
+    "/admin/domains/requests",
+    "/admin/domains/reviews",
+    "/admin/domains/groups",
+  ];
   for (const width of [1280, 768, 375]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of routes) {

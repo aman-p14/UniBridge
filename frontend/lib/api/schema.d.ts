@@ -1954,7 +1954,8 @@ export interface paths {
         put?: never;
         /**
          * Revoke a domain (step-up)
-         * @description Suspends every verification made through it, in the same transaction.
+         * @description Suspends every verification made through it, in the same transaction. Needs the exact
+         *     domain name typed back and a current impact preview (D4b-2); the server checks both.
          */
         post: operations["revoke_email_domain_api_v1_admin_email_domains__domain_id__revoke_post"];
         delete?: never;
@@ -2046,6 +2047,27 @@ export interface paths {
         put?: never;
         /** Revoke a wrong link (step-up) */
         post: operations["revoke_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find institutions, including unpublished drafts (staff)
+         * @description For linking domains to imported records before publication. The public directory never
+         *     lists drafts; this staff-only search does, with minimal fields.
+         */
+        get: operations["search_staff_institutions_api_v1_admin_institutions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2971,6 +2993,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Proposed By Import
+             * @default false
+             */
+            proposed_by_import: boolean;
         };
         /**
          * DomainRequestDecision
@@ -3080,6 +3107,16 @@ export interface components {
             import_run_id?: string | null;
             /** Dismissed By Import */
             dismissed_by_import: boolean;
+            /**
+             * Rediscovered
+             * @default false
+             */
+            rediscovered: boolean;
+            /**
+             * Previously Rejected
+             * @default false
+             */
+            previously_rejected: boolean;
             /** Link Details */
             link_details: components["schemas"]["DomainLinkOut"][];
             /** Evidence Items */
@@ -3271,6 +3308,8 @@ export interface components {
             by_institution: {
                 [key: string]: number;
             };
+            /** Preview Token */
+            preview_token: string;
         };
         /**
          * InstitutionGroupKind
@@ -3807,6 +3846,11 @@ export interface components {
             email_answers?: boolean | null;
         };
         /**
+         * OperatingStatus
+         * @enum {string}
+         */
+        OperatingStatus: "open" | "closed" | "merged";
+        /**
          * OwnProfile
          * @description The owner's full view of their profile (``GET /profiles/me``).
          */
@@ -4021,6 +4065,17 @@ export interface components {
         Page_SkillRef_: {
             /** Items */
             items: components["schemas"]["SkillRef"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[StaffInstitutionOut] */
+        Page_StaffInstitutionOut_: {
+            /** Items */
+            items: components["schemas"]["StaffInstitutionOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -4297,6 +4352,12 @@ export interface components {
             is_demo: boolean;
             viewer_context: components["schemas"]["ViewerContext"];
         };
+        /**
+         * PublicationStatus
+         * @description Approval state of a directory record. Only ``published`` records can be active.
+         * @enum {string}
+         */
+        PublicationStatus: "draft" | "published" | "withdrawn";
         /**
          * QuestionCard
          * @description A question in a list. ``author`` is null once the author deleted their account;
@@ -4768,6 +4829,25 @@ export interface components {
             /** Needs Fresh Verification */
             needs_fresh_verification: number;
         };
+        /** RetireBody */
+        RetireBody: {
+            /** Reason */
+            reason: string;
+            /** Preview Token */
+            preview_token?: string | null;
+        };
+        /**
+         * RevokeBody
+         * @description Revocation needs the exact domain name typed back and a current impact preview (D4b-2).
+         */
+        RevokeBody: {
+            /** Reason */
+            reason: string;
+            /** Confirm Domain */
+            confirm_domain: string;
+            /** Preview Token */
+            preview_token: string;
+        };
         /** RoleUpdate */
         RoleUpdate: {
             role: components["schemas"]["UserRole"];
@@ -4830,6 +4910,27 @@ export interface components {
             display_name?: string | null;
             /** Role */
             role?: string | null;
+        };
+        /**
+         * StaffInstitutionOut
+         * @description Staff institution search (D4b-3): includes unpublished drafts, minimal fields.
+         */
+        StaffInstitutionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** City */
+            city?: string | null;
+            /** State */
+            state?: string | null;
+            /** Ipeds Unitid */
+            ipeds_unitid?: number | null;
+            publication_status: components["schemas"]["PublicationStatus"];
+            operating_status: components["schemas"]["OperatingStatus"];
         };
         /** StaffUserDetail */
         StaffUserDetail: {
@@ -10199,7 +10300,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonBody"];
+                "application/json": components["schemas"]["RetireBody"];
             };
         };
         responses: {
@@ -10243,7 +10344,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonBody"];
+                "application/json": components["schemas"]["RevokeBody"];
             };
         };
         responses: {
@@ -10462,7 +10563,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonBody"];
+                "application/json": components["schemas"]["RevokeBody"];
             };
         };
         responses: {
@@ -10473,6 +10574,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuspensionSummary"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    search_staff_institutions_api_v1_admin_institutions_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                include_drafts?: boolean;
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_StaffInstitutionOut_"];
                 };
             };
             /** @description Validation error */

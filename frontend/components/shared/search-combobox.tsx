@@ -90,7 +90,7 @@ export function SearchCombobox<T>({
             <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-72 p-0">
+        <PopoverContent align="start" aria-label={ariaLabel ?? searchPlaceholder} className="w-(--radix-popover-trigger-width) min-w-72 p-0">
           <Command shouldFilter={false}>
             <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} />
             <CommandList>
