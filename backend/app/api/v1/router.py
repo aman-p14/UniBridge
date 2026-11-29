@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     admin,
+    admin_domains,
     auth,
     catalog,
     connections,
@@ -37,5 +38,6 @@ for module in (
     notifications,
     safety,
     admin,
+    admin_domains,
 ):
     api_router.include_router(module.router)

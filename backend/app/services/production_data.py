@@ -24,7 +24,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -176,4 +176,43 @@ async def demo_data_findings(db: AsyncSession) -> list[DataFinding]:
         count = await db.scalar(select(func.count()).select_from(model).where(condition))
         if count:
             findings.append(DataFinding(category=category, count=int(count)))
+    return findings
+
+
+# Application settings the database triggers trust as authorization context. They must only ever
+# be set per transaction by the service layer (``SELECT set_config(..., true)``), never as a
+# database, role or connection default: a default would make every transaction look like an
+# administrator (or a maintenance job) to the triggers.
+AUTHORIZATION_SETTINGS = ("unibridge.actor_role", "unibridge.audit_maintenance")
+
+
+async def security_setting_findings(db: AsyncSession) -> list[DataFinding]:
+    """Persistent defaults for the authorization settings (``ALTER DATABASE/ROLE ... SET``), and
+    values already present when this transaction started (e.g. a ``-c`` option in
+    DATABASE_URL). Call before anything in the transaction sets them."""
+    findings: list[DataFinding] = []
+    defaults = await db.scalar(
+        text(
+            "SELECT count(*) FROM pg_db_role_setting s, unnest(s.setconfig) AS c(entry) "
+            "WHERE split_part(c.entry, '=', 1) = ANY(:names)"
+        ),
+        {"names": list(AUTHORIZATION_SETTINGS)},
+    )
+    if defaults:
+        findings.append(
+            DataFinding(
+                category="database or role defaults for authorization settings", count=int(defaults)
+            )
+        )
+    preset = 0
+    for name in AUTHORIZATION_SETTINGS:
+        value = await db.scalar(text("SELECT current_setting(:n, true)"), {"n": name})
+        if value not in (None, ""):
+            preset += 1
+    if preset:
+        findings.append(
+            DataFinding(
+                category="authorization settings already set on a new connection", count=preset
+            )
+        )
     return findings

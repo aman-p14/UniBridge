@@ -1025,6 +1025,19 @@ async def apply(
             continue
         domain = await domains.live_domain(db, host)
         created = domain is None
+        if domain is not None and await domains.rediscover_domain(
+            db, domain, actor, import_run_id=run.id
+        ):
+            discovered += 1  # D4-10: a candidate again (never trusted), owned by this run
+            await directory_records.record_import_change(
+                db,
+                run,
+                entity_type=ImportEntityType.EMAIL_DOMAIN,
+                entity_id=domain.id,
+                action=ImportAction.DISCOVER,
+                previous=None,
+                current={"domain": host, "rediscovered": True},
+            )
         if created:
             domain = await domains.discover_domain(
                 db, host, source=EmailDomainSource.IPEDS_WEBSITE, actor=actor, import_run_id=run.id
@@ -1041,7 +1054,20 @@ async def apply(
             )
         assert domain is not None
         link = await db.get(EmailDomainInstitution, (domain.id, university.id))
-        if link is None:
+        if link is not None and await domains.repropose_association(
+            db, domain, university.id, actor
+        ):
+            associated += 1
+            await directory_records.record_import_change(
+                db,
+                run,
+                entity_type=ImportEntityType.EMAIL_DOMAIN_INSTITUTION,
+                entity_id=domain.id,
+                action=ImportAction.DISCOVER,
+                previous=None,
+                current={"university_id": str(university.id), "reproposed": True},
+            )
+        elif link is None:
             await domains.propose_association(db, domain, university.id, actor=actor)
             associated += 1
             await directory_records.record_import_change(
@@ -1132,7 +1158,9 @@ async def rollback(db: AsyncSession, run: DirectoryImportRun, actor: User) -> di
                 and link is not None
                 and link.status is DomainAssociationStatus.PROPOSED
             ):
-                await domains.remove_association(db, domain, university_id, actor, reason)
+                await domains.remove_association(
+                    db, domain, university_id, actor, reason, ended_by_run=run.id
+                )
                 counts["associations_removed"] += 1
             else:
                 counts["associations_kept_reviewed"] += 1
@@ -1140,7 +1168,7 @@ async def rollback(db: AsyncSession, run: DirectoryImportRun, actor: User) -> di
         if change.entity_type is ImportEntityType.EMAIL_DOMAIN:
             domain = await db.get(EmailDomain, change.entity_id)
             if domain is not None and await _owned_only_by(db, domain, run):
-                await domains.reject_domain(db, domain, actor, reason)
+                await domains.reject_domain(db, domain, actor, reason, dismissed_by_run=run.id)
                 counts["domains_dismissed"] += 1
             else:
                 counts["domains_kept_independent"] += 1

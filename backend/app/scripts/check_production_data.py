@@ -1,4 +1,5 @@
-"""Launch gate: fail if the database holds demo or fictional data.
+"""Launch gate: fail if the database holds demo or fictional data, or if an authorization setting
+the database triggers rely on has a persistent default (D4a).
 
     python -m app.scripts.check_production_data
 
@@ -13,13 +14,13 @@ import asyncio
 import sys
 
 from app.db.session import get_engine, get_sessionmaker
-from app.services.production_data import demo_data_findings
+from app.services.production_data import demo_data_findings, security_setting_findings
 
 
 async def main() -> int:
     try:
         async with get_sessionmaker()() as db:
-            findings = await demo_data_findings(db)
+            findings = await security_setting_findings(db) + await demo_data_findings(db)
     finally:
         await get_engine().dispose()
     if not findings:

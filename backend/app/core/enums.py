@@ -364,6 +364,7 @@ QUALIFYING_EVIDENCE = frozenset(
 
 class DomainEventType(StrEnum):
     DISCOVERED = "discovered"
+    REDISCOVERED = "rediscovered"
     REVIEW_STARTED = "review_started"
     APPROVED = "approved"
     REJECTED = "rejected"

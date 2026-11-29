@@ -7331,6 +7331,1610 @@
           }
         }
       }
+    },
+    "/api/v1/admin/email-domains": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "List email domains",
+        "operationId": "list_email_domains_api_v1_admin_email_domains_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EmailDomainStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EmailDomainSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Id"
+            }
+          },
+          {
+            "name": "has_requests",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Has Requests"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EmailDomainSummary_"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Add a candidate email domain",
+        "description": "Adds (or returns the live record of) a ``discovered`` candidate. Never trusted.",
+        "operationId": "create_email_domain_api_v1_admin_email_domains_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Get an email domain",
+        "operationId": "get_email_domain_api_v1_admin_email_domains__domain_id__get",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/impact": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Preview what revoking would suspend",
+        "operationId": "email_domain_impact_api_v1_admin_email_domains__domain_id__impact_get",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/review": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Start reviewing a candidate",
+        "operationId": "start_domain_review_api_v1_admin_email_domains__domain_id__review_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/evidence": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Add evidence (append-only)",
+        "operationId": "add_domain_evidence_api_v1_admin_email_domains__domain_id__evidence_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/approve": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Approve a domain (step-up)",
+        "operationId": "approve_email_domain_api_v1_admin_email_domains__domain_id__approve_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/reject": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Reject a domain (step-up)",
+        "operationId": "reject_email_domain_api_v1_admin_email_domains__domain_id__reject_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/reopen": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Re-review a rejected domain (step-up)",
+        "operationId": "reopen_email_domain_api_v1_admin_email_domains__domain_id__reopen_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/retire": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Retire a domain (step-up)",
+        "operationId": "retire_email_domain_api_v1_admin_email_domains__domain_id__retire_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/revoke": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Revoke a domain (step-up)",
+        "description": "Suspends every verification made through it, in the same transaction.",
+        "operationId": "revoke_email_domain_api_v1_admin_email_domains__domain_id__revoke_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuspensionSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/subdomains": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Set subdomain policy (step-up)",
+        "operationId": "set_domain_subdomains_api_v1_admin_email_domains__domain_id__subdomains_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubdomainsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/links": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Propose a link to an institution",
+        "operationId": "propose_domain_link_api_v1_admin_email_domains__domain_id__links_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/approve": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Approve a link (step-up)",
+        "description": "Needs evidence about this institution (or its group). Restores eligible historical\nverifications (D2-3) and reports how many need a fresh verification.",
+        "operationId": "approve_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__approve_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "University Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/remove": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "End a link normally (step-up)",
+        "operationId": "remove_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__remove_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "University Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/email-domains/{domain_id}/links/{university_id}/revoke": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Revoke a wrong link (step-up)",
+        "operationId": "revoke_domain_link_api_v1_admin_email_domains__domain_id__links__university_id__revoke_post",
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "University Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuspensionSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/domain-requests": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Domain requests by domain and institution",
+        "operationId": "list_domain_requests_api_v1_admin_domain_requests_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DomainRequestStatus",
+              "default": "open"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "university_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DomainRequestGroupOut_"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/domain-requests/decide": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Decide the requests for a domain and institution",
+        "operationId": "decide_domain_requests_api_v1_admin_domain_requests_decide_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainRequestDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/verification-reviews": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Suspended or pending verifications",
+        "operationId": "list_verification_reviews_api_v1_admin_verification_reviews_get",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VerificationRecordState",
+              "default": "suspended"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_VerificationReviewOut_"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/verification-reviews/{record_id}/restore": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Restore a suspended verification (step-up)",
+        "operationId": "restore_verification_record_api_v1_admin_verification_reviews__record_id__restore_post",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/verification-reviews/{record_id}/clear": {
+      "post": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Clear a suspended or pending verification (step-up)",
+        "operationId": "clear_verification_record_api_v1_admin_verification_reviews__record_id__clear_post",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/institution-groups": {
+      "get": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "IPEDS organizations",
+        "operationId": "list_institution_groups_api_v1_admin_institution_groups_get",
+        "parameters": [
+          {
+            "name": "suggested",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InstitutionGroupKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suggested"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InstitutionGroupKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_InstitutionGroupOut_"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/institution-groups/{group_id}": {
+      "patch": {
+        "tags": [
+          "admin: email domains"
+        ],
+        "summary": "Classify an organization",
+        "operationId": "classify_institution_group_api_v1_admin_institution_groups__group_id__patch",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupKindUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionGroupOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8865,6 +10469,19 @@
         ],
         "title": "DataSource"
       },
+      "DecisionSummary": {
+        "properties": {
+          "decided": {
+            "type": "integer",
+            "title": "Decided"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decided"
+        ],
+        "title": "DecisionSummary"
+      },
       "DeleteAccountRequest": {
         "properties": {
           "password": {
@@ -8884,6 +10501,423 @@
           "password"
         ],
         "title": "DeleteAccountRequest"
+      },
+      "DomainAssociationScope": {
+        "type": "string",
+        "enum": [
+          "institution",
+          "shared"
+        ],
+        "title": "DomainAssociationScope"
+      },
+      "DomainAssociationStatus": {
+        "type": "string",
+        "enum": [
+          "proposed",
+          "approved",
+          "removed",
+          "revoked"
+        ],
+        "title": "DomainAssociationStatus",
+        "description": "proposed → approved | removed; approved → removed | revoked. ``revoked`` means the\nassociation was wrong and suspends verifications made through it."
+      },
+      "DomainCreate": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 260,
+            "minLength": 3,
+            "title": "Domain"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "title": "DomainCreate"
+      },
+      "DomainEventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event": {
+            "$ref": "#/components/schemas/DomainEventType"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Status"
+          },
+          "to_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "affected_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Count"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "created_at"
+        ],
+        "title": "DomainEventOut"
+      },
+      "DomainEventType": {
+        "type": "string",
+        "enum": [
+          "discovered",
+          "rediscovered",
+          "review_started",
+          "approved",
+          "rejected",
+          "reopened",
+          "retired",
+          "revoked",
+          "association_proposed",
+          "association_approved",
+          "association_removed",
+          "association_revoked",
+          "evidence_added",
+          "subdomains_changed",
+          "verifications_suspended",
+          "verifications_restored",
+          "verification_restored",
+          "verification_cleared"
+        ],
+        "title": "DomainEventType"
+      },
+      "DomainEvidenceKind": {
+        "type": "string",
+        "enum": [
+          "student_it_documentation",
+          "institutional_confirmation",
+          "edu_registration",
+          "dns_mx",
+          "website_match",
+          "other"
+        ],
+        "title": "DomainEvidenceKind"
+      },
+      "DomainLinkOut": {
+        "properties": {
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "university_name": {
+            "type": "string",
+            "title": "University Name"
+          },
+          "university_slug": {
+            "type": "string",
+            "title": "University Slug"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DomainAssociationScope"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DomainAssociationStatus"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "university_id",
+          "university_name",
+          "university_slug",
+          "scope",
+          "status",
+          "created_at"
+        ],
+        "title": "DomainLinkOut"
+      },
+      "DomainRequestDecision": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "already_known",
+          "not_institutional",
+          "insufficient_evidence",
+          "consumer_provider"
+        ],
+        "title": "DomainRequestDecision"
+      },
+      "DomainRequestDecisionIn": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 253,
+            "minLength": 3,
+            "title": "Domain"
+          },
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DomainRequestDecision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "university_id",
+          "accepted",
+          "decision"
+        ],
+        "title": "DomainRequestDecisionIn"
+      },
+      "DomainRequestGroupOut": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "university_name": {
+            "type": "string",
+            "title": "University Name"
+          },
+          "email_domain_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Domain Id"
+          },
+          "candidate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailDomainStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
+          },
+          "few_requests": {
+            "type": "boolean",
+            "title": "Few Requests"
+          },
+          "first_requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Requested At"
+          },
+          "last_requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Requested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "university_id",
+          "university_name",
+          "few_requests",
+          "first_requested_at",
+          "last_requested_at"
+        ],
+        "title": "DomainRequestGroupOut"
+      },
+      "DomainRequestStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "accepted",
+          "declined",
+          "withdrawn"
+        ],
+        "title": "DomainRequestStatus"
       },
       "EmailDomainCheck": {
         "properties": {
@@ -8908,6 +10942,308 @@
         ],
         "title": "EmailDomainCheck",
         "description": "Registration hint: ``institutional`` addresses may be lost after graduation, so the UI\nsuggests a personal address for the account (institutional ones verify affiliations)."
+      },
+      "EmailDomainDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmailDomainStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EmailDomainSource"
+          },
+          "allow_subdomains": {
+            "type": "boolean",
+            "title": "Allow Subdomains"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
+          },
+          "links": {
+            "type": "integer",
+            "title": "Links"
+          },
+          "approved_links": {
+            "type": "integer",
+            "title": "Approved Links"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
+          },
+          "evidence": {
+            "type": "integer",
+            "title": "Evidence"
+          },
+          "qualifying_evidence": {
+            "type": "integer",
+            "title": "Qualifying Evidence"
+          },
+          "has_open_requests": {
+            "type": "boolean",
+            "title": "Has Open Requests"
+          },
+          "open_requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Requests"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "retired_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retired At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "import_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Run Id"
+          },
+          "dismissed_by_import": {
+            "type": "boolean",
+            "title": "Dismissed By Import"
+          },
+          "link_details": {
+            "items": {
+              "$ref": "#/components/schemas/DomainLinkOut"
+            },
+            "type": "array",
+            "title": "Link Details"
+          },
+          "evidence_items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "type": "array",
+            "title": "Evidence Items"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/DomainEventOut"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "verifications": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Verifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "status",
+          "source",
+          "allow_subdomains",
+          "created_at",
+          "links",
+          "approved_links",
+          "shared",
+          "evidence",
+          "qualifying_evidence",
+          "has_open_requests",
+          "dismissed_by_import",
+          "link_details",
+          "evidence_items",
+          "events",
+          "verifications"
+        ],
+        "title": "EmailDomainDetail"
+      },
+      "EmailDomainSource": {
+        "type": "string",
+        "enum": [
+          "ipeds_website",
+          "staff",
+          "member_request",
+          "legacy",
+          "demo_seed"
+        ],
+        "title": "EmailDomainSource"
+      },
+      "EmailDomainStatus": {
+        "type": "string",
+        "enum": [
+          "discovered",
+          "pending_review",
+          "approved",
+          "rejected",
+          "retired",
+          "revoked"
+        ],
+        "title": "EmailDomainStatus",
+        "description": "Lifecycle of a domain. Only ``approved`` is accepted for verification.\n\ndiscovered → pending_review | rejected (dismissed, D3-6); pending_review → approved | rejected;\nrejected → pending_review;\napproved → retired | revoked. ``retired`` and ``revoked`` are final."
+      },
+      "EmailDomainSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmailDomainStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EmailDomainSource"
+          },
+          "allow_subdomains": {
+            "type": "boolean",
+            "title": "Allow Subdomains"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
+          },
+          "links": {
+            "type": "integer",
+            "title": "Links"
+          },
+          "approved_links": {
+            "type": "integer",
+            "title": "Approved Links"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
+          },
+          "evidence": {
+            "type": "integer",
+            "title": "Evidence"
+          },
+          "qualifying_evidence": {
+            "type": "integer",
+            "title": "Qualifying Evidence"
+          },
+          "has_open_requests": {
+            "type": "boolean",
+            "title": "Has Open Requests"
+          },
+          "open_requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "status",
+          "source",
+          "allow_subdomains",
+          "created_at",
+          "links",
+          "approved_links",
+          "shared",
+          "evidence",
+          "qualifying_evidence",
+          "has_open_requests"
+        ],
+        "title": "EmailDomainSummary"
       },
       "ErrorDetail": {
         "properties": {
@@ -8969,6 +11305,79 @@
         "title": "EvidenceAccess",
         "description": "Why you need to read the reported messages (kept in the audit log)."
       },
+      "EvidenceCreate": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DomainEvidenceKind"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reference"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "reference",
+          "captured_at"
+        ],
+        "title": "EvidenceCreate"
+      },
       "EvidenceMessage": {
         "properties": {
           "id": {
@@ -8999,6 +11408,110 @@
         ],
         "title": "EvidenceMessage"
       },
+      "EvidenceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DomainEvidenceKind"
+          },
+          "qualifies": {
+            "type": "boolean",
+            "title": "Qualifies"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "superseded": {
+            "type": "boolean",
+            "title": "Superseded"
+          },
+          "added_by_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "qualifies",
+          "reference",
+          "captured_at",
+          "superseded",
+          "created_at"
+        ],
+        "title": "EvidenceOut"
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -9013,6 +11526,25 @@
           "email"
         ],
         "title": "ForgotPasswordRequest"
+      },
+      "GroupKindUpdate": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/InstitutionGroupKind"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "title": "GroupKindUpdate"
       },
       "HealthOut": {
         "properties": {
@@ -9037,6 +11569,105 @@
           "status"
         ],
         "title": "HealthOut"
+      },
+      "ImpactOut": {
+        "properties": {
+          "domain_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Domain Id"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "live_verifications": {
+            "type": "integer",
+            "title": "Live Verifications"
+          },
+          "by_institution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Institution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain_id",
+          "live_verifications",
+          "by_institution"
+        ],
+        "title": "ImpactOut",
+        "description": "What retiring or revoking would touch (counts only)."
+      },
+      "InstitutionGroupKind": {
+        "type": "string",
+        "enum": [
+          "organization",
+          "system",
+          "district"
+        ],
+        "title": "InstitutionGroupKind",
+        "description": "A multi-institution or multi-campus organization: never listed as an institution.\n\n``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;\n``system`` and ``district`` are set by staff (D3-2: never assumed)."
+      },
+      "InstitutionGroupOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InstitutionGroupKind"
+          },
+          "suggested_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionGroupKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ipeds_system_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ipeds System Code"
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "members"
+        ],
+        "title": "InstitutionGroupOut"
       },
       "IntendedMajorSelection": {
         "properties": {
@@ -9152,6 +11783,36 @@
           "created_at"
         ],
         "title": "LastMessage"
+      },
+      "LinkCreate": {
+        "properties": {
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DomainAssociationScope",
+            "default": "institution"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "university_id"
+        ],
+        "title": "LinkCreate"
       },
       "LoginRequest": {
         "properties": {
@@ -10989,6 +13650,99 @@
         ],
         "title": "Page[CourseOut]"
       },
+      "Page_DomainRequestGroupOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DomainRequestGroupOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DomainRequestGroupOut]"
+      },
+      "Page_EmailDomainSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EmailDomainSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[EmailDomainSummary]"
+      },
+      "Page_InstitutionGroupOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InstitutionGroupOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[InstitutionGroupOut]"
+      },
       "Page_MajorRef_": {
         "properties": {
           "items": {
@@ -11267,6 +14021,37 @@
           "offset"
         ],
         "title": "Page[UserSummary]"
+      },
+      "Page_VerificationReviewOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationReviewOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[VerificationReviewOut]"
       },
       "PasswordConfirmation": {
         "properties": {
@@ -12470,6 +15255,21 @@
         ],
         "title": "ReadState"
       },
+      "ReasonBody": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ReasonBody"
+      },
       "RecommendationScope": {
         "type": "string",
         "enum": [
@@ -13106,6 +15906,24 @@
         ],
         "title": "ResetPasswordRequest"
       },
+      "RestoreSummary": {
+        "properties": {
+          "restored": {
+            "type": "integer",
+            "title": "Restored"
+          },
+          "needs_fresh_verification": {
+            "type": "integer",
+            "title": "Needs Fresh Verification"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restored",
+          "needs_fresh_verification"
+        ],
+        "title": "RestoreSummary"
+      },
       "RoleUpdate": {
         "properties": {
           "role": {
@@ -13567,6 +16385,32 @@
         ],
         "title": "StudentCard",
         "description": "A discoverable member as a search/recommendation result.\n\n``affiliation`` is the public membership that matched the filters (or the best public one);\nshared items and reasons only use data the viewer is allowed to see."
+      },
+      "SubdomainsBody": {
+        "properties": {
+          "allow": {
+            "type": "boolean",
+            "title": "Allow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allow"
+        ],
+        "title": "SubdomainsBody"
+      },
+      "SuspensionSummary": {
+        "properties": {
+          "suspended": {
+            "type": "integer",
+            "title": "Suspended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suspended"
+        ],
+        "title": "SuspensionSummary"
       },
       "TokenRequest": {
         "properties": {
@@ -14219,6 +17063,107 @@
         ],
         "title": "VerificationEmailRequest"
       },
+      "VerificationRecordState": {
+        "type": "string",
+        "enum": [
+          "trusted",
+          "pending_domain_review",
+          "suspended",
+          "cleared",
+          "superseded"
+        ],
+        "title": "VerificationRecordState",
+        "description": "A verification event in the history (``membership_verifications``)."
+      },
+      "VerificationReviewOut": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Record Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "university_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "University Id"
+          },
+          "university_name": {
+            "type": "string",
+            "title": "University Name"
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/MembershipRelationship"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "state": {
+            "$ref": "#/components/schemas/VerificationRecordState"
+          },
+          "state_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationStateReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Verified At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "membership_id",
+          "user_id",
+          "university_id",
+          "university_name",
+          "relationship",
+          "domain",
+          "state",
+          "verified_at"
+        ],
+        "title": "VerificationReviewOut"
+      },
       "VerificationStarted": {
         "properties": {
           "verification_id": {
@@ -14243,6 +17188,18 @@
           "expires_at"
         ],
         "title": "VerificationStarted"
+      },
+      "VerificationStateReason": {
+        "type": "string",
+        "enum": [
+          "legacy_unreviewed",
+          "domain_revoked",
+          "association_revoked",
+          "needs_fresh_verification",
+          "staff_restored",
+          "staff_cleared"
+        ],
+        "title": "VerificationStateReason"
       },
       "VerificationStatus": {
         "type": "string",

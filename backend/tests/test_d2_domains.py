@@ -294,7 +294,9 @@ async def test_rejected_is_distinct_reopenable_and_audited(db: AsyncSession) -> 
 async def test_the_database_refuses_disallowed_transitions(
     db: AsyncSession, start: str, target: str
 ) -> None:
-    # Reach ``start`` through allowed steps (as a demo fixture, so no evidence is needed).
+    # Reach ``start`` through allowed steps (as a demo fixture, so no evidence is needed), as
+    # an administrator: this test is about the transition rules, not the role rule.
+    await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
     domain = EmailDomain(
         domain="college.edu",
         status=EmailDomainStatus.PENDING_REVIEW,
@@ -618,6 +620,8 @@ async def test_deployed_connections_refuse_every_demo_fixture_write(db: AsyncSes
 
     async def link_without_evidence() -> None:
         await deployed_connection(db)
+        # Even an administrator, on a deployed connection, needs evidence for a fixture's link.
+        await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
         db.add(
             EmailDomainInstitution(
                 domain_id=fixture.id,
