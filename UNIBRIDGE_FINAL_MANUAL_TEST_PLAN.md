@@ -27,7 +27,7 @@ browser windows at once.
 
 1. Start PostgreSQL, the API (terminal 1) and the web app (terminal 2), as in `UNIBRIDGE_LOCAL_SETUP.md` §3–§8. Open **<http://localhost:3000>**; use `localhost`, not `127.0.0.1`.
 2. Seed data must be loaded: `python -m app.scripts.seed --demo`.
-3. **Reading emails:** they appear in terminal 1 (`email_console_delivery … body=…`), or run:
+3. **Reading emails:** read them from the dev outbox (terminal 1 shows only a masked recipient and the subject):
    `curl -s "http://localhost:8000/api/v1/dev/outbox?to=ADDRESS&limit=5" | python3 -m json.tool`
 4. Use a normal browser window for one account and a private window (or another browser) for a second account at the same time.
 5. **Rate limits are shared on localhost** (10 registrations per hour for *all* testers together, 10 logins per 15 minutes per email, 3 reset emails per hour per email, 3 university codes per day per address, 20 messages per minute per sender, 10 questions, 30 answers and 120 helpful votes per hour per account). A `429` / "too many requests" message is the limiter working, not a bug. See setup §13 if it blocks you.
@@ -192,7 +192,7 @@ There is no backend or UI for these. Record **N/A**, not Fail, unless you find a
 - **Feature:** Registration
 - **Preconditions:** signed out
 - **Steps:** 1. Open `/register`, click **Create account** with everything empty. 2. Enter name, `t1.<you>@example.com`, password `short`, and submit. 3. Fix the password (10+ characters), tick both boxes, submit.
-- **Expected:** 1. Errors for name, email, password, the 18+ box and terms. 2. "Use at least 10 characters." 3. "Check your inbox" showing your address; a verification email appears in the console/outbox.
+- **Expected:** 1. Errors for name, email, password, the 18+ box and terms. 2. "Use at least 10 characters." 3. "Check your inbox" showing your address; a verification email appears in the dev outbox.
 - **Data:** T1
 - **Result:** ☐ Pass ☐ Fail ☐ N/A
 - **Notes:**
@@ -229,7 +229,7 @@ There is no backend or UI for these. Record **N/A**, not Fail, unless you find a
 ### VER-01 Confirm the account email
 - **Feature:** Email verification
 - **Preconditions:** REG-01 done
-- **Steps:** 1. Copy T1's `/verify-email#token=…` link from the console/outbox and open it. 2. Click **Confirm my email**.
+- **Steps:** 1. Copy T1's `/verify-email#token=…` link from the dev outbox and open it. 2. Click **Confirm my email**.
 - **Expected:** The address bar no longer shows the token; you're signed in and on `/onboarding`.
 - **Data:** T1
 - **Result:** ☐ Pass ☐ Fail ☐ N/A

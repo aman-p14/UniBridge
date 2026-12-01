@@ -13,9 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.enums import AuthTokenPurpose
-from app.core.security import decrypt_text, generate_token, hash_token
+from app.core.security import generate_token, hash_token
 from app.models.notification import EmailOutbox
 from app.models.user import AuthToken, User, UserSession
+from app.services.email import read_field
 
 API = "/api/v1"
 STRONG_PASSWORD = "Sturdy-Lantern-Orbit-42"
@@ -44,22 +45,22 @@ async def outbox(
 ) -> list[SentEmail]:
     """Queued emails (decrypted), optionally filtered by address and/or category."""
     stmt = select(EmailOutbox).order_by(EmailOutbox.id).execution_options(populate_existing=True)
-    if to_email is not None:
-        stmt = stmt.where(EmailOutbox.to_email == to_email)
     if category is not None:
         stmt = stmt.where(EmailOutbox.category == category)
     rows = (await db.execute(stmt)).scalars().all()
-    return [
+    emails = [
         SentEmail(
-            to_email=row.to_email,
+            to_email=read_field(row, "to_email"),
             user_id=row.user_id,
             category=row.category,
-            subject=decrypt_text(row.subject) or "",
-            text=decrypt_text(row.body_text) or "",
+            subject=read_field(row, "subject") or "",
+            text=read_field(row, "body_text") or "",
             dedupe_key=row.dedupe_key,
         )
         for row in rows
     ]
+    # Recipients are encrypted at rest (D4e), so filter after decrypting.
+    return [e for e in emails if to_email is None or e.to_email == to_email]
 
 
 async def only_email(db: AsyncSession, *, to_email: str, category: str) -> SentEmail:

@@ -111,6 +111,25 @@ class Settings(BaseSettings):
     email_max_attempts: int = 6
     message_email_cooldown_hours: int = 6
     answer_email_cooldown_hours: int = 6  # at most one "new answers" email per question
+    # D4e: "postmark" adds Postmark's SMTP headers (message stream, correlation metadata,
+    # tracking off) to the generic SMTP transport.
+    email_provider: Literal["generic", "postmark"] = "generic"
+    email_message_stream: str = "outbound"
+    # D4e-10: this environment's provider server id (Postmark "ServerID"). When set, events from
+    # any other server (e.g. staging's) are recorded and ignored. Strongly recommended.
+    email_provider_server_id: int | None = None
+    # D4e-3: outbox encryption keys, "v2:<base64url 32 bytes>,v1:<...>"; the first is used for new
+    # rows, all are tried for reading. Unset outside deployed environments = a local key derived
+    # from SECRET_KEY. Never stored in the database.
+    email_encryption_keys: str | None = None
+    # D4e-11: suppression hashing keys, "v2:<secret>,v1:<secret>"; separate from the identity
+    # hash key (SECRET_KEY). The first hashes new suppressions; all are checked.
+    email_suppression_keys: str | None = None
+    # D4e-2: Postmark webhook HTTP Basic credentials, "user:password[,user2:password2]" (two
+    # during rotation). Unset = the webhook endpoint refuses everything (404).
+    email_webhook_credentials: str | None = None
+    # Optional CIDR allowlist for webhook senders ("1.2.3.0/24,..."); unset = no IP check.
+    email_webhook_allowed_networks: str | None = None
 
     # --- Abuse controls ---------------------------------------------------------------------
     rate_limit_enabled: bool = True
@@ -170,6 +189,8 @@ class Settings(BaseSettings):
                 problems.append("SMTP_STARTTLS or SMTP_SSL must be on (credentials and links)")
             if self.email_from.rstrip(">").endswith(".local"):
                 problems.append("EMAIL_FROM must be an address at your sending domain")
+            # D4e: the delivery keys and webhook credentials are required, never derived.
+            problems += _email_secret_problems(self)
             if "*" in self.allowed_hosts:
                 problems.append("ALLOWED_HOSTS must list the API hostnames in production")
             if not self.proxy_shared_secret or len(self.proxy_shared_secret) < 32:
@@ -247,3 +268,45 @@ def get_settings() -> Settings:
     if os.environ.get("ENVIRONMENT") == Environment.TEST.value:
         return Settings(_env_file=None)
     return Settings()
+
+
+def _email_secret_problems(settings: Settings) -> list[str]:
+    """Deployed email secrets (D4e). Messages name the setting, never its value."""
+    from app.core import envelope, suppression_keys
+
+    problems: list[str] = []
+    try:
+        if not envelope.parse_keys(settings.email_encryption_keys):
+            problems.append("EMAIL_ENCRYPTION_KEYS is required (versioned 32-byte keys)")
+    except ValueError as exc:
+        problems.append(f"EMAIL_ENCRYPTION_KEYS is malformed: {exc}")
+    try:
+        if not suppression_keys.parse_keys(settings.email_suppression_keys):
+            problems.append("EMAIL_SUPPRESSION_KEYS is required (versioned secrets)")
+    except ValueError as exc:
+        problems.append(f"EMAIL_SUPPRESSION_KEYS is malformed: {exc}")
+    if settings.email_provider == "postmark":
+        if settings.email_provider_server_id is None:
+            problems.append("EMAIL_PROVIDER_SERVER_ID is required with the postmark provider")
+        try:
+            if not parse_webhook_credentials(settings.email_webhook_credentials):
+                problems.append("EMAIL_WEBHOOK_CREDENTIALS is required with the postmark provider")
+        except ValueError as exc:
+            problems.append(f"EMAIL_WEBHOOK_CREDENTIALS is malformed: {exc}")
+    return problems
+
+
+def parse_webhook_credentials(raw: str | None) -> list[tuple[str, str]]:
+    """``user:password`` pairs; each part at least 16 characters. Raises ValueError (without the
+    value) on anything malformed."""
+    if not raw or not raw.strip():
+        return []
+    pairs: list[tuple[str, str]] = []
+    for item in raw.split(","):
+        user, sep, password = item.strip().partition(":")
+        if not sep or len(user) < 16 or len(password) < 16:
+            raise ValueError("each entry must be user:password, both 16+ characters")
+        pairs.append((user, password))
+    if len(pairs) > 2:
+        raise ValueError("at most two credentials (current and previous)")
+    return pairs

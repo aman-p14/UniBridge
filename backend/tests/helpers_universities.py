@@ -11,11 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import MembershipRelationship
-from app.core.security import decrypt_text
 from app.models.membership import UniversityMembership
 from app.models.notification import EmailOutbox
 from app.models.university import University
 from app.models.user import User
+from app.services.email import read_field
 from tests.factories import (
     add_domain,
     create_discoverable_user,
@@ -65,10 +65,7 @@ async def verification_emails(db: AsyncSession, address: str) -> list[tuple[str,
     rows = (
         (
             await db.execute(
-                select(EmailOutbox).where(
-                    EmailOutbox.to_email == address,
-                    EmailOutbox.category == "membership_verification",
-                )
+                select(EmailOutbox).where(EmailOutbox.category == "membership_verification")
             )
         )
         .scalars()
@@ -76,7 +73,9 @@ async def verification_emails(db: AsyncSession, address: str) -> list[tuple[str,
     )
     found: list[tuple[str, str]] = []
     for row in rows:
-        body = decrypt_text(row.body_text) or ""
+        if read_field(row, "to_email") != address:  # encrypted at rest (D4e)
+            continue
+        body = read_field(row, "body_text") or ""
         token = _TOKEN_RE.search(body)
         code = _CODE_RE.search(body)
         assert token and code, "verification email is missing its link or code"

@@ -326,8 +326,9 @@ async def test_delete_fully_populated_account(make_client: ClientFactory, db: As
     assert (await signed_in.get(f"{API}/auth/me")).status_code == 401
     assert await _user_fk_leftovers(db, user_id) == {}
 
-    # The email address survives only in the pending deletion receipt.
-    assert await _tables_mentioning(db, email) == {"email_outbox": 1}
+    # The email address survives only in the pending deletion receipt, and only encrypted (D4e):
+    # it appears in plain text nowhere in the database.
+    assert await _tables_mentioning(db, email) == {}
     assert await _tables_mentioning(db, "pending.new@example.com") == {}
     receipt = await only_email(db, to_email=email, category="auth.account_deleted")
     assert receipt.user_id is None
@@ -483,7 +484,8 @@ async def test_deleting_restricted_user_leaves_sanction_hmacs(
         assert row.reason_code == "deleted_while_sanctioned"
         assert row.expires_at is not None
         assert timedelta(days=364) < row.expires_at - datetime.now(UTC) <= timedelta(days=365)
-    assert await _tables_mentioning(db, "rule.breaker@gmail.com") == {"email_outbox": 1}
+    assert await _tables_mentioning(db, "rule.breaker@gmail.com") == {}  # encrypted (D4e)
+    assert await only_email(db, to_email="rule.breaker@gmail.com", category="auth.account_deleted")
 
     # The same mailbox (any variant) can't simply sign up again.
     retry = await client.post(

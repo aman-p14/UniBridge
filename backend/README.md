@@ -44,8 +44,9 @@ closes idle connections first. With uvicorn's default (also 5 s) the two race an
 request occasionally fails with `ECONNRESET` (HTTP 500 in the browser; 1 in 560 in a deliberately
 adversarial test, 0 in 1,120 with 75 s). Apply the same rule behind any other keep-alive proxy.
 
-With `RUN_EMAIL_WORKER=true` (the default), outgoing email is processed in the API process and
-printed to the console. In production, run the worker separately with
+With `RUN_EMAIL_WORKER=true` (the default), outgoing email is processed in the API process; the
+console backend logs only a masked recipient and the subject (read the email from
+`GET /api/v1/dev/outbox`). In production, run the worker separately with
 `python -m app.workers.email_worker`.
 
 ## Staff accounts (moderators and admins)

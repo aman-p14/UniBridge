@@ -229,10 +229,22 @@ class ModerationActionType(StrEnum):
 
 
 class EmailStatus(StrEnum):
-    PENDING = "pending"
+    PENDING = "pending"  # queued, or waiting for a retry after a temporary failure
     SENDING = "sending"
     SENT = "sent"
-    FAILED = "failed"
+    FAILED = "failed"  # permanent failure, retries exhausted, or undecryptable
+    # D4e: not sent, by design.
+    SUPPRESSED = "suppressed"  # the recipient is on the suppression list
+    EXPIRED = "expired"  # past its deliver-by deadline (e.g. a verification code's expiry)
+    CANCELLED = "cancelled"  # invalidated: superseded/used code, paused or revoked verification
+
+
+class SuppressionReason(StrEnum):
+    """D4e-4, in increasing strength: a stronger reason is never downgraded."""
+
+    SOFT_BOUNCE = "soft_bounce"  # temporary (up to 72 hours)
+    HARD_BOUNCE = "hard_bounce"  # until provider-approved reactivation
+    COMPLAINT = "complaint"  # spam complaint: no automatic bypass
 
 
 # --- Institution directory provenance (D2) ------------------------------------------------------

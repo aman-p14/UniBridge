@@ -10,6 +10,7 @@ from app.api.v1 import (
     connections,
     discovery,
     domain_requests,
+    email_events,
     health,
     memberships,
     messages,
@@ -41,5 +42,6 @@ for module in (
     safety,
     admin,
     admin_domains,
+    email_events,
 ):
     api_router.include_router(module.router)

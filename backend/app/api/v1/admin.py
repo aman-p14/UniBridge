@@ -264,3 +264,47 @@ async def list_audit_logs(
         db, action=action, actor_id=actor_id, params=params
     )
     return Page[AuditLogOut](items=items, total=total, limit=params.limit, offset=params.offset)
+
+
+# --- Email delivery health (D4e-6): counts, ages and rates only ------------------------------
+
+
+class EmailDeliveryHealth(APIModel):
+    queued: int
+    oldest_queued_seconds: int
+    retrying: int
+    repeated_temporary: int
+    provider_authentication_failures: int
+    last_hour: dict[str, int]
+    sent_last_15_minutes: int
+    latency_p50_seconds: float | None
+    latency_p95_seconds: float | None
+    sent_7_days: int
+    hard_bounces_7_days: int
+    soft_bounces_7_days: int
+    complaints_7_days: int
+    stale_events_7_days: int
+    foreign_events_7_days: int
+    undecryptable_last_day: int
+    queued_under_missing_key: int
+    suppressions_under_missing_key: int
+    complaint_rate: float | None
+    hard_bounce_rate: float | None
+    alerts: list[str]
+    verification_paused: bool
+
+
+@router.get(
+    "/admin/email-delivery",
+    response_model=EmailDeliveryHealth,
+    summary="Email delivery health (no addresses or content)",
+)
+async def email_delivery_health(db: DbSession, admin: AdminUser) -> EmailDeliveryHealth:
+    from app.services import email_monitoring, verification_controls
+
+    snap = await email_monitoring.snapshot(db)
+    data = snap.as_log()
+    data.pop("at")
+    return EmailDeliveryHealth(
+        **data, verification_paused=await verification_controls.is_paused(db)
+    )

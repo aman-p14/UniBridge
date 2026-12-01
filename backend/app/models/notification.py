@@ -64,9 +64,11 @@ class EmailOutbox(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     """Transactional outbox: rows are written in the same transaction as the business event and
     delivered by ``app.workers.email_worker`` (claimed with a lease, retried with backoff).
 
-    ``subject``/``body_text``/``body_html`` are encrypted at rest (Fernet, key derived from
-    SECRET_KEY), so database read access alone never reveals single-use links or codes.
-    Address and content are scrubbed once a row reaches a terminal state.
+    ``to_email``, ``subject``, ``body_text`` and ``body_html`` are encrypted at rest with
+    versioned AES-256-GCM keys held outside the database (``app.core.envelope``, D4e-3), bound
+    to this row and field; database read access alone never reveals an address, link or code.
+    Address and content are scrubbed once a row reaches a terminal state (sent, failed,
+    suppressed, expired, cancelled).
     """
 
     __tablename__ = "email_outbox"
@@ -83,7 +85,7 @@ class EmailOutbox(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    to_email: Mapped[str | None] = mapped_column(sa.String(320))
+    to_email: Mapped[str | None] = mapped_column(sa.Text)  # encrypted (envelope)
     subject: Mapped[str | None] = mapped_column(sa.Text)  # encrypted
     body_text: Mapped[str | None] = mapped_column(sa.Text)  # encrypted
     body_html: Mapped[str | None] = mapped_column(sa.Text)  # encrypted
@@ -99,3 +101,17 @@ class EmailOutbox(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     locked_until: Mapped[datetime | None]
     last_error: Mapped[str | None] = mapped_column(sa.String(500))
     sent_at: Mapped[datetime | None]
+    # D4e: never deliver after this (a verification code's expiry).
+    deliver_by: Mapped[datetime | None]
+    # D4e: the verification this email carries a code for; its validity is checked just before
+    # every attempt (used, superseded, expired, paused or revoked -> not sent).
+    verification_request_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("verification_requests.id", ondelete="SET NULL"), index=True
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(sa.String(128))
+    # D4e: keyed hash of the recipient (never the address) and its key version, kept after the
+    # address is cleared so a provider event can only annotate the row it really concerns.
+    recipient_hash: Mapped[str | None] = mapped_column(sa.String(64))
+    recipient_key_version: Mapped[str | None] = mapped_column(sa.String(10))
+    # D4e: why a row ended without delivery (fixed codes, never provider text).
+    failure_class: Mapped[str | None] = mapped_column(sa.String(40))

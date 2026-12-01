@@ -20,9 +20,11 @@ from urllib.parse import urlencode
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import envelope, suppression_keys
 from app.core.config import get_settings
-from app.core.security import encrypt_text
+from app.core.security import decrypt_text
 from app.core.text import clean_single_line
+from app.db.types import uuid7
 from app.models.notification import EmailOutbox
 
 
@@ -41,26 +43,81 @@ async def enqueue_email(
     category: str,
     user_id: uuid.UUID | None = None,
     dedupe_key: str | None = None,
+    deliver_by: datetime | None = None,
+    verification_request_id: uuid.UUID | None = None,
 ) -> bool:
     """Queue an email. Returns False if an email with the same ``dedupe_key`` already exists.
 
     Pass ``user_id=None`` for mail that must survive account deletion (deletion receipts).
+    ``deliver_by``: never send after this. ``verification_request_id``: the verification whose
+    code this carries (its validity is checked just before every attempt).
     """
+    row_id = uuid7()
+    recipient_version, recipient_hash = suppression_keys.all_hashes(to_email)[0]
+
+    def seal(field: str, value: str | None) -> str | None:
+        return seal_field(row_id, field, value)
+
     stmt = (
         insert(EmailOutbox)
         .values(
-            to_email=to_email,
-            subject=encrypt_text(clean_single_line(content.subject)[:200]),
-            body_text=encrypt_text(content.text),
-            body_html=encrypt_text(content.html),
+            id=row_id,
+            to_email=seal("to_email", to_email),
+            subject=seal("subject", clean_single_line(content.subject)[:200]),
+            body_text=seal("body_text", content.text),
+            body_html=seal("body_html", content.html),
             category=category,
             user_id=user_id,
             dedupe_key=dedupe_key,
+            deliver_by=deliver_by,
+            verification_request_id=verification_request_id,
+            recipient_hash=recipient_hash,
+            recipient_key_version=recipient_version,
         )
         .on_conflict_do_nothing(index_elements=[EmailOutbox.dedupe_key])
     )
     result = await db.execute(stmt)
     return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+def seal_field(row_id: uuid.UUID, field: str, value: str | None) -> str | None:
+    """Encrypt one outbox field under the current key, bound to its row and field."""
+    if value is None:
+        return None
+    return envelope.encrypt(value, associated=envelope.aad(row_id, field))
+
+
+def open_field(row: EmailOutbox, field: str) -> str | None:
+    """Decrypt one outbox field. Raises ``envelope.EnvelopeError`` if it can't be authenticated.
+    Rows queued before D4e hold a Fernet token (content) or plain text (recipient)."""
+    value = getattr(row, field)
+    if value is None:
+        return None
+    if envelope.is_envelope(value):
+        return envelope.decrypt(value, associated=envelope.aad(row.id, field))
+    if field == "to_email":
+        # A plain recipient is accepted only on a row queued before D4e (legacy content too);
+        # beside encrypted content it would be a redirected recipient, so it's refused.
+        # Legacy means legacy content too: a non-empty Fernet body (authenticated when opened).
+        if (
+            row.body_text is None
+            or envelope.is_envelope(row.body_text)
+            or envelope.is_envelope(row.subject)
+        ):
+            raise envelope.EnvelopeError("plain recipient on an encrypted row")
+        return value  # legacy plain recipient; re-encrypted by the maintenance job
+    legacy = decrypt_text(value)
+    if legacy is None:
+        raise envelope.EnvelopeError("legacy value failed authentication")
+    return legacy
+
+
+def read_field(row: EmailOutbox, field: str) -> str | None:
+    """``open_field`` for display and diagnostics: None instead of an error."""
+    try:
+        return open_field(row, field)
+    except envelope.EnvelopeError:
+        return None
 
 
 def frontend_link(path: str, *, fragment: dict[str, str] | None = None, **params: str) -> str:

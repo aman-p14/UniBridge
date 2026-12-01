@@ -31,6 +31,9 @@ from app.core.config import get_settings
 from app.core.enums import ReportStatus, ReportTargetType
 from app.models.qa import Answer, Question
 from app.models.safety import Report
+
+# D4e: email re-encryption, retention and monitoring jobs register themselves on import.
+from app.services import email_maintenance, email_monitoring  # noqa: F401
 from app.services.audit import record_audit
 from app.workers.maintenance import register
 

@@ -9,6 +9,7 @@ from app.models.domains import (
     EmailDomainInstitution,
     LegacyUniversityEmailDomain,
 )
+from app.models.email_delivery import EmailProviderEvent, EmailSuppression
 from app.models.membership import MembershipVerification, UniversityMembership, VerificationRequest
 from app.models.networking import (
     Connection,
@@ -62,6 +63,8 @@ __all__ = [
     "EmailDomainEvidence",
     "EmailDomainInstitution",
     "EmailOutbox",
+    "EmailProviderEvent",
+    "EmailSuppression",
     "InstitutionGroup",
     "Interest",
     "LegacyUniversityEmailDomain",

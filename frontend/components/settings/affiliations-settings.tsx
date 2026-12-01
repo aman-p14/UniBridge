@@ -39,7 +39,13 @@ import { formatDate } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { label, RELATIONSHIP_DESCRIPTIONS, RELATIONSHIP_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-import { canStartVerification, domainFromAddress, explainVerification } from "@/lib/verification";
+import {
+  canStartVerification,
+  deliveryNotice,
+  deliveryStillMoving,
+  domainFromAddress,
+  explainVerification,
+} from "@/lib/verification";
 
 const EXPERIENCED = new Set<string>(["enrolled", "alumni"]);
 const MAX_MEMBERSHIPS = 25; // MAX_MEMBERSHIPS_PER_USER in backend/app/services/memberships.py
@@ -329,6 +335,21 @@ function VerifyDialog({
       onOpenChange(false);
     },
   });
+  // D4e-5: where the code email is. Polls only while it's on its way and the dialog is open.
+  const delivery = useQuery({
+    queryKey: qk.verificationDelivery(started?.verification_id ?? ""),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/verifications/{verification_id}/delivery", {
+          params: { path: { verification_id: started!.verification_id } },
+        }),
+      ),
+    enabled: open && started !== null,
+    refetchInterval: (query) => (deliveryStillMoving(query.state.data?.status) ? 4000 : false),
+    retry: false,
+  });
+  const deliveryStatus = delivery.data?.status;
+  const notice = deliveryNotice(deliveryStatus);
   const paused = availability.data?.paused === true || isPaused(send.error) || isPaused(confirm.error);
   const school = membership.university.short_name || membership.university.name;
 
@@ -393,9 +414,26 @@ function VerifyDialog({
             }}
           >
             <p className="text-sm">
-              We sent a 6-digit code to <span className="font-medium">{started.masked_email}</span>. It expires at{" "}
+              {deliveryStatus === undefined || deliveryStatus === "sending" ? "We're sending" : "We sent"} a 6-digit code to{" "}
+              <span className="font-medium">{started.masked_email}</span>. It expires at{" "}
               {formatDate(started.expires_at, { timeStyle: "short" })}. You can also open the link in that email while signed in.
             </p>
+            {notice ? (
+              <div
+                role="status"
+                className={cn(
+                  "flex flex-col items-start gap-2 rounded-lg border px-3 py-2 text-sm",
+                  notice.tone === "warning" ? "border-warning/40 bg-warning/10" : "border-info/30 bg-info/8",
+                )}
+              >
+                <span>{notice.text}</span>
+                {notice.action === "retry" ? (
+                  <Button type="button" size="sm" variant="outline" disabled={send.isPending} onClick={() => send.mutate()}>
+                    {send.isPending ? <Spinner /> : <Send />} Send a new code
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             <Field>
               <FieldLabel htmlFor="verify-code">Verification code</FieldLabel>
               <Input

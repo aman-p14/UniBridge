@@ -1,5 +1,6 @@
 """Launch gate: fail if the database holds demo or fictional data, or if an authorization setting
-the database triggers rely on has a persistent default (D4a).
+the database triggers rely on has a persistent default (D4a), or if queued email or suppressions
+depend on a key that's no longer configured (D4e).
 
     python -m app.scripts.check_production_data
 
@@ -14,19 +15,24 @@ import asyncio
 import sys
 
 from app.db.session import get_engine, get_sessionmaker
+from app.services.email_maintenance import email_key_findings
 from app.services.production_data import demo_data_findings, security_setting_findings
 
 
 async def main() -> int:
     try:
         async with get_sessionmaker()() as db:
-            findings = await security_setting_findings(db) + await demo_data_findings(db)
+            findings = (
+                await security_setting_findings(db)
+                + await demo_data_findings(db)
+                + await email_key_findings(db)  # D4e: retired keys still in use
+            )
     finally:
         await get_engine().dispose()
     if not findings:
         print("No demo or fictional data found.")
         return 0
-    print("Demo or fictional data found:")
+    print("Launch blockers found:")
     for finding in findings:
         print(f"  {finding.category}: {finding.count}")
     return 1

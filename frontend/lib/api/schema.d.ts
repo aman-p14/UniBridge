@@ -664,6 +664,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/verifications/{verification_id}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where my verification code email is
+         * @description Only for the member who asked for it (anyone else: 404). Coarse and neutral: it never
+         *     says why an address couldn't be reached (D4e-5).
+         */
+        get: operations["verification_delivery_api_v1_verifications__verification_id__delivery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/verifications/confirm": {
         parameters: {
             query?: never;
@@ -1820,6 +1841,23 @@ export interface paths {
          *     UPDATE and DELETE on them.
          */
         get: operations["list_audit_logs_api_v1_admin_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email delivery health (no addresses or content) */
+        get: operations["email_delivery_health_api_v1_admin_email_delivery_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3177,6 +3215,55 @@ export interface components {
             university_id: string;
             /** Domain */
             domain: string;
+        };
+        /** EmailDeliveryHealth */
+        EmailDeliveryHealth: {
+            /** Queued */
+            queued: number;
+            /** Oldest Queued Seconds */
+            oldest_queued_seconds: number;
+            /** Retrying */
+            retrying: number;
+            /** Repeated Temporary */
+            repeated_temporary: number;
+            /** Provider Authentication Failures */
+            provider_authentication_failures: number;
+            /** Last Hour */
+            last_hour: {
+                [key: string]: number;
+            };
+            /** Sent Last 15 Minutes */
+            sent_last_15_minutes: number;
+            /** Latency P50 Seconds */
+            latency_p50_seconds: number | null;
+            /** Latency P95 Seconds */
+            latency_p95_seconds: number | null;
+            /** Sent 7 Days */
+            sent_7_days: number;
+            /** Hard Bounces 7 Days */
+            hard_bounces_7_days: number;
+            /** Soft Bounces 7 Days */
+            soft_bounces_7_days: number;
+            /** Complaints 7 Days */
+            complaints_7_days: number;
+            /** Stale Events 7 Days */
+            stale_events_7_days: number;
+            /** Foreign Events 7 Days */
+            foreign_events_7_days: number;
+            /** Undecryptable Last Day */
+            undecryptable_last_day: number;
+            /** Queued Under Missing Key */
+            queued_under_missing_key: number;
+            /** Suppressions Under Missing Key */
+            suppressions_under_missing_key: number;
+            /** Complaint Rate */
+            complaint_rate: number | null;
+            /** Hard Bounce Rate */
+            hard_bounce_rate: number | null;
+            /** Alerts */
+            alerts: string[];
+            /** Verification Paused */
+            verification_paused: boolean;
         };
         /**
          * EmailDomainCheck
@@ -5426,6 +5513,19 @@ export interface components {
             code?: string | null;
         };
         /**
+         * VerificationDelivery
+         * @description Where the code email is (D4e-5). Deliberately coarse: ``undeliverable`` covers a rejected
+         *     address, a bounce, a complaint and a suppressed address alike (never which one);
+         *     ``not_sent`` is our side (outage, deadline); ``closed``: this code was replaced or used.
+         */
+        VerificationDelivery: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "sending" | "delayed" | "sent" | "undeliverable" | "not_sent" | "closed";
+        };
+        /**
          * VerificationDetail
          * @description The owner's explanation of their own claim (D4c, ``MembershipOut.verification_detail``).
          *     ``verification_status`` keeps its three values; this says *why* a claim isn't trusted.
@@ -7033,6 +7133,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerificationStarted"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verification_delivery_api_v1_verifications__verification_id__delivery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                verification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationDelivery"];
                 };
             };
             /** @description Validation error */
@@ -10144,6 +10284,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AuditLogOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    email_delivery_health_api_v1_admin_email_delivery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDeliveryHealth"];
                 };
             };
             /** @description Validation error */

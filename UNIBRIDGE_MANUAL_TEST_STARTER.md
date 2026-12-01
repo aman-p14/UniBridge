@@ -9,7 +9,7 @@
 1. **Test only against the `unibridge_manual` database.** It's a dedicated copy made for manual testing, with the same universities, courses and demo accounts as development. The development database (`unibridge`) is never used for manual testing; every command below names the database explicitly, so nothing you do can change it.
 2. **Use only made-up `@example.com` accounts** and the four demo accounts. Never a real person's email or data.
 3. **Never** run `python -m app.scripts.retention --apply`, set `RETENTION_PURGE_ENABLED=true`, or run `create_admin` against any database other than `unibridge_manual`.
-4. **Don't commit, push or deploy anything.** Logs and screenshots go in `~/UniBridge-test-logs/` (outside the project), because console emails contain sign-in and reset links.
+4. **Don't commit, push or deploy anything.** Logs and screenshots go in `~/UniBridge-test-logs/` (outside the project), because dev-outbox emails contain sign-in and reset links.
 5. If something looks wrong, **stop and record it** (section 8). Don't try to fix data by hand.
 
 ## 2. What's ready
@@ -21,7 +21,7 @@
 | Development database `unibridge` | Untouched: 4 demo accounts, 0 sessions, 0 emails, revision `0005` |
 | API startup (`python -m app`) and web startup (`npm run dev`) | Both start cleanly against `unibridge_manual`; health `{"status":"ok","database":"ok"}`; public pages load; both stop cleanly with Ctrl+C |
 | Demo sign-in | `demo.maya@example.com` signs in through the web address and out again |
-| Email outbox | A password-reset email reached `/api/v1/dev/outbox` with a working link and was printed in the API terminal |
+| Email outbox | A password-reset email reached `/api/v1/dev/outbox` with a working link; the API terminal logged only a masked recipient and the subject |
 | Staff provisioning tool | `create_admin --list` works on `unibridge_manual` |
 | Git | Nothing committed yet. The only unexpected file is `Bash tool output (c3kmqe)` at the project root (a stray copy of a test file; delete it before the first commit). Build folders and `backend/.env` are ignored by Git; no secrets in the files Git would include |
 

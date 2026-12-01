@@ -48,7 +48,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # paste as SECRE
 | `FRONTEND_URL` | `http://localhost:3000` | The **only** origin used in emailed links |
 | `CORS_ORIGINS` | `http://localhost:3000` | Allowed browser origins (comma-separated) |
 | `ENABLE_DEV_ENDPOINTS` | `true` | Exposes `GET /api/v1/dev/outbox` (read sent emails). Only honoured in development and test |
-| `EMAIL_BACKEND` | `console` | Emails are printed in the API terminal; nothing is sent |
+| `EMAIL_BACKEND` | `console` | Nothing is sent; the API terminal logs a masked recipient and subject only (read the email from the dev outbox) |
 | `RUN_EMAIL_WORKER` | `true` | Runs the outbox worker inside the API process |
 | `RECOMMENDATIONS_REQUIRE_VERIFIED` | `false` | Lets the self-reported demo students appear in recommendations |
 | `LOG_LEVEL`, `LOG_JSON` | `INFO`, `false` | Readable logs |
@@ -176,10 +176,13 @@ Open <http://localhost:3000>. For a production-like run: `npm run build && npm s
 
 ## 9. Email in development
 
-Nothing is sent. Every email (verification links, reset links, institutional codes, security notices) is:
+Nothing is sent. Every email (verification links, reset links, institutional codes, security notices)
+is queued encrypted, and:
 
-- printed in terminal 1 as `email_console_delivery to=… subject=… body=…`, and
-- readable from the API port. The web proxy deliberately refuses `/api/v1/dev/*`, so use port 8000:
+- terminal 1 logs `email_console_delivery` with a masked recipient and the subject only. Since D4e,
+  bodies (codes and links) never go to logs;
+- the email itself is readable from the API port. The web proxy deliberately refuses
+  `/api/v1/dev/*`, so use port 8000:
 
 ```bash
 curl -s "http://localhost:8000/api/v1/dev/outbox?to=you@example.com&limit=5" | python3 -m json.tool
@@ -283,7 +286,7 @@ data without approval; to try it, use a scratch copy (manual test plan RET-02).
 | `403 forbidden_origin` on every form | Browsing from a host not in `CORS_ORIGINS` (e.g. `127.0.0.1:3000` instead of `localhost:3000`) | Use `http://localhost:3000`, or add the origin to `CORS_ORIGINS` and restart the API |
 | `429 rate_limited` while testing | Limits are shared by everyone on localhost: 10 registrations per hour, 10 logins per 15 minutes per email, 3 reset emails per hour per email, 3 university codes per day per address | Wait for the window, or for a local-only session set `RATE_LIMIT_ENABLED=false` in `backend/.env` and restart the API (never outside local testing) |
 | Verification link says "invalid or expired" | Used already, expired (48 h), or superseded by a newer link | Request a new link (dashboard banner or Settings → Account) |
-| "Verify your email to see members" | Account email not confirmed | Open the link from the console or outbox; people search needs a confirmed email |
+| "Verify your email to see members" | Account email not confirmed | Open the link from the dev outbox; people search needs a confirmed email |
 | No recommendations | Nobody else is discoverable, or `RECOMMENDATIONS_REQUIRE_VERIFIED=true` with only self-reported demo students | Keep `false` locally; turn on "Show me in student search" for test accounts |
 | Port 3000 or 8000 already in use | Another dev server | `lsof -nP -iTCP:3000 -sTCP:LISTEN`, then stop that process, or use `npm run dev -- -p 3001` (and add that origin to `CORS_ORIGINS`/`FRONTEND_URL`) |
 | `npm run e2e`: "… is already used, make sure that nothing is running on the port" | A previous run's server is still up | `lsof -nP -iTCP:3100 -iTCP:3101 -iTCP:8001 -sTCP:LISTEN`, then stop it |
