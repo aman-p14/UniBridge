@@ -32,3 +32,36 @@ frontend/playwright/.cache/
 .vscode/*
 !.vscode/extensions.json
 frontend/.e2e-state/
+
+# Generated review output, screenshots, traces and videos (never committed)
+review/
+frontend/visual-review/output/
+*.png
+*.webm
+*.trace.zip
+trace.zip
+!frontend/public/**/*.png
+!frontend/app/**/*.png
+
+# Design-tool critique snapshots (regenerated on demand)
+
+# Logs, temporary and tool output
+*.log
+/logs/
+/tmp/
+*.tmp
+Bash tool output*
+
+# Local databases and dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+pgdata/
+
+# Downloaded full datasets (small test fixtures under backend/tests/fixtures stay tracked)
+/data/
+/datasets/
+*.zip
+!backend/tests/fixtures/**
