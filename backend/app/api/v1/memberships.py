@@ -8,17 +8,19 @@ from fastapi import APIRouter, Response, status
 
 from app.api.dependencies import CurrentUser, DbSession, VerifiedUser
 from app.core import rate_limit
+from app.core.exceptions import NotFoundError
 from app.schemas.membership import MembershipOut
 from app.schemas.memberships import (
     MembershipCreate,
     MembershipUpdate,
     VerificationConfirm,
+    VerificationDelivery,
     VerificationEmailRequest,
     VerificationStarted,
 )
+from app.services import email_delivery, verification_controls
 from app.services import memberships as memberships_service
 from app.services import verification as verification_service
-from app.services import verification_controls
 from app.services.identity import normalize_institutional_email
 from app.services.membership_reads import list_user_memberships_out
 
@@ -83,6 +85,22 @@ async def start_verification(
     started = await verification_service.start_verification(db, user, membership_id, address)
     await db.commit()
     return started
+
+
+@router.get(
+    "/verifications/{verification_id:uuid}/delivery",
+    summary="Where my verification code email is",
+)
+async def verification_delivery(
+    verification_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> VerificationDelivery:
+    """Only for the member who asked for it (anyone else: 404). Coarse and neutral: it never
+    says why an address couldn't be reached (D4e-5)."""
+    await rate_limit.check("verification_delivery_user", user.id)
+    status_ = await email_delivery.verification_delivery(db, user.id, verification_id)
+    if status_ is None:
+        raise NotFoundError("Verification not found.", code="verification_not_found")
+    return VerificationDelivery(status=status_)  # type: ignore[arg-type]
 
 
 @router.post("/verifications/confirm", summary="Confirm my university email")

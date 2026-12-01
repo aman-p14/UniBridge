@@ -2089,6 +2089,60 @@
         }
       }
     },
+    "/api/v1/verifications/{verification_id}/delivery": {
+      "get": {
+        "tags": [
+          "memberships"
+        ],
+        "summary": "Where my verification code email is",
+        "description": "Only for the member who asked for it (anyone else: 404). Coarse and neutral: it never\nsays why an address couldn't be reached (D4e-5).",
+        "operationId": "verification_delivery_api_v1_verifications__verification_id__delivery_get",
+        "parameters": [
+          {
+            "name": "verification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Verification Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationDelivery"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/verifications/confirm": {
       "post": {
         "tags": [
@@ -7426,6 +7480,47 @@
         }
       }
     },
+    "/api/v1/admin/email-delivery": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Email delivery health (no addresses or content)",
+        "operationId": "email_delivery_health_api_v1_admin_email_delivery_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDeliveryHealth"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/email-domains": {
       "get": {
         "tags": [
@@ -11364,6 +11459,158 @@
         ],
         "title": "DomainReviewRequest",
         "description": "D4c-1: \"please review my school's email domain\". The **domain only**: clients extract it\nfrom an address before sending, and the server refuses anything that still looks like one."
+      },
+      "EmailDeliveryHealth": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "oldest_queued_seconds": {
+            "type": "integer",
+            "title": "Oldest Queued Seconds"
+          },
+          "retrying": {
+            "type": "integer",
+            "title": "Retrying"
+          },
+          "repeated_temporary": {
+            "type": "integer",
+            "title": "Repeated Temporary"
+          },
+          "provider_authentication_failures": {
+            "type": "integer",
+            "title": "Provider Authentication Failures"
+          },
+          "last_hour": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Last Hour"
+          },
+          "sent_last_15_minutes": {
+            "type": "integer",
+            "title": "Sent Last 15 Minutes"
+          },
+          "latency_p50_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P50 Seconds"
+          },
+          "latency_p95_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Seconds"
+          },
+          "sent_7_days": {
+            "type": "integer",
+            "title": "Sent 7 Days"
+          },
+          "hard_bounces_7_days": {
+            "type": "integer",
+            "title": "Hard Bounces 7 Days"
+          },
+          "soft_bounces_7_days": {
+            "type": "integer",
+            "title": "Soft Bounces 7 Days"
+          },
+          "complaints_7_days": {
+            "type": "integer",
+            "title": "Complaints 7 Days"
+          },
+          "stale_events_7_days": {
+            "type": "integer",
+            "title": "Stale Events 7 Days"
+          },
+          "foreign_events_7_days": {
+            "type": "integer",
+            "title": "Foreign Events 7 Days"
+          },
+          "undecryptable_last_day": {
+            "type": "integer",
+            "title": "Undecryptable Last Day"
+          },
+          "queued_under_missing_key": {
+            "type": "integer",
+            "title": "Queued Under Missing Key"
+          },
+          "suppressions_under_missing_key": {
+            "type": "integer",
+            "title": "Suppressions Under Missing Key"
+          },
+          "complaint_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complaint Rate"
+          },
+          "hard_bounce_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hard Bounce Rate"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alerts"
+          },
+          "verification_paused": {
+            "type": "boolean",
+            "title": "Verification Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "oldest_queued_seconds",
+          "retrying",
+          "repeated_temporary",
+          "provider_authentication_failures",
+          "last_hour",
+          "sent_last_15_minutes",
+          "latency_p50_seconds",
+          "latency_p95_seconds",
+          "sent_7_days",
+          "hard_bounces_7_days",
+          "soft_bounces_7_days",
+          "complaints_7_days",
+          "stale_events_7_days",
+          "foreign_events_7_days",
+          "undecryptable_last_day",
+          "queued_under_missing_key",
+          "suppressions_under_missing_key",
+          "complaint_rate",
+          "hard_bounce_rate",
+          "alerts",
+          "verification_paused"
+        ],
+        "title": "EmailDeliveryHealth"
       },
       "EmailDomainCheck": {
         "properties": {
@@ -17747,6 +17994,28 @@
         "type": "object",
         "title": "VerificationConfirm",
         "description": "Either the emailed link ``token``, or ``verification_id`` plus the 6-digit ``code``."
+      },
+      "VerificationDelivery": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "sending",
+              "delayed",
+              "sent",
+              "undeliverable",
+              "not_sent",
+              "closed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "VerificationDelivery",
+        "description": "Where the code email is (D4e-5). Deliberately coarse: ``undeliverable`` covers a rejected\naddress, a bounce, a complaint and a suppressed address alike (never which one);\n``not_sent`` is our side (outage, deadline); ``closed``: this code was replaced or used."
       },
       "VerificationDetail": {
         "type": "string",

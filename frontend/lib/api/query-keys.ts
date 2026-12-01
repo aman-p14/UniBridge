@@ -13,6 +13,7 @@ export const qk = {
   preferences: ["preferences"] as const,
   memberships: ["memberships"] as const,
   verificationAvailability: ["verification", "availability"] as const,
+  verificationDelivery: (id: string) => ["verification", "delivery", id] as const,
   universities: {
     all: ["universities"] as const,
     list: (params: object) => ["universities", "list", params] as const,

@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.config import get_settings
 from app.core.enums import EmailStatus
 from app.models.notification import EmailOutbox
-from app.services.email import enqueue_email, question_answered_email
+from app.services.email import enqueue_email, question_answered_email, read_field
+from app.services.email_transport import OutgoingEmail
 from app.workers import email_worker
 
 ADDRESS = "worker.test@example.com"
@@ -71,18 +72,23 @@ async def test_a_failing_delivery_is_retried_with_backoff_then_marked_failed_and
     monkeypatch.setattr(settings, "email_retain_sent_bodies", False)
     calls: list[str] = []
 
-    async def smtp_down(row: EmailOutbox) -> None:
-        calls.append(str(row.id))
-        raise ConnectionRefusedError(f"SMTP refused mail for {row.to_email}")
+    async def smtp_down(email: OutgoingEmail) -> None:
+        calls.append(email.outbox_id)
+        assert email.to == ADDRESS  # decrypted only for the transport
+        raise ConnectionRefusedError(f"SMTP refused mail for {email.to}")
 
     monkeypatch.setattr(email_worker, "_deliver", smtp_down)
 
     await email_worker.process_batch()
     row = await load(engine, queued)
     assert (row.status, row.attempts) == (EmailStatus.PENDING, 1)
-    assert row.next_attempt_at > datetime.now(UTC) + timedelta(seconds=30)  # backoff
-    assert row.to_email == ADDRESS and row.body_text  # kept for the next attempt
-    assert row.last_error == "ConnectionRefusedError: SMTP refused mail for <recipient>"
+    # Backoff: 30 s with up to 20% jitter (D4e).
+    assert row.next_attempt_at > datetime.now(UTC) + timedelta(seconds=20)
+    # Kept (encrypted, never plain) for the next attempt.
+    assert read_field(row, "to_email") == ADDRESS and row.body_text
+    assert ADDRESS not in (row.to_email or "")
+    # Only the classification is stored: no provider text, so no address.
+    assert row.last_error == "temporary:connection"
     # Not due yet: a second pass doesn't touch it.
     await email_worker.process_batch()
     assert len(calls) == 1
@@ -93,6 +99,7 @@ async def test_a_failing_delivery_is_retried_with_backoff_then_marked_failed_and
         row = await load(engine, queued)
         assert row.attempts == attempt
     assert row.status is EmailStatus.FAILED
+    assert row.failure_class == "temporary_exhausted"
     assert (row.to_email, row.subject, row.body_text, row.body_html) == (None, None, None, None)
     assert ADDRESS not in (row.last_error or "")
     assert len(calls) == 3  # each attempt delivered once, never twice
@@ -104,11 +111,11 @@ async def test_a_recovered_mail_server_delivers_the_queued_email_exactly_once(
     delivered: list[str] = []
     failures = iter([TimeoutError("timed out")])
 
-    async def flaky(row: EmailOutbox) -> None:
+    async def flaky(email: OutgoingEmail) -> None:
         error = next(failures, None)
         if error is not None:
             raise error
-        delivered.append(str(row.id))
+        delivered.append(email.outbox_id)
 
     monkeypatch.setattr(email_worker, "_deliver", flaky)
     await email_worker.process_batch()
@@ -125,8 +132,8 @@ async def test_a_crashed_worker_s_lease_expires_and_the_email_is_picked_up_again
 ) -> None:
     delivered: list[str] = []
 
-    async def ok(row: EmailOutbox) -> None:
-        delivered.append(str(row.id))
+    async def ok(email: OutgoingEmail) -> None:
+        delivered.append(email.outbox_id)
 
     monkeypatch.setattr(email_worker, "_deliver", ok)
     # Another worker claimed it and died mid-send: the row is "sending" with a live lease.

@@ -36,6 +36,8 @@ export type MembershipCreate = Schemas["MembershipCreate"];
 export type MembershipUpdate = Schemas["MembershipUpdate"];
 export type MembershipRelationship = Schemas["MembershipRelationship"];
 export type VerificationStarted = Schemas["VerificationStarted"];
+export type VerificationDelivery = Schemas["VerificationDelivery"];
+export type VerificationDeliveryStatus = VerificationDelivery["status"];
 export type VerificationStatus = Schemas["VerificationStatus"];
 
 // Profiles, preferences & onboarding

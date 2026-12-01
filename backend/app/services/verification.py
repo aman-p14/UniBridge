@@ -176,6 +176,10 @@ async def start_verification(
         ),
         category="membership_verification",
         user_id=user.id,
+        # D4e: never delivered after the code expires, and re-checked just before every attempt
+        # (used, superseded, paused or revoked codes aren't sent).
+        deliver_by=expires_at,
+        verification_request_id=verification_id,
     )
     return VerificationStarted(
         verification_id=verification_id,

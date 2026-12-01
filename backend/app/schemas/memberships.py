@@ -90,6 +90,14 @@ class VerificationStarted(APIModel):
     expires_at: datetime
 
 
+class VerificationDelivery(APIModel):
+    """Where the code email is (D4e-5). Deliberately coarse: ``undeliverable`` covers a rejected
+    address, a bounce, a complaint and a suppressed address alike (never which one);
+    ``not_sent`` is our side (outage, deadline); ``closed``: this code was replaced or used."""
+
+    status: Literal["sending", "delayed", "sent", "undeliverable", "not_sent", "closed"]
+
+
 class VerificationConfirm(APIModel):
     """Either the emailed link ``token``, or ``verification_id`` plus the 6-digit ``code``."""
 

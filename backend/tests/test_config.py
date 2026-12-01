@@ -23,6 +23,9 @@ SECURE: dict[str, Any] = {
     "support_email": "support@example.org",
     "smtp_starttls": True,
     "email_from": "UniBridge <no-reply@example.org>",
+    # Fictional test-only keys (D4e): 32 bytes of 0x01 and a 40-character secret.
+    "email_encryption_keys": "v1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "email_suppression_keys": "v1:" + "t" * 40,
 }
 
 

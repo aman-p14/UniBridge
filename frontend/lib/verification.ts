@@ -1,4 +1,4 @@
-import type { MembershipOut } from "@/lib/api/types";
+import type { MembershipOut, VerificationDeliveryStatus } from "@/lib/api/types";
 import { formatMonthYear } from "@/lib/format";
 
 /**
@@ -60,4 +60,26 @@ export function explainVerification(
 /** Whether the member can (re)start a verification for this claim from their card. */
 export function canStartVerification(detail: MembershipOut["verification_detail"]): boolean {
   return detail === "unverified" || detail === "expired" || detail === "extended" || detail === "needs_reverification";
+}
+
+/** D4e-5 · What the member is told about their code email. Neutral on purpose: an address
+ * problem never says whether it bounced, was rejected or was blocked. */
+export function deliveryNotice(
+  status: VerificationDeliveryStatus | undefined,
+): { tone: "info" | "warning"; text: string; action?: "change" | "retry" } | null {
+  switch (status) {
+    case "delayed":
+      return { tone: "info", text: "Your code is taking longer than usual to arrive. It may still come, so check your inbox and spam folder." };
+    case "undeliverable":
+      return { tone: "warning", text: "We couldn't deliver a code to that address. Check it, or try another address.", action: "change" };
+    case "not_sent":
+      return { tone: "warning", text: "We couldn't send your code just now. Please try again in a few minutes.", action: "retry" };
+    default:
+      return null;
+  }
+}
+
+/** Keep checking only while the email is on its way. */
+export function deliveryStillMoving(status: VerificationDeliveryStatus | undefined): boolean {
+  return status === undefined || status === "sending" || status === "delayed";
 }

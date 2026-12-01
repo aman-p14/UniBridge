@@ -15,30 +15,36 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import smtplib
-import ssl
 import uuid
 from datetime import UTC, datetime, timedelta
-from email.message import EmailMessage
-from email.utils import make_msgid
 
 from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import envelope
 from app.core.config import get_settings
-from app.core.enums import EmailStatus
+from app.core.enums import EmailStatus, SuppressionReason
 from app.core.logging import configure_logging
-from app.core.security import decrypt_text
 from app.db.session import get_sessionmaker
 from app.models.notification import EmailOutbox
 from app.models.ops import RateLimitBucket
 from app.models.user import AuthToken, UserSession
+from app.services import email as email_service
+from app.services import email_delivery, email_suppression, email_transport
 
 logger = logging.getLogger("app.email_worker")
 
 BATCH_SIZE = 20
 LEASE = timedelta(minutes=5)
 MAINTENANCE_EVERY = timedelta(minutes=10)
-OUTBOX_RETENTION = timedelta(days=14)
+OUTBOX_RETENTION = timedelta(days=14)  # D4e-8: outbox metadata at most 14 days
+FINAL_STATES = (
+    EmailStatus.SENT,
+    EmailStatus.FAILED,
+    EmailStatus.SUPPRESSED,
+    EmailStatus.EXPIRED,
+    EmailStatus.CANCELLED,
+)
 
 
 def _scrub(row: EmailOutbox) -> None:
@@ -49,61 +55,9 @@ def _scrub(row: EmailOutbox) -> None:
     row.body_html = None
 
 
-def _redact(error: str, address: str | None) -> str:
-    message = error.replace(address, "<recipient>") if address else error
-    return message[:500]
-
-
-def _deliver_smtp(to_email: str, subject: str, body_text: str, body_html: str | None) -> None:
-    settings = get_settings()
-    message = EmailMessage()
-    message["From"] = settings.email_from
-    message["To"] = to_email
-    message["Subject"] = subject
-    message["Message-ID"] = make_msgid(domain=settings.email_from.rsplit("@", 1)[-1].strip(">"))
-    message.set_content(body_text)
-    if body_html:
-        message.add_alternative(body_html, subtype="html")
-    context = ssl.create_default_context()
-    if settings.smtp_ssl:
-        client: smtplib.SMTP = smtplib.SMTP_SSL(
-            settings.smtp_host,
-            settings.smtp_port,
-            timeout=settings.smtp_timeout_seconds,
-            context=context,
-        )
-    else:
-        client = smtplib.SMTP(
-            settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds
-        )
-    with client:
-        if settings.smtp_starttls and not settings.smtp_ssl:
-            client.starttls(context=context)
-        if settings.smtp_username and settings.smtp_password:
-            client.login(settings.smtp_username, settings.smtp_password)
-        client.send_message(message)
-
-
-async def _deliver(row: EmailOutbox) -> None:
-    backend = get_settings().email_backend
-    if row.to_email is None:
-        raise RuntimeError("missing recipient")
-    subject = decrypt_text(row.subject) or ""
-    body_text = decrypt_text(row.body_text) or ""
-    body_html = decrypt_text(row.body_html)
-    if backend == "smtp":
-        await asyncio.to_thread(_deliver_smtp, row.to_email, subject, body_text, body_html)
-    elif backend == "console":
-        logger.info(
-            "email_console_delivery",
-            extra={
-                "to": row.to_email,
-                "subject": subject,
-                "category": row.category,
-                "body": body_text,
-            },
-        )
-    # backend == "none": drop silently (tests)
+async def _deliver(email: email_transport.OutgoingEmail) -> None:
+    """Hand one message to the configured transport (patched in tests)."""
+    await email_transport.send(email)
 
 
 async def claim_batch() -> list[uuid.UUID]:
@@ -145,37 +99,108 @@ async def claim_batch() -> list[uuid.UUID]:
         return ids
 
 
+async def _finish(row: EmailOutbox, status: EmailStatus, failure_class: str | None) -> None:
+    """A final state: record why, release the lease and clear the recipient and content
+    (D4e-3), except sent mail where local development keeps bodies for the dev outbox."""
+    row.status = status
+    row.failure_class = failure_class
+    row.locked_until = None
+    if status is EmailStatus.SENT:
+        row.sent_at = datetime.now(UTC)
+    if status is not EmailStatus.SENT or not get_settings().retain_sent_email_bodies:
+        _scrub(row)
+
+
+async def process_row(email_id: uuid.UUID) -> None:
+    """Deliver one claimed row. The row stays locked while it's sent, so another worker can't
+    reclaim it mid-send (its claim skips locked rows); delivery stays at-least-once."""
+    async with get_sessionmaker()() as db:
+        row = await db.get(EmailOutbox, email_id, with_for_update={"skip_locked": True})
+        if row is None or row.status is not EmailStatus.SENDING:
+            return
+        await deliver_row(db, row)
+        await db.commit()
+
+
+async def deliver_row(db: AsyncSession, row: EmailOutbox) -> None:
+    """One attempt for a claimed (locked, 'sending') row: decrypt, re-check that it may still be
+    sent, send, then record the outcome. The caller commits."""
+    now = datetime.now(UTC)
+    if row.attempts > get_settings().email_max_attempts:
+        # Claimed again after crashes (each claim counts an attempt): stop, unsent. Bounds how
+        # often a row whose send outcome was never recorded can be sent again.
+        logger.error("email_failed", extra={"email_id": str(row.id), "reason": "attempts"})
+        await _finish(row, EmailStatus.FAILED, "attempts_exhausted")
+        return
+    try:
+        address = email_service.open_field(row, "to_email")
+        subject = email_service.open_field(row, "subject") or ""
+        body_text = email_service.open_field(row, "body_text") or ""
+        body_html = email_service.open_field(row, "body_html")
+    except envelope.EnvelopeError:
+        # Unknown key version or tampering: never send something we can't authenticate.
+        logger.error("email_undecryptable", extra={"email_id": str(row.id)})
+        await _finish(row, EmailStatus.FAILED, "undecryptable")
+        return
+    if not address:
+        await _finish(row, EmailStatus.FAILED, "missing_recipient")
+        return
+    stop = await email_delivery.blocker(db, row, now)
+    if stop is not None:
+        await _finish(row, *stop)
+        return
+    if await email_suppression.is_suppressed(db, address, now):
+        await _finish(row, EmailStatus.SUPPRESSED, "recipient_suppressed")
+        return
+    message = email_transport.OutgoingEmail(
+        outbox_id=str(row.id),
+        attempt=row.attempts,
+        to=address,
+        subject=subject,
+        text=body_text,
+        html=body_html,
+        category=row.category,
+    )
+    try:
+        await _deliver(message)
+        result = email_transport.SENT
+    except Exception as exc:
+        result = email_transport.classify(exc)
+    if result.outcome is email_transport.Outcome.SENT:
+        row.last_error = None
+        await _finish(row, EmailStatus.SENT, None)
+    elif result.outcome is email_transport.Outcome.PERMANENT:
+        row.last_error = result.summary
+        logger.error("email_failed", extra={"email_id": str(row.id), "reason": result.summary})
+        if result.recipient_rejected:
+            await email_suppression.suppress(
+                db, address, SuppressionReason.HARD_BOUNCE, now, source="smtp"
+            )
+        await _finish(row, EmailStatus.FAILED, f"permanent_{result.reason}")
+    else:
+        row.last_error = result.summary
+        retry = email_delivery.next_retry(row.attempts, now, row.deliver_by)
+        if retry is None:
+            past_deadline = row.deliver_by is not None and row.attempts < (
+                get_settings().email_max_attempts
+            )
+            logger.error("email_failed", extra={"email_id": str(row.id), "reason": result.summary})
+            await _finish(
+                row,
+                EmailStatus.EXPIRED if past_deadline else EmailStatus.FAILED,
+                "deadline_passed" if past_deadline else "temporary_exhausted",
+            )
+        else:
+            row.status = EmailStatus.PENDING
+            row.next_attempt_at = retry
+            row.locked_until = None
+
+
 async def process_batch() -> int:
     """Claim and deliver one batch. Returns the number of rows processed."""
-    settings = get_settings()
     ids = await claim_batch()
     for email_id in ids:
-        async with get_sessionmaker()() as db:
-            row = await db.get(EmailOutbox, email_id)
-            if row is None or row.status is not EmailStatus.SENDING:
-                continue
-            try:
-                await _deliver(row)
-            except Exception as exc:
-                row.last_error = _redact(f"{type(exc).__name__}: {exc}", row.to_email)
-                row.locked_until = None
-                if row.attempts >= settings.email_max_attempts:
-                    row.status = EmailStatus.FAILED
-                    logger.error("email_failed", extra={"email_id": str(row.id)})
-                    if not settings.retain_sent_email_bodies:
-                        _scrub(row)
-                else:
-                    row.status = EmailStatus.PENDING
-                    row.next_attempt_at = datetime.now(UTC) + timedelta(
-                        seconds=min(3600, 30 * 2**row.attempts)
-                    )
-            else:
-                row.status = EmailStatus.SENT
-                row.sent_at = datetime.now(UTC)
-                row.locked_until = None
-                if not settings.retain_sent_email_bodies:
-                    _scrub(row)
-            await db.commit()
+        await process_row(email_id)
     return len(ids)
 
 
@@ -195,7 +220,7 @@ async def run_maintenance() -> None:
         await db.execute(delete(AuthToken).where(AuthToken.expires_at < now - timedelta(days=1)))
         await db.execute(
             delete(EmailOutbox).where(
-                EmailOutbox.status.in_([EmailStatus.SENT, EmailStatus.FAILED]),
+                EmailOutbox.status.in_(FINAL_STATES),
                 EmailOutbox.created_at < now - OUTBOX_RETENTION,
             )
         )

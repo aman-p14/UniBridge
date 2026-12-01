@@ -567,7 +567,8 @@ async def test_migration_0013_downgrade_refuses_while_relationships_are_recorded
                 await conn.run_sync(_run_alembic, "downgrade", "0012")
         async with engine.connect() as conn:
             version = await conn.scalar(sql("SELECT version_num FROM alembic_version"))
-            assert version == HEAD_REVISION == "0013"
+            # The whole downgrade (0014 included) rolled back: still at head.
+            assert version == HEAD_REVISION
     finally:
         await engine.dispose()
 

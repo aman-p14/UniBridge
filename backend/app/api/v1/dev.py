@@ -14,9 +14,9 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 
 from app.api.dependencies import DbSession
-from app.core.security import decrypt_text
 from app.models.notification import EmailOutbox
 from app.schemas.common import APIModel
+from app.services.email import read_field
 
 router = APIRouter(prefix="/dev", tags=["dev"])
 
@@ -37,19 +37,27 @@ async def list_outbox(
     to: Annotated[str | None, Query(max_length=320)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> list[OutboxEmailOut]:
-    stmt = select(EmailOutbox).order_by(EmailOutbox.created_at.desc()).limit(limit)
-    if to:
-        stmt = stmt.where(EmailOutbox.to_email == to.strip().lower())
+    # Recipients are encrypted (D4e), so filtering by address happens after decryption, over
+    # recent rows only (development and E2E volumes).
+    stmt = select(EmailOutbox).order_by(EmailOutbox.created_at.desc()).limit(500 if to else limit)
     rows = (await db.execute(stmt)).scalars().all()
-    return [
-        OutboxEmailOut(
-            id=row.id,
-            to_email=row.to_email,
-            subject=decrypt_text(row.subject),
-            body_text=decrypt_text(row.body_text),
-            category=row.category,
-            status=row.status,
-            created_at=row.created_at,
+    wanted = to.strip().lower() if to else None
+    found: list[OutboxEmailOut] = []
+    for row in rows:
+        recipient = read_field(row, "to_email")
+        if wanted is not None and (recipient or "").lower() != wanted:
+            continue
+        found.append(
+            OutboxEmailOut(
+                id=row.id,
+                to_email=recipient,
+                subject=read_field(row, "subject"),
+                body_text=read_field(row, "body_text"),
+                category=row.category,
+                status=row.status,
+                created_at=row.created_at,
+            )
         )
-        for row in rows
-    ]
+        if len(found) >= limit:
+            break
+    return found

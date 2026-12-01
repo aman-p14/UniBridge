@@ -57,6 +57,7 @@ LIMITS: dict[str, RateLimit] = {
     "membership_verification_user": RateLimit(6, HOUR),
     "membership_verification_address": RateLimit(3, DAY),
     "verification_confirm_user": RateLimit(20, HOUR),
+    "verification_delivery_user": RateLimit(600, HOUR),  # D4e-5: the dialog polls
     "domain_request_user": RateLimit(5, DAY),  # D4c-1: review requests per member
     "domain_request_ip": RateLimit(20, DAY),  # and per network (sock-puppet bursts)
     # People data (anti-scraping)
@@ -77,6 +78,9 @@ LIMITS: dict[str, RateLimit] = {
     "course_create_user": RateLimit(20, DAY),
     "skill_create_user": RateLimit(50, DAY),
     "university_suggestion_user": RateLimit(5, DAY),
+    # D4e-2: provider delivery webhooks (bursts of bounces are normal; guessing isn't)
+    "email_webhook_ip": RateLimit(1200, 60),
+    "email_webhook_auth_failure_ip": RateLimit(10, 900),
 }
 
 # Tests replace this with a factory bound to the test transaction (see tests/conftest.py).
