@@ -36,7 +36,12 @@ from app.schemas.connections import ConnectionRequestCreate, RequestAction
 from app.services import connections as connection_service
 from app.services.visibility import ordered_pair
 from tests.conftest import ClientFactory
-from tests.factories import create_discoverable_user, create_membership, create_university
+from tests.factories import (
+    create_discoverable_user,
+    create_membership,
+    create_university,
+    set_status,
+)
 from tests.helpers_auth import outbox
 from tests.helpers_profiles import API, block, connect, make_member
 
@@ -690,7 +695,7 @@ async def test_lists_hide_blocked_and_suspended_members(
     for other in (blocked, suspended, fine):
         await connect(db, me, other)
     await block(db, me, blocked)
-    suspended.status = UserStatus.SUSPENDED
+    await set_status(db, suspended, UserStatus.SUSPENDED)
     await db.flush()
     page = await listing(await make_client(me), CONNECTIONS)
     assert [c["user"]["id"] for c in page["items"]] == [str(fine.id)]

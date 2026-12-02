@@ -218,3 +218,222 @@ Approved for a future batch (not implemented in the cleanup batch):
 The private GitHub repository will initially belong to the owner's personal account.
 
 Still open: hosting (database, secrets and app) for staging and production.
+
+## Two-service architecture (approved 2026-12-01)
+
+Two FastAPI services with separate database credentials:
+
+- **Public** (`unibridge_app`): the API and the email worker.
+- **Staff** (`unibridge_staff`): every moderator and administrator route, with passkey sign-in
+  and passkey step-up (WebAuthn).
+
+The existing staff frontend stays. A database role establishes a *service's* authority, never a
+human's. The human is established separately, from a validated staff session.
+
+Stages, with a review after A and B:
+
+- **A.** Roles, ownership, migration 0015, grants.
+- **B.** Protected trust transitions and bypass tests.
+- **C.** Staff service, passkeys, sessions, routing.
+- **D.** Test clock removed from deployed databases, deployed-marker protection, the full
+  adversarial suite.
+- **E.** CI, rotation, migration, backup and rollback procedures.
+
+### Stages A and B: implemented (2026-12-01, uncommitted, for review)
+
+**Roles.** `backend/db/roles.sql` runs once per cluster and contains no passwords:
+
+| Role | Login | Purpose |
+|---|---|---|
+| `unibridge_owner` | no | Owns everything |
+| `unibridge_migrator` | yes | Member of the owner; must `SET ROLE` to use it |
+| `unibridge_app` | yes | Public API and worker |
+| `unibridge_staff` | yes | Staff service |
+| `unibridge_maintenance` | yes | Reviewed manual purges only |
+
+None of them is a superuser or can create databases or roles. Runtime roles are members of
+nothing.
+
+`backend/db/database.sql` runs once per database. It gives the schema to the owner, removes
+PUBLIC's access, grants CONNECT to the roles, and gives no TEMP or CREATE to runtime roles.
+
+**Migration 0015** (`20261201_0015_staff_authority.py`):
+
+- **Ownership.** Hands every object to `unibridge_owner`. A database migrated earlier by a login
+  is upgraded in place; this is tested, and it is the path the E2E database took. `alembic/env.py`
+  creates objects as the owner from then on.
+- **Grants.** Applies the grants in `app/db/privileges.py`, frozen into the migration. The
+  model/migration equality test now also compares owners, table and column grants, and function
+  bodies, owners and ACLs.
+- **New tables:**
+  - `staff_grants`: the source of truth for staff authority;
+  - `staff_grant_events`: append-only history of grant changes;
+  - `staff_sessions`;
+  - `staff_action_contexts`: one row per transaction;
+  - `unibridge_deployment`: the marker, inserted as *deployed* so a database fails closed.
+- **Downgrade.** Refuses on a database marked deployed, or one holding staff grants or sessions.
+
+**Grants, summarized** (full table in `app/db/privileges.py`):
+
+- **Public role:**
+  - nothing on staff grants, sessions or contexts;
+  - no `UPDATE` of `users.role`;
+  - read-only on evidence, the switch history, moderation actions and the legacy domain table;
+  - insert-only on audit logs and domain events.
+- **Staff role:**
+  - reads staff grants;
+  - writes sessions and grants only through definer functions;
+  - may update only `status`, `status_until` and `updated_at` on `users`.
+- **Neither runtime role** can update or delete append-only history. The maintenance role can
+  delete it.
+- **Functions:** EXECUTE is revoked from PUBLIC on every UniBridge function and granted by name.
+  Definer functions:
+  - are owned by the owner;
+  - use `search_path = pg_catalog, pg_temp` and schema-qualify every name.
+
+**Authorization boundary.** A trust decision needs two things, and neither is a setting the
+caller controls:
+
+1. The connection's role is `unibridge_staff`.
+2. The current transaction has an **administrator context with a fresh (5-minute) step-up**.
+   Only `unibridge_staff_begin(token_hash)` creates a context, and only the staff role can call
+   it. It checks:
+   - the session is live (not expired or revoked);
+   - the user's staff grant is active;
+   - the account is active;
+
+   and records that user and their role for this transaction only, keyed by backend and
+   transaction id.
+
+`unibridge.actor_role` and `unibridge.audit_maintenance` now authorize nothing. Tests forge both,
+from both roles. In the application, `@staff_action` wraps every staff entry point (domains,
+directory, IPEDS import, institution groups, moderation, role changes, the verification switch):
+it switches to the staff role, establishes the actor, and refuses if the session's user isn't
+the actor. Role changes go through `unibridge_set_staff_role`, which needs an administrator with
+a fresh step-up. The bootstrap CLI, `create_admin`, runs as the migration identity.
+
+**Trust-state mutations, classified:**
+
+| Mutation | Class | Enforced by |
+|---|---|---|
+| Domain and link decisions (approve, reject, retire, revoke, reconsider, remove) | administrator | trust triggers + admin context |
+| Verification record trusted, suspended or cleared; restores | administrator | trust triggers + admin context |
+| Staff role changes | administrator | `unibridge_set_staff_role` (definer) |
+| Verification switch | administrator | `verification_control_events` binding (admin) |
+| Domain discovery, review start, evidence, proposals, request decisions | moderator/staff | staff role + staff context; actor binding |
+| Account restrictions and suspensions; moderation actions and notes | moderator | `users_guard` + staff context; actor binding |
+| A member's code-flow verification | public | app checks the code; database requires an approved domain and link and no pause |
+| Membership trust cache (`verification_state`) | follows the record | deferred check: must equal the current record's state |
+| Lifting an elapsed restriction | public | `users_guard` allows only that |
+| Demo seeding (domains, staff accounts) | non-deployed only | seed context / seed function refuse when deployed |
+| IPEDS import and rollback | administrator (operator CLI on the staff credential) | as above |
+| Audit purges | maintenance | `unibridge_reject_change` allows DELETE only as `unibridge_maintenance` |
+| Staff grants bootstrap | migration | `create_admin` as owner |
+
+**Audit actors.** `unibridge_bind_actor` covers these tables:
+
+- `audit_logs`
+- `email_domain_events`
+- `verification_control_events`
+- `moderation_actions`
+- `report_notes`
+- `domain_requests.decided_by_id`
+- `membership_verifications.state_changed_by_id`
+- `email_domain_institutions.approved_by_id`
+
+A staff write must name the authenticated actor and their real staff role. The public role can't
+record a staff role or a deciding actor.
+
+**Development and tests, until stage C.** `unibridge_staff_dev_session` opens a short session
+with a fresh step-up for an active staff grant. The **database** refuses it when the marker says
+deployed, whatever the application's settings say. As a result, a deployed database can't make
+staff decisions at all until stage C issues passkey sessions. That is intended.
+
+Shared-login environments (tests, local, E2E) set `DATABASE_ROLE=unibridge_app`: every
+transaction starts as that role, and the suite runs with its privileges. Deployed processes log
+in as their own role and leave `DATABASE_ROLE` unset.
+
+**Local setup.** Once per local cluster, as a superuser, run `db/roles.sql`. The test helper then
+grants the harness login membership of the roles and sets local test passwords. A login with
+CREATEROLE, such as CI's or Docker's, does this automatically. The development database
+`unibridge`, still at 0005, was not touched; upgrading it later requires `db/database.sql` first.
+
+**Tests run:**
+
+- **Backend:** 1115 passed on PostgreSQL 18.6, and 1115 passed on 16.16. That covers:
+  - the existing suite, running as `unibridge_app`;
+  - migrations (fresh and legacy upgrade);
+  - 51 adversarial tests (`tests/test_db_privileges.py`) that log in *as* the real runtime roles
+    against a migrated database marked deployed.
+- **Chrome E2E:** 100 passed (desktop and global-state).
+
+What the adversarial tests prove:
+
+- **Public credential:**
+  - can't promote, create or read staff grants, sessions or contexts;
+  - can't forge trust decisions, with or without the old settings;
+  - can't restore a suspended record or forge its cache;
+  - can't forge code-flow trust for an unapproved domain or unpause verification;
+  - can't disable triggers, replace or re-own functions, create temp objects, schemas or tables,
+    or escalate in any way;
+  - can't change or delete audit history.
+
+  Ordinary member writes still work.
+- **Staff credential:**
+  - decides nothing without a session, with a forged token or with a stale step-up;
+  - in a moderator's session, can't make administrator decisions;
+  - can't name another actor;
+  - can't change the database itself.
+
+  A real administrator with a fresh step-up can decide.
+- **Definer functions:** a hostile search_path doesn't reach them.
+
+**Residual risks** (to address in later stages or accept):
+
+- **Compromised staff credential.** Whoever holds it can call `unibridge_staff_begin` with any
+  live session's token, and, until stage C, nothing stops it inserting a session through a
+  development path on a *non-deployed* database. On a deployed database it can't create sessions
+  (stage C adds a passkey-backed creation function). It can do what staff can do with a valid
+  session, within grants, triggers and actor binding. It can't alter the schema, triggers,
+  functions, grants, audit history or the deployed marker, and can't escalate. Mitigations:
+  short sessions, monitoring of staff actions (stage E), and keeping the credential only in the
+  staff service.
+- **Compromised public credential and member trust.** It can still forge a member's *code-flow*
+  verification, but only for an approved domain and link, while verification isn't paused. The
+  code check happens in the application and the database can't see the code.
+- **Directory tables** (universities, groups, import runs) keep broad DML for both runtime
+  roles. Publication isn't a verification decision, but it should be narrowed (stage D).
+- **Test clock and demo-domain rules** still read the forgeable `unibridge.deployed` setting
+  (stage D). The trust decisions themselves use the owner-held marker.
+- **Launch gate.** It doesn't yet check that a deployed connection *is* a runtime role, rather
+  than the owner, migrator or a superuser (stage D or E).
+
+**Pre-stage-C review (2026-12-01).** Approved as fail-closed: a deployed database refuses every
+staff trust decision until stage C issues passkey-backed sessions.
+
+Checks before committing:
+
+- **Tests:** 1116 passed on PostgreSQL 16.16 and 18.6, including the legacy-upgrade test.
+- **Permissions:** measured with `has_table_privilege` on a migrated database, as each runtime
+  role:
+  - no runtime role holds TRUNCATE, REFERENCES or TRIGGER on any table;
+  - neither runtime role can update `users.role`;
+  - the maintenance role only reads and deletes the seven append-only history tables.
+- **Development path:** no deployed staff decision can pass through it. A deployed process never
+  tries (`staff_context` refuses without a real session), and a deployed database refuses
+  development sessions and seed contexts regardless (adversarial tests).
+- **Public member flows:** the whole existing suite runs as `unibridge_app`.
+
+Open privilege-boundary risks, to close before public launch:
+
+1. **Directory writes.** The public role can update universities, groups, import runs and
+   changes, majors and university_majors, so it could alter or publish institution records.
+   Stage C narrows this.
+2. **Member code-flow verification.** It can be fabricated with the public credential alone, for
+   approved domains (analysis in stage C).
+3. **Stolen staff credential.** Until stage C, it can act with any live session token. Stage C
+   requires passkey-attested sessions and step-ups.
+4. **Forgeable settings.** The test clock and the demo-domain rules still read
+   `unibridge.deployed` (stage D).
+5. **Launch gate.** It doesn't yet check that a deployed connection *is* a runtime role
+   (stage D or E).

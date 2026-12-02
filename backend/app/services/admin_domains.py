@@ -62,6 +62,7 @@ from app.schemas.admin_domains import (
 from app.schemas.common import Page
 from app.services import verification_notices
 from app.services.audit import record_audit
+from app.services.staff_context import staff_action
 from app.services.universities import contains_pattern
 from app.utilities.pagination import PageParams, paginate_rows, paginate_scalars
 
@@ -466,6 +467,7 @@ async def list_request_groups(
     )
 
 
+@staff_action()
 async def decide_request_group(
     db: AsyncSession,
     actor: User,
@@ -652,6 +654,7 @@ async def list_groups(
     )
 
 
+@staff_action()
 async def classify_group(
     db: AsyncSession, actor: User, group_id: uuid.UUID, *, kind: InstitutionGroupKind, reason: str
 ) -> InstitutionGroupOut:

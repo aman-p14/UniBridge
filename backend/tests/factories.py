@@ -8,10 +8,12 @@ before making requests that must see the data.
 from __future__ import annotations
 
 import itertools
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import (
@@ -25,6 +27,7 @@ from app.core.enums import (
     ProfileVisibility,
     PublicationStatus,
     UserRole,
+    UserStatus,
     VerificationMethod,
     VerificationScope,
     VerificationState,
@@ -289,3 +292,27 @@ async def add_courses(
     for course in courses:
         db.add(UserCourse(user_id=user.id, course_id=course.id, status=status))
     await db.flush()
+
+
+@asynccontextmanager
+async def arranged_by_owner(db: AsyncSession) -> AsyncIterator[None]:
+    """Arrange state no runtime role may write (a suspended account, a raw role change) as the
+    schema owner, then return to the public runtime role. Test setup only."""
+    await db.flush()
+    await db.execute(text("SET LOCAL ROLE unibridge_owner"))
+    try:
+        yield
+        await db.flush()
+    finally:
+        await db.execute(text("SET LOCAL ROLE unibridge_app"))
+
+
+async def set_status(
+    db: AsyncSession, user: User, status: UserStatus, until: datetime | None = None
+) -> None:
+    """Moderation state for a test account (as a moderator's decision would leave it)."""
+    async with arranged_by_owner(db):
+        await db.execute(
+            update(User).where(User.id == user.id).values(status=status, status_until=until)
+        )
+    await db.refresh(user)

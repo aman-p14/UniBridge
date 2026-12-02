@@ -40,6 +40,8 @@ os.environ.update(
         "LOG_LEVEL": "WARNING",
         "FRONTEND_URL": "http://localhost:3000",
         "CORS_ORIGINS": "http://localhost:3000",
+        # Security plan, stage A: the suite runs with the public runtime role's privileges.
+        "DATABASE_ROLE": "unibridge_app",
     }
 )
 
@@ -60,10 +62,12 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 import app.models  # noqa: E402
 from app.core import rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
+from app.db import privileges  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db, has_uncommitted_writes  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.services.sessions import create_session  # noqa: E402
+from tests.db_roles import DATABASE_SQL, ensure_test_roles, split_sql  # noqa: E402
 
 TEST_DATABASE_URL = _TEST_DB_URL
 BASE_URL = "http://testserver"
@@ -85,14 +89,40 @@ async def ensure_database(url: str) -> None:
         await admin.dispose()
 
 
+async def build_schema(target: AsyncEngine) -> None:
+    """The schema as production has it: owned by unibridge_owner, runtime roles granted exactly
+    what app.db.privileges lists, and marked not deployed (a disposable test database)."""
+    async with target.begin() as conn:
+        await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+        for statement in split_sql(DATABASE_SQL):
+            await conn.exec_driver_sql(statement)
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+        await conn.execute(text("SET LOCAL ROLE unibridge_owner"))
+        await conn.run_sync(Base.metadata.create_all)
+        tables = list(
+            (
+                await conn.execute(
+                    text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+                )
+            ).scalars()
+        )
+        for statement in privileges.statements(tables):
+            await conn.exec_driver_sql(statement)
+        await conn.execute(
+            text(
+                "INSERT INTO unibridge_deployment (id, deployed) VALUES (1, false) "
+                "ON CONFLICT (id) DO UPDATE SET deployed = false"
+            )
+        )
+
+
 @pytest.fixture(scope="session")
 async def engine() -> AsyncIterator[AsyncEngine]:
     await ensure_database(TEST_DATABASE_URL)
+    await ensure_test_roles(TEST_DATABASE_URL)
     test_engine = create_async_engine(TEST_DATABASE_URL, pool_size=5, max_overflow=5)
-    async with test_engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    await build_schema(test_engine)
     yield test_engine
     await test_engine.dispose()
 
@@ -107,6 +137,7 @@ async def connection(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
         # rule turn them off themselves.
         await conn.execute(text("SELECT set_config('unibridge.test_clock', 'on', true)"))
         await conn.execute(text("SELECT set_config('unibridge.deployed', 'off', true)"))
+        await conn.execute(text("SET LOCAL ROLE unibridge_app"))
         try:
             yield conn
         finally:

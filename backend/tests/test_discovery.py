@@ -27,6 +27,7 @@ from tests.conftest import ClientFactory
 from tests.factories import (
     add_courses,
     add_interests,
+    arranged_by_owner,
     create_course,
     create_discoverable_user,
     create_interest,
@@ -34,6 +35,7 @@ from tests.factories import (
     create_membership,
     create_university,
     create_user,
+    set_status,
 )
 from tests.helpers_profiles import API, block, card_ids, connect, make_member, send_request
 
@@ -76,7 +78,7 @@ async def test_restricted_accounts_cannot_browse_members(
     db: AsyncSession, make_client: ClientFactory
 ) -> None:
     viewer = await create_user(db)
-    viewer.status = UserStatus.RESTRICTED
+    await set_status(db, viewer, UserStatus.RESTRICTED)
     client = await make_client(viewer)
     response = await client.get(f"{API}/students/search")
     assert response.status_code == 403
@@ -105,7 +107,7 @@ async def test_search_lists_only_eligible_members(
     not_discoverable = await make_member(db, university, discoverable=False)
     unverified_email = await create_discoverable_user(db, verified=False)
     suspended = await make_member(db, university)
-    suspended.status = UserStatus.SUSPENDED
+    await set_status(db, suspended, UserStatus.SUSPENDED)
     hidden_profile = await make_member(db, university, profile={"status": ContentStatus.HIDDEN})
     blocked_by_viewer = await make_member(db, university)
     await block(db, viewer, blocked_by_viewer)
@@ -221,8 +223,9 @@ async def test_name_search_lists_the_exact_name_first(
     )
     # Distinct join dates (rows created in one transaction would share a timestamp).
     now = datetime.now(UTC)
-    for days, user in ((3, exact), (2, contains), (1, mentions)):
-        user.created_at = now - timedelta(days=days)
+    async with arranged_by_owner(db):  # backdated accounts (no runtime role edits created_at)
+        for days, user in ((3, exact), (2, contains), (1, mentions)):
+            user.created_at = now - timedelta(days=days)
     client = await make_client(viewer)
 
     response = await client.get(f"{API}/students/search", params={"q": "alex rivera"})

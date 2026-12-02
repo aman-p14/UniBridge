@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, c
 from app.db.session import deployed_connect_args
 from app.services.production_data import security_setting_findings
 from tests.conftest import TEST_DATABASE_URL, ensure_database
-from tests.test_migrations import _run_alembic
+from tests.test_migrations import _run_alembic, prepare_database
 
 BACKEND = Path(__file__).resolve().parents[1]
 CLOCK_CHANGE = "change only with a new verification"
@@ -42,9 +42,7 @@ async def production_named() -> AsyncIterator[str]:
     url = await _production_named_url()
     engine = create_async_engine(url)
     try:
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP SCHEMA public CASCADE"))
-            await conn.execute(text("CREATE SCHEMA public"))
+        await prepare_database(engine)
         async with engine.begin() as conn:
             await conn.run_sync(_run_alembic, "upgrade", "head")
         async with engine.begin() as conn:
@@ -292,7 +290,9 @@ def test_no_application_code_sets_the_clock() -> None:
     offenders = []
     for path in (BACKEND / "app").rglob("*.py"):
         source = path.read_text()
-        if "test_clock" in source and path.name not in ("membership.py", "production_data.py"):
+        # privileges.py only grants EXECUTE on the clock's check function (stage A).
+        allowed = ("membership.py", "production_data.py", "privileges.py")
+        if "test_clock" in source and path.name not in allowed:
             offenders.append(str(path))
         if "set_config('unibridge.test_clock'" in source or "unibridge.test_clock =" in source:
             offenders.append(f"{path} sets it")

@@ -43,6 +43,7 @@ from app.services.identity import normalize_institutional_email
 from app.workers import email_worker
 from tests.factories import create_membership, create_university, create_user
 from tests.test_config import SECURE
+from tests.test_d4c_member_verification import HEAD_REVISION
 from tests.test_d4d_concurrency import approve_new
 from tests.test_migrations import _fresh_migrated_engine
 
@@ -806,7 +807,7 @@ async def test_migration_0014_downgrade_refuses_while_d4e_data_exists(
         with pytest.raises(RuntimeError, match=refusal):
             async with engine.begin() as conn:
                 await conn.run_sync(_run_alembic, "downgrade", "0013")
-        assert await _version(engine) == "0014"
+        assert await _version(engine) == HEAD_REVISION  # the whole downgrade rolled back
     finally:
         await engine.dispose()
 
@@ -834,7 +835,7 @@ async def test_migration_0014_downgrades_cleanly_and_upgrades_again() -> None:
             assert leftover == 0
         async with engine.begin() as conn:
             await conn.run_sync(_run_alembic, "upgrade", "head")
-        assert await _version(engine) == "0014"
+        assert await _version(engine) == HEAD_REVISION
     finally:
         await engine.dispose()
 

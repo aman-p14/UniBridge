@@ -44,6 +44,12 @@ class Settings(BaseSettings):
 
     # --- Database -------------------------------------------------------------------------
     database_url: str = "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge"
+    # Security plan, stage A. Deployed: DATABASE_URL logs in as unibridge_app (public API,
+    # worker) or unibridge_staff (staff service), and MIGRATION_DATABASE_URL as
+    # unibridge_migrator (migrations and the staff-grant CLI only). Shared-login development and
+    # tests instead set DATABASE_ROLE, and each transaction starts with SET LOCAL ROLE to it.
+    migration_database_url: str | None = None
+    database_role: Literal["unibridge_app", "unibridge_staff"] | None = None
     test_database_url: str = (
         "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_test"
     )

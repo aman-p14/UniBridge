@@ -288,18 +288,8 @@ class LegacyUniversityEmailDomain(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 
 # --- Database-level rules (also created by ``create_all`` for the test database) --------------
-ACTOR_FUNCTION = """
-CREATE OR REPLACE FUNCTION unibridge_actor_may_decide_trust() RETURNS boolean AS $$
-    -- The acting role is set per transaction by the service layer (app.services.domains),
-    -- never from request input. 'seed' (demo fixtures) only counts on a non-deployed connection.
-    -- coalesce: on a connection that never set the role, current_setting() is NULL, and a NULL
-    -- here would make "IF NOT ..." skip the refusal. Unset means "not an administrator".
-    SELECT coalesce(current_setting('unibridge.actor_role', true), '') = 'admin'
-        OR (coalesce(current_setting('unibridge.actor_role', true), '') = 'seed'
-            AND coalesce(current_setting('unibridge.deployed', true), '') <> 'on');
-$$ LANGUAGE sql STABLE
-"""
-
+# ``unibridge_actor_may_decide_trust()`` (used below) is defined in ``app.models.staff``: an
+# authenticated administrator context, never a session setting (security plan, stage B).
 DOMAIN_TRANSITION_FUNCTION = """
 CREATE OR REPLACE FUNCTION unibridge_email_domain_transition() RETURNS trigger AS $$
 DECLARE
@@ -568,11 +558,11 @@ LEGACY_READ_ONLY_TRIGGER = (
 for _table, _ddl in (
     (
         EmailDomain.__table__,
-        (ACTOR_FUNCTION, DOMAIN_TRANSITION_FUNCTION, DOMAIN_TRANSITION_TRIGGER),
+        (DOMAIN_TRANSITION_FUNCTION, DOMAIN_TRANSITION_TRIGGER),
     ),
     (
         EmailDomainInstitution.__table__,
-        (ACTOR_FUNCTION, ASSOCIATION_CHECK_FUNCTION, ASSOCIATION_CHECK_TRIGGER),
+        (ASSOCIATION_CHECK_FUNCTION, ASSOCIATION_CHECK_TRIGGER),
     ),
     (EmailDomainEvidence.__table__, (APPEND_ONLY_FUNCTION, EVIDENCE_APPEND_ONLY_TRIGGER)),
     (EmailDomainEvent.__table__, (APPEND_ONLY_FUNCTION, EVENTS_APPEND_ONLY_TRIGGER)),

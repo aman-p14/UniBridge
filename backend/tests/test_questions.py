@@ -41,6 +41,7 @@ from tests.factories import (
     create_membership,
     create_university,
     create_user,
+    set_status,
 )
 from tests.helpers_auth import outbox
 from tests.helpers_profiles import API, block
@@ -136,9 +137,8 @@ async def test_asking_needs_a_verified_unrestricted_account(
         == "email_not_verified"
     )
     restricted = await create_discoverable_user(db)
-    restricted.status, restricted.status_until = (
-        UserStatus.RESTRICTED,
-        datetime.now(UTC) + timedelta(days=3),
+    await set_status(
+        db, restricted, UserStatus.RESTRICTED, until=datetime.now(UTC) + timedelta(days=3)
     )
     await db.flush()
     client = await make_client(restricted)
@@ -146,11 +146,7 @@ async def test_asking_needs_a_verified_unrestricted_account(
     assert body["error"]["code"] == "account_restricted"
     suspended = await create_discoverable_user(db)
     suspended_client = await make_client(suspended)
-    await db.execute(
-        update(User)
-        .where(User.id == suspended.id)
-        .values(status=UserStatus.SUSPENDED, status_until=None)
-    )
+    await set_status(db, suspended, UserStatus.SUSPENDED)
     await db.commit()
     assert code(await suspended_client.post(QUESTIONS, json={})) == "account_suspended"
     assert (

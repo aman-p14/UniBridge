@@ -30,6 +30,7 @@ from tests.factories import (
     create_membership,
     create_university,
     create_user,
+    set_status,
 )
 from tests.helpers_universities import (
     API,
@@ -193,7 +194,7 @@ async def test_contributor_count_only_counts_contactable_verified_members(
     closed = await create_discoverable_user(db, preferences={"accepts_connection_requests": False})
     await create_membership(db, closed, uni, verified=True)
     suspended = await create_discoverable_user(db)
-    suspended.status = UserStatus.SUSPENDED
+    await set_status(db, suspended, UserStatus.SUSPENDED)
     await create_membership(db, suspended, uni, verified=True)
     hidden_profile = await create_discoverable_user(db, profile={"status": ContentStatus.HIDDEN})
     await create_membership(db, hidden_profile, uni, verified=True)
@@ -335,7 +336,7 @@ async def test_suggestion_guards_and_validation(
 ) -> None:
     unverified = await create_user(db, verified=False)
     restricted = await create_user(db)
-    restricted.status = UserStatus.RESTRICTED
+    await set_status(db, restricted, UserStatus.RESTRICTED)
     user = await create_user(db)
     payload = {"name": "Lakeside University", "country": "US"}
 

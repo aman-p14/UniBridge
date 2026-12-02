@@ -376,10 +376,8 @@ VERIFICATION_STATE_TRIGGER = (
 
 
 def _register_verification_trigger() -> None:
-    from app.models.domains import ACTOR_FUNCTION
-
+    # unibridge_actor_may_decide_trust() comes from app.models.staff (after all tables).
     for statement in (
-        ACTOR_FUNCTION,
         TEST_CLOCK_FUNCTION,
         VERIFICATION_STATE_FUNCTION,
         VERIFICATION_STATE_TRIGGER,

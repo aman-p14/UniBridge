@@ -37,6 +37,7 @@ from tests.factories import (
     create_skill,
     create_university,
     create_user,
+    set_status,
 )
 from tests.helpers_profiles import API, block, connect, open_conversation, send_request
 
@@ -470,7 +471,7 @@ async def test_public_profile_requires_verified_active_viewer(
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "email_not_verified"
     restricted_user = await create_user(db)
-    restricted_user.status = UserStatus.RESTRICTED
+    await set_status(db, restricted_user, UserStatus.RESTRICTED)
     restricted = await make_client(restricted_user)
     response = await restricted.get(f"{API}/profiles/{owner.id}")
     assert response.json()["error"]["code"] == "account_restricted"
@@ -486,7 +487,7 @@ async def test_invisible_profiles_all_return_the_same_404(
     await block(db, blocker, viewer)
     hidden = await create_discoverable_user(db, profile={"status": ContentStatus.HIDDEN})
     suspended = await create_discoverable_user(db)
-    suspended.status = UserStatus.SUSPENDED
+    await set_status(db, suspended, UserStatus.SUSPENDED)
     private = await create_user(
         db, preferences={"profile_visibility": ProfileVisibility.CONNECTIONS}
     )

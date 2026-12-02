@@ -51,6 +51,7 @@ from tests.factories import (
     add_courses,
     add_interests,
     add_skills,
+    arranged_by_owner,
     create_course,
     create_interest,
     create_major,
@@ -58,6 +59,7 @@ from tests.factories import (
     create_skill,
     create_university,
     create_user,
+    set_status,
 )
 from tests.helpers_auth import API, STRONG_PASSWORD, error_code, make_token, only_email, outbox
 
@@ -248,15 +250,18 @@ async def populate(db: AsyncSession) -> World:
             ),
             UserBlock(blocker_id=user.id, blocked_id=third.id),
             UserBlock(blocker_id=third.id, blocked_id=user.id),
+            AuditLog(actor_id=user.id, action="auth.password_changed", target_id=user.id),
+        ]
+    )
+    async with arranged_by_owner(db):  # moderation history is staff-written
+        db.add(
             ModerationAction(
                 action=ModerationActionType.HIDE_CONTENT,
                 target_type="answer",
                 target_id=hidden_answer.id,
                 target_user_id=user.id,
-            ),
-            AuditLog(actor_id=user.id, action="auth.password_changed", target_id=user.id),
-        ]
-    )
+            )
+        )
     await enqueue_email(
         db,
         to_email=user.email,
@@ -285,6 +290,13 @@ async def populate(db: AsyncSession) -> World:
 async def _user_fk_leftovers(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
     """Rows in any column with a foreign key to users.id that still hold ``user_id``."""
     leftovers: dict[str, int] = {}
+    async with arranged_by_owner(db):  # reads every table, including staff-only ones
+        return await _count_leftovers(db, user_id, leftovers)
+
+
+async def _count_leftovers(
+    db: AsyncSession, user_id: uuid.UUID, leftovers: dict[str, int]
+) -> dict[str, int]:
     for table in Base.metadata.sorted_tables:
         columns = [table.c.id] if table.name == "users" else []
         columns += [fk.parent for fk in table.foreign_keys if fk.column.table.name == "users"]
@@ -301,11 +313,14 @@ async def _tables_mentioning(db: AsyncSession, needle: str) -> dict[str, int]:
     """Rows, per table, in which any column (cast to text) contains ``needle``."""
     found: dict[str, int] = {}
     pattern = f"%{needle}%"
-    for table in Base.metadata.sorted_tables:
-        condition = sa.or_(*(sa.cast(column, sa.Text).ilike(pattern) for column in table.columns))
-        count = await db.scalar(select(func.count()).select_from(table).where(condition))
-        if count:
-            found[table.name] = int(count)
+    async with arranged_by_owner(db):  # reads every table, including staff-only ones
+        for table in Base.metadata.sorted_tables:
+            condition = sa.or_(
+                *(sa.cast(column, sa.Text).ilike(pattern) for column in table.columns)
+            )
+            count = await db.scalar(select(func.count()).select_from(table).where(condition))
+            if count:
+                found[table.name] = int(count)
     return found
 
 
@@ -441,12 +456,13 @@ async def test_concurrent_promotion_blocks_deletion(db: AsyncSession) -> None:
     user = await create_user(db)
     await db.commit()
     user_id = user.id
-    await db.execute(
-        update(User)
-        .where(User.id == user_id)
-        .values(role=UserRole.MODERATOR)
-        .execution_options(synchronize_session=False)
-    )
+    async with arranged_by_owner(db):  # a promotion landing concurrently (staff path)
+        await db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(role=UserRole.MODERATOR)
+            .execution_options(synchronize_session=False)
+        )
     assert user.role is UserRole.USER  # stale in-memory copy
 
     with pytest.raises(account_deletion.StaffCannotSelfDeleteError):
@@ -466,7 +482,7 @@ async def test_deleting_restricted_user_leaves_sanction_hmacs(
     university = await create_university(db)
     membership = await create_membership(db, user, university, verified=True)
     membership.verified_email_hash = keyed_digest("rb@tu.example.edu", purpose="institutional")
-    user.status = UserStatus.RESTRICTED
+    await set_status(db, user, UserStatus.RESTRICTED)
     signed_in = await make_client(user)
 
     response = await signed_in.post(DELETE_URL, json={"password": DEFAULT_PASSWORD})
@@ -520,15 +536,16 @@ async def test_recent_moderation_counts_as_sanctioned(
     sanctioned: bool,
 ) -> None:
     user = await create_user(db)
-    db.add(
-        ModerationAction(
-            action=action,
-            target_type="user",
-            target_id=user.id,
-            target_user_id=user.id,
-            created_at=datetime.now(UTC) - timedelta(days=days_ago),
+    async with arranged_by_owner(db):  # moderation history is staff-written
+        db.add(
+            ModerationAction(
+                action=action,
+                target_type="user",
+                target_id=user.id,
+                target_user_id=user.id,
+                created_at=datetime.now(UTC) - timedelta(days=days_ago),
+            )
         )
-    )
     signed_in = await make_client(user)
 
     response = await signed_in.post(DELETE_URL, json={"password": DEFAULT_PASSWORD})
@@ -542,7 +559,7 @@ async def test_existing_sanction_entries_are_never_shortened(
     make_client: ClientFactory, db: AsyncSession
 ) -> None:
     user = await create_user(db, email="repeat@example.com")
-    user.status = UserStatus.RESTRICTED
+    await set_status(db, user, UserStatus.RESTRICTED)
     db.add(
         SanctionedIdentifier(
             kind="email_canonical",

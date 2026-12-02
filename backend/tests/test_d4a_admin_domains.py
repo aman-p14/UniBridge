@@ -25,6 +25,8 @@ from app.core.enums import (
 )
 from app.models import domains as domain_models
 from app.models import membership as membership_models
+from app.models import safety as safety_models
+from app.models import staff as staff_models
 from app.models.directory import InstitutionGroup
 from app.models.domains import DomainRequest, EmailDomain, EmailDomainEvent
 from app.models.safety import AuditLog
@@ -389,7 +391,14 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     assert spec is not None and spec.loader is not None
     m11 = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m11)
-    assert m11.ACTOR_FUNCTION == domain_models.ACTOR_FUNCTION
+    # The security plan's 0015 replaced 0011's setting-based actor function (and the append-only
+    # rule); it installs exactly the models' versions and restores 0011's on downgrade.
+    m15 = _migration("m15", "20261201_0015_staff_authority.py")
+    assert m15.ACTOR_FUNCTION == staff_models.ACTOR_FUNCTION
+    assert m15.OLD_ACTOR_FUNCTION == m11.ACTOR_FUNCTION
+    assert m15.FUNCTIONS == staff_models.FUNCTIONS
+    assert m15.TRIGGERS == staff_models.TRIGGERS
+    assert m15.APPEND_ONLY_FUNCTION == safety_models.APPEND_ONLY_FUNCTION
     # D4c's 0012 replaced the domain transition function; it must restore 0011's on downgrade.
     m12 = _migration("m12", "20261128_0012_member_verification.py")
     assert m12.DOMAIN_TRANSITION_0012 == domain_models.DOMAIN_TRANSITION_FUNCTION

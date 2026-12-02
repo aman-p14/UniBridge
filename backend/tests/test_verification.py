@@ -8,20 +8,21 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db_errors import CONSTRAINT_ERRORS
-from app.core.enums import NotificationType, UserStatus, VerificationMethod
+from app.core.enums import NotificationType, UserRole, UserStatus, VerificationMethod
 from app.models.domains import EmailDomainInstitution
 from app.models.membership import UniversityMembership, VerificationRequest
 from app.models.notification import EmailOutbox, Notification
 from app.models.safety import AuditLog, SanctionedIdentifier
 from app.models.university import University
 from app.models.user import User
+from app.services import staff_context
 from app.services.email import mask_email
 from app.services.identity import normalize_institutional_email
-from tests.factories import create_membership, create_university, create_user
+from tests.factories import create_membership, create_university, create_user, set_status
 from tests.helpers_universities import (
     API,
     ClientFactory,
@@ -168,7 +169,7 @@ async def test_start_guards(db: AsyncSession, make_client: ClientFactory) -> Non
     utd = await create_utd(db)
     _, unverified_membership, unverified = await member(db, make_client, utd, verified=False)
     restricted_user, restricted_membership, restricted = await member(db, make_client, utd)
-    restricted_user.status = UserStatus.RESTRICTED
+    await set_status(db, restricted_user, UserStatus.RESTRICTED)
     _, owned, intruder = await member(db, make_client, await create_university(db))
     _, victim_membership, _ = await member(db, make_client, utd)
     await db.commit()
@@ -361,7 +362,7 @@ async def test_domain_must_still_be_accepted_at_confirm(
     await start(client, membership, "moving@utdallas.edu")
     token, _ = await only_verification_email(db, "moving@utdallas.edu")
     # The association ends (removed, an administrator's decision) between start and confirm.
-    await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
+    await staff_context.begin(db, await create_user(db, role=UserRole.ADMIN))
     await db.execute(
         update(EmailDomainInstitution)
         .where(EmailDomainInstitution.university_id == utd.id)

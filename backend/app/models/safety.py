@@ -147,14 +147,14 @@ class SanctionedIdentifier(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 # --- Append-only enforcement (migration 0003) -------------------------------------------------
 # Audit rows can't be changed or deleted through the application: the database refuses. A
-# deliberate maintenance job (e.g. a future retention purge) must opt in per transaction with
-# ``SET LOCAL unibridge.audit_maintenance = 'on'``, which no API code path does. Report notes are
+# deliberate, reviewed purge must connect as the ``unibridge_maintenance`` database role, which
+# no service uses (security plan; previously a forgeable session setting). Report notes are
 # never edited (they may still go when their report is deleted). Created by ``create_all`` too, so
 # the test database has the same protection as migrated databases.
 APPEND_ONLY_FUNCTION = """
 CREATE OR REPLACE FUNCTION unibridge_reject_change() RETURNS trigger AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('unibridge.audit_maintenance', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND current_user = 'unibridge_maintenance' THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION USING

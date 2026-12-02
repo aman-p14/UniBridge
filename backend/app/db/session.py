@@ -48,6 +48,20 @@ def _clear_on_rollback(session: Session, previous_transaction: SessionTransactio
         session.info.pop(_UNCOMMITTED, None)
 
 
+@event.listens_for(Session, "after_begin")
+def _run_as_database_role(
+    session: Session, transaction: SessionTransaction, connection: object
+) -> None:
+    """Shared-login development and tests: every transaction (and savepoint) starts as the
+    configured runtime role, so code is exercised with that role's privileges. Deployed
+    processes log in as their role and leave DATABASE_ROLE unset."""
+    role = get_settings().database_role
+    # The session's outermost transaction only: a savepoint inside a staff operation must keep
+    # the role that operation switched to.
+    if role is not None and not transaction.nested:
+        connection.exec_driver_sql(f"SET LOCAL ROLE {role}")  # type: ignore[attr-defined]
+
+
 def has_uncommitted_writes(session: AsyncSession) -> bool:
     sync = session.sync_session
     return bool(sync.info.get(_UNCOMMITTED) or sync.new or sync.dirty or sync.deleted)

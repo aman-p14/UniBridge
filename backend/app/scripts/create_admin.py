@@ -7,8 +7,10 @@
 
 Rules (docs/architecture.md D32):
 * Works only on an **existing** account (register in the app first) whose email is verified.
-  It never creates accounts, sets passwords or prints credentials or tokens: whoever runs it
-  already has database access (it uses ``DATABASE_URL`` like the API).
+  It never creates accounts, sets passwords or prints credentials or tokens.
+* Runs as the **migration identity** (``MIGRATION_DATABASE_URL``, switching to
+  ``unibridge_owner``): staff grants live where no runtime role can write them (security plan,
+  stage B). The public or staff service credentials can't run it.
 * Asks for confirmation unless ``--yes``; refuses to demote the last admin.
 * Writes a ``change_role`` moderation action and an audit entry (actor role ``cli``).
 * Once one admin exists, prefer the in-app role management (admin + password re-check).
@@ -19,9 +21,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.config import get_settings
 from app.core.enums import ModerationActionType, UserRole
 from app.db.session import get_engine, get_sessionmaker
 from app.models.profile import StudentProfile
@@ -39,8 +45,29 @@ class CommandError(Exception):
     """A refusal explained to the operator (exit status 1)."""
 
 
+@asynccontextmanager
+async def owner_session() -> AsyncIterator[AsyncSession]:
+    """A session as ``unibridge_owner`` through the migration identity."""
+    url = get_settings().migration_database_url
+    engine = create_async_engine(url) if url else None
+    maker = async_sessionmaker(engine, expire_on_commit=False) if engine else get_sessionmaker()
+    try:
+        async with maker() as db:
+            try:
+                await db.execute(text("SET LOCAL ROLE unibridge_owner"))
+            except Exception as exc:
+                raise CommandError(
+                    "Run this with MIGRATION_DATABASE_URL set to the migration identity "
+                    "(unibridge_migrator): staff grants can't be changed by a service login."
+                ) from exc
+            yield db
+    finally:
+        if engine is not None:
+            await engine.dispose()
+
+
 async def list_staff() -> list[str]:
-    async with get_sessionmaker()() as db:
+    async with owner_session() as db:
         rows = await db.execute(
             select(User.email, User.role, StudentProfile.display_name)
             .outerjoin(StudentProfile, StudentProfile.user_id == User.id)
@@ -51,7 +78,7 @@ async def list_staff() -> list[str]:
 
 
 async def set_role(email: str, role: UserRole, *, confirm: bool) -> str:
-    async with get_sessionmaker()() as db:
+    async with owner_session() as db:
         # Row lock first, so a concurrent change (in-app or another shell) can't interleave.
         user = (
             await db.execute(
@@ -76,7 +103,12 @@ async def set_role(email: str, role: UserRole, *, confirm: bool) -> str:
             if answer.strip().lower() not in {"y", "yes"}:
                 raise CommandError("Canceled. Nothing changed.")
         previous = user.role
-        user.role = role
+        # Staff grant (authority) and users.role (display), together, audited in the database.
+        await db.execute(
+            text("SELECT unibridge_apply_staff_role(:user, :role, NULL)"),
+            {"user": user.id, "role": role.value},
+        )
+        await db.refresh(user)
         details = {"previous_role": previous.value, "new_role": role.value, "via": "cli"}
         db.add(
             ModerationAction(

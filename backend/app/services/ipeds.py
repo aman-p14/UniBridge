@@ -68,6 +68,7 @@ from app.models.university import University
 from app.models.user import User
 from app.services import directory_records, domains
 from app.services.audit import record_audit
+from app.services.staff_context import staff_action
 from app.utilities.slugs import slugify
 
 SOURCE_URL = "https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx"
@@ -827,6 +828,7 @@ def require_admin(actor: User | None) -> None:
         raise ForbiddenError("Only UniBridge administrators can import the directory.")
 
 
+@staff_action()
 async def dry_run(db: AsyncSession, path: Path, *, release: str, actor: User) -> DirectoryImportRun:
     """Validate the file and record what an apply would do. Writes only the dry-run record."""
     require_admin(actor)
@@ -853,6 +855,7 @@ def _comparable(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@staff_action()
 async def apply(
     db: AsyncSession, path: Path, *, release: str, actor: User, dry_run_id: uuid.UUID
 ) -> DirectoryImportRun:
@@ -1102,6 +1105,7 @@ async def apply(
 # --- Rollback ---------------------------------------------------------------------------------
 
 
+@staff_action()
 async def rollback(db: AsyncSession, run: DirectoryImportRun, actor: User) -> dict[str, int]:
     """Undo an applied run, in the caller's transaction. Refuses if anything the run changed
     was changed since. Never deletes an institution, and never touches a domain or association
@@ -1280,6 +1284,7 @@ def _restore(key: str, value: Any) -> Any:
 # --- Validation and publication (separate, audited steps) --------------------------------------
 
 
+@staff_action()
 async def validate(
     db: AsyncSession,
     run: DirectoryImportRun,
@@ -1324,6 +1329,7 @@ async def validate(
     return count
 
 
+@staff_action()
 async def publish(db: AsyncSession, run: DirectoryImportRun, actor: User) -> int:
     """Publish the run's validated, open institutions (one audited step)."""
     require_admin(actor)

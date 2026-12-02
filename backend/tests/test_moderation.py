@@ -28,7 +28,7 @@ from app.models.user import User
 from app.services.email import connection_request_email
 from app.services.notifications import notify
 from tests.conftest import ClientFactory
-from tests.factories import DEFAULT_PASSWORD, create_discoverable_user, create_user
+from tests.factories import DEFAULT_PASSWORD, create_discoverable_user, create_user, set_status
 from tests.helpers_auth import api_login, outbox
 from tests.helpers_profiles import API
 
@@ -109,7 +109,9 @@ async def test_admin_api_rejects_anonymous_members_and_inactive_staff(
     restricted_mod = await make_client(await staff(db))
     restricted = (await db.execute(select(User).where(User.role == UserRole.MODERATOR))).scalars()
     for mod in restricted:
-        mod.status, mod.status_until = UserStatus.RESTRICTED, datetime.now(UTC) + timedelta(days=1)
+        await set_status(
+            db, mod, UserStatus.RESTRICTED, until=datetime.now(UTC) + timedelta(days=1)
+        )
     await db.flush()
     for path in STAFF_GETS:
         assert (await anonymous.get(f"{API}{path}")).status_code == 401, path
@@ -377,8 +379,9 @@ async def test_a_lapsed_suspension_lets_the_member_back_in(
     db: AsyncSession, make_client: ClientFactory
 ) -> None:
     target = await create_discoverable_user(db)
-    target.status = UserStatus.SUSPENDED
-    target.status_until = datetime.now(UTC) - timedelta(minutes=1)
+    await set_status(
+        db, target, UserStatus.SUSPENDED, until=datetime.now(UTC) - timedelta(minutes=1)
+    )
     await db.flush()
     me = await ok(await (await make_client(target)).get(f"{API}/auth/me"))
     assert me["status"] == "active"
@@ -550,11 +553,22 @@ async def test_audit_log_and_notes_are_append_only(
         "DELETE FROM audit_logs",
         "UPDATE report_notes SET body = 'tampered'",
     ):
+        # Two walls: no runtime role has the privilege, and the trigger stops even the owner.
+        for role in ("unibridge_app", "unibridge_staff"):
+            with pytest.raises(DBAPIError, match="permission denied"):
+                async with db.begin_nested():
+                    await db.execute(text(f"SET LOCAL ROLE {role}"))
+                    await db.execute(text(statement))
         with pytest.raises(DBAPIError, match="append-only"):
             async with db.begin_nested():
+                await db.execute(text("SET LOCAL ROLE unibridge_owner"))
                 await db.execute(text(statement))
-    # Only a deliberate maintenance transaction may purge audit rows.
+    # The old maintenance setting opens nothing; only the maintenance database role purges.
+    with pytest.raises(DBAPIError, match="permission denied"):
+        async with db.begin_nested():
+            await db.execute(text("SET LOCAL unibridge.audit_maintenance = 'on'"))
+            await db.execute(text("DELETE FROM audit_logs WHERE action = 'report.note_added'"))
     async with db.begin_nested():
-        await db.execute(text("SET LOCAL unibridge.audit_maintenance = 'on'"))
+        await db.execute(text("SET LOCAL ROLE unibridge_maintenance"))
         await db.execute(text("DELETE FROM audit_logs WHERE action = 'report.note_added'"))
     assert (await db.execute(select(func.count()).select_from(ReportNote))).scalar_one() == 1
