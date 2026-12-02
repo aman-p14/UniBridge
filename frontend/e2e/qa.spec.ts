@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { API_URL, apiJson, apiSend, createMember, grantRole, grantStaff, readEmail, UT_DALLAS, WEB_URL } from "./support/app";
-import { expect, test } from "./support/fixtures";
+import { expect, isCancelledPrefetch, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
@@ -22,7 +22,9 @@ const ENROLLED = /Already attending university/;
 function track(page: Page, allowed: RegExp[]): string[] {
   const errors: string[] = [];
   watchHydration(page);
-  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
+  page.on("pageerror", (error) => {
+    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
+  });
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });

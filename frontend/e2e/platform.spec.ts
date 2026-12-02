@@ -1,7 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 
 import { apiJson, createMember, PASSWORD, signIn, signOut, UT_DALLAS } from "./support/app";
-import { expect, test } from "./support/fixtures";
+import { expect, isCancelledPrefetch, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
@@ -18,7 +18,9 @@ async function enrolledMember(browser: Browser, name: string) {
   const page = await context.newPage();
   const errors: string[] = [];
   watchHydration(page);
-  page.on("pageerror", (error) => errors.push(withUrl(page, error.message)));
+  page.on("pageerror", (error) => {
+    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
+  });
   const { email } = await createMember(page, { tag: "pf-enrolled", name, goal: /Already attending university/, universities: [UT_DALLAS] });
   const id = (await apiJson<{ id: string }>(page, "/auth/me")).body.id;
   return { context, page, email, name, id, errors };

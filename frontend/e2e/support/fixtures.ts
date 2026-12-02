@@ -33,6 +33,10 @@ const FIREFOX_ADVISORIES = [
  */
 const WEBKIT_CANCELLED_PREFETCH = /_rsc=\S* due to access control checks/;
 
+export function isCancelledPrefetch(message: string): boolean {
+  return WEBKIT_CANCELLED_PREFETCH.test(message);
+}
+
 export const test = base.extend<{ guard: Guard }>({
   guard: [
     async ({ page }, use) => {
@@ -50,7 +54,7 @@ export const test = base.extend<{ guard: Guard }>({
         problems.push(withUrl(page, `console.${message.type()}: ${text.slice(0, 300)}`));
       });
       page.on("pageerror", (error) => {
-        if (WEBKIT_CANCELLED_PREFETCH.test(error.message)) return;
+        if (isCancelledPrefetch(error.message)) return;
         problems.push(withUrl(page, `uncaught: ${error.message.slice(0, 300)}`));
       });
       page.on("response", (response) => {
