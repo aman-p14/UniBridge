@@ -30,11 +30,33 @@ export function csrfToken(): string | null {
   return null;
 }
 
-const csrfMiddleware: Middleware = {
+/** Staff service paths (security plan, stage C): the proxy sends them to the staff API, which
+ * checks its own CSRF token, from its own cookie, in its own header. */
+const STAFF_PREFIXES = ["/api/v1/admin", "/api/v1/staff"];
+const STAFF_CSRF_COOKIES = ["ub_staff_csrf", "__Host-ub_staff_csrf"];
+
+export function isStaffPath(pathname: string): boolean {
+  return STAFF_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export function staffCsrfToken(): string | null {
+  for (const name of STAFF_CSRF_COOKIES) {
+    const value = readCookie(name);
+    if (value) return value;
+  }
+  return null;
+}
+
+export const csrfMiddleware: Middleware = {
   onRequest({ request }) {
     if (UNSAFE_METHODS.has(request.method.toUpperCase())) {
-      const token = csrfToken();
-      if (token) request.headers.set("X-CSRF-Token", token);
+      if (isStaffPath(new URL(request.url, "http://localhost").pathname)) {
+        const token = staffCsrfToken();
+        if (token) request.headers.set("X-Staff-CSRF-Token", token);
+      } else {
+        const token = csrfToken();
+        if (token) request.headers.set("X-CSRF-Token", token);
+      }
     }
     return request;
   },

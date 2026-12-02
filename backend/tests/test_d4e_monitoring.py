@@ -244,7 +244,7 @@ async def test_staff_see_delivery_health_members_dont(
     assert "@" not in response.text
     assert (
         await (await make_client(member)).get("/api/v1/admin/email-delivery")
-    ).status_code == 403
+    ).status_code == 401  # stage C: no staff session
     anonymous: httpx.AsyncClient = await make_client()
     assert (await anonymous.get("/api/v1/admin/email-delivery")).status_code == 401
 

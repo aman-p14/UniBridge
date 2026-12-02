@@ -119,8 +119,10 @@ async def create_university(
     if data_source is DataSource.OFFICIAL:  # an official record is published only once validated
         university.source_release = "Test release"
         university.source_validated_at = datetime.now(UTC)
-    db.add(university)
-    await db.flush()
+    # A published institution is directory data an import or administrator creates (stage C:
+    # the public role may only suggest unpublished ones).
+    async with arranged_by_owner(db):
+        db.add(university)
     for domain in domains if domains is not None else (f"tu{n}.example.edu",):
         await add_domain(db, university, domain)
     return university
@@ -176,21 +178,24 @@ async def add_domain(
 async def create_major(
     db: AsyncSession, name: str | None = None, *, university: University | None = None
 ) -> Major:
-    if name is not None:
-        existing = (await db.execute(select(Major).where(Major.name == name))).scalar_one_or_none()
-        if existing is not None:
-            major = existing
+    # Majors are directory data (stage C: read-only for the public role).
+    async with arranged_by_owner(db):
+        if name is not None:
+            existing = (
+                await db.execute(select(Major).where(Major.name == name))
+            ).scalar_one_or_none()
+            if existing is not None:
+                major = existing
+            else:
+                major = Major(name=name, slug=f"{name.lower().replace(' ', '-')}-{next(_seq)}")
+                db.add(major)
         else:
-            major = Major(name=name, slug=f"{name.lower().replace(' ', '-')}-{next(_seq)}")
+            n = next(_seq)
+            major = Major(name=f"Major {n}", slug=f"major-{n}")
             db.add(major)
-    else:
-        n = next(_seq)
-        major = Major(name=f"Major {n}", slug=f"major-{n}")
-        db.add(major)
-    await db.flush()
-    if university is not None:
-        db.add(UniversityMajor(university_id=university.id, major_id=major.id))
         await db.flush()
+        if university is not None:
+            db.add(UniversityMajor(university_id=university.id, major_id=major.id))
     return major
 
 

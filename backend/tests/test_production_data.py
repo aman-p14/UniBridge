@@ -27,7 +27,7 @@ from app.services.production_data import (
     demo_data_findings,
     demo_data_refusal,
 )
-from tests.factories import create_university, create_user
+from tests.factories import arranged_by_owner, create_university, create_user
 from tests.test_config import SECURE
 
 LOCAL = "postgresql+asyncpg://unibridge:unibridge@localhost:5432/{name}"
@@ -119,7 +119,10 @@ async def test_seed_refuses_deployed_environments_before_connecting(
     def no_connection() -> None:
         raise AssertionError("the seed connected to a database it should have refused")
 
-    monkeypatch.setattr(seed, "get_sessionmaker", no_connection)
+    # The seed connects through the migration identity's session (stage C).
+    from app.scripts import create_admin
+
+    monkeypatch.setattr(create_admin, "owner_session", no_connection)
     with pytest.raises(SystemExit, match="Refusing to write demo data"):
         await seed.main(demo=demo)
 
@@ -141,16 +144,18 @@ async def test_taxonomy_only_is_allowed_in_production_and_writes_no_institutions
     monkeypatch: pytest.MonkeyPatch, db: AsyncSession
 ) -> None:
     monkeypatch.setattr(seed, "get_settings", lambda: env("production"))
-    counts = await seed.seed_taxonomy(db)
+    async with arranged_by_owner(db):  # the seed runs as the migration identity
+        counts = await seed.seed_taxonomy(db)
     assert counts["majors"] > 0 and counts["interests"] > 0 and counts["skills"] > 0
     assert await db.scalar(select(func.count()).select_from(Interest)) == counts["interests"]
     assert await demo_data_findings(db) == []
 
 
 async def test_development_seed_still_writes_the_demo_catalog(db: AsyncSession) -> None:
-    counts = await seed.seed_reference(db)
-    assert counts["universities"] > 0
-    assert await seed.seed_demo(db) > 0
+    async with arranged_by_owner(db):  # the seed runs as the migration identity
+        counts = await seed.seed_reference(db)
+        assert counts["universities"] > 0
+        assert await seed.seed_demo(db) > 0
     categories = {finding.category for finding in await demo_data_findings(db)}
     assert {"demo_seed universities", "demo accounts"} <= categories
 

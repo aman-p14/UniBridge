@@ -12,7 +12,7 @@ from app.core.security import decrypt_text, encrypt_text, hash_token, keyed_dige
 from app.core.text import check_identity_text, clean_text
 from app.db.session import has_uncommitted_writes
 from app.db.types import uuid7
-from app.models.university import Major
+from app.models.profile import Interest
 from app.services.identity import canonical_email, domain_matches, normalize_institutional_email
 from app.services.sessions import find_valid_session
 from tests.conftest import ClientFactory
@@ -124,7 +124,7 @@ async def test_session_lookup_and_hashing(db: AsyncSession, make_client: ClientF
 
 async def test_uncommitted_write_detection(db: AsyncSession) -> None:
     assert not has_uncommitted_writes(db)
-    db.add(Major(name="Detection Major", slug="detection-major"))
+    db.add(Interest(name="Detection Interest", slug="detection-interest", category="test"))
     assert has_uncommitted_writes(db)
     await db.flush()
     assert has_uncommitted_writes(db)  # flushed but not committed

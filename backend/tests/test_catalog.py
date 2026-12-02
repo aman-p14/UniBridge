@@ -25,6 +25,7 @@ from tests.factories import (
     add_courses,
     add_domain,
     add_skills,
+    arranged_by_owner,
     create_course,
     create_discoverable_user,
     create_major,
@@ -135,10 +136,12 @@ async def test_course_search_by_code_prefix_and_title(
     await create_course(db, other_uni, subject="C S", number="314", title="Data Structures")
     pending = await create_course(db, uni, subject="CS", number="4999", title="Pending Topics")
     pending.status = ContentStatus.HIDDEN
-    pending.created_by_id = creator.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        pending.created_by_id = creator.id
     removed = await create_course(db, uni, subject="CS", number="4998", title="Removed Topics")
     removed.status = ContentStatus.REMOVED
-    removed.created_by_id = creator.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        removed.created_by_id = creator.id
     anon = await make_client()
     mine = await make_client(creator)
     stranger = await make_client(await create_user(db))
@@ -189,9 +192,11 @@ async def test_course_detail_counts_and_visibility(
     small = await create_course(db, uni, subject="CS", number="1336", title="Programming I")
     pending = await create_course(db, uni, subject="CS", number="4999", title="Pending Topics")
     pending.status = ContentStatus.HIDDEN
-    pending.created_by_id = creator.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        pending.created_by_id = creator.id
     dormant = await create_university(db)
-    dormant.is_active = False
+    async with arranged_by_owner(db):  # directory data (stage C)
+        dormant.is_active = False
     dormant_course = await create_course(db, dormant, subject="BIO", number="1000")
     for _ in range(5):
         student = await create_discoverable_user(
@@ -412,7 +417,8 @@ async def test_email_domain_check(db: AsyncSession, client: httpx.AsyncClient) -
     med = await create_university(db, name="UT Southwestern", domains=())
     await add_domain(db, med, "med.utdallas.edu")
     dormant = await create_university(db, domains=("dormant.edu",))
-    dormant.is_active = False
+    async with arranged_by_owner(db):  # directory data (stage C)
+        dormant.is_active = False
     await db.commit()
 
     async def check(email: str) -> dict[str, Any]:

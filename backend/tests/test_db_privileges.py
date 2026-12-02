@@ -21,6 +21,7 @@ Fictional data only.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from collections.abc import AsyncIterator
@@ -37,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from app.core.enums import DomainEvidenceKind, EmailDomainSource, UserRole, VerificationState
 from app.models.membership import UniversityMembership
 from app.services import domains
+from app.services.staff_auth import install_attestation_keys
 from tests.db_roles import role_url
 from tests.factories import create_university, create_user
 from tests.test_d4d_concurrency import make_world, session
@@ -66,6 +68,14 @@ REFUSED = (
     "not allowed in a deployed database",
     "fresh step-up",
     "append-only",
+    # Stage C.
+    "not attested",
+    "members only suggest",
+    "only staff change institution records",
+    "unknown or revoked passkey",
+    "expired, used or unknown",
+    "publishes, withdraws or removes",
+    "restrict a staff account",
 )
 
 
@@ -131,6 +141,8 @@ async def _build(engine: AsyncEngine) -> Target:
             suspended_membership_id=world.membership_id,
             suspended_record_id=record_id,
         )
+    async with engine.begin() as conn:  # stage C: the staff service's key, as installed by CLI
+        await install_attestation_keys(conn)
     async with engine.begin() as conn:  # from here on, the database is "deployed"
         await conn.execute(text("UPDATE unibridge_deployment SET deployed = true"))
     return target
@@ -511,3 +523,181 @@ async def test_the_development_shortcuts_are_closed_when_deployed(target: Target
             a=target.admin_id,
         )
     )
+
+
+# --- Stage C: passkeys, attestation and the directory ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT * FROM staff_credentials",
+        "SELECT * FROM staff_challenges",
+        "SELECT * FROM staff_enrollments",
+        "SELECT * FROM staff_auth_events",
+        "SELECT * FROM staff_attestation_keys",
+        "SELECT * FROM unibridge_staff_challenge_open('sign_in', :a, NULL)",
+        "SELECT unibridge_staff_session_close(repeat('a', 64))",
+        "SELECT unibridge_staff_mac_ok('v1', 'x', 'y')",
+        "UPDATE staff_sessions SET step_up_at = now()",
+        "INSERT INTO staff_credentials (id, user_id, credential_id, public_key) "
+        "VALUES (gen_random_uuid(), :a, '\\x01', '\\x02')",
+        # Directory: members only suggest unpublished institutions.
+        "INSERT INTO universities (id, slug, name, data_source, is_active, publication_status, "
+        "published_at) VALUES (gen_random_uuid(), 'forged-u', 'Forged University', 'admin', true, "
+        "'published', now())",
+        "UPDATE universities SET name = 'Renamed'",
+        "DELETE FROM universities",
+        "INSERT INTO majors (id, name, slug) VALUES (gen_random_uuid(), 'Forged', 'forged')",
+        "INSERT INTO institution_groups (id, name, kind) VALUES (gen_random_uuid(), 'F', 'system')",
+        "UPDATE directory_import_runs SET status = 'applied'",
+    ],
+)
+async def test_a_public_credential_cant_touch_passkeys_or_the_directory(
+    target: Target, statement: str
+) -> None:
+    params = {"a": target.admin_id} if ":a" in statement else {}
+    outcome = await attempt(target, APP, statement, **params)
+    assert refused(outcome), outcome
+
+
+async def test_a_member_suggestion_is_still_allowed(target: Target) -> None:
+    """Control: the one directory write members make."""
+    outcome = await attempt(
+        target,
+        APP,
+        "INSERT INTO universities (id, slug, name, data_source, is_active) VALUES "
+        "(gen_random_uuid(), 'suggested-u', 'Suggested University', 'user_submitted', false)",
+    )
+    assert outcome is None
+
+
+async def _credential(target: Target, user_id: uuid.UUID) -> bytes:
+    credential = secrets.token_bytes(32)
+    async with target.owner.begin() as conn:
+        await conn.execute(text("SET LOCAL ROLE unibridge_owner"))
+        await conn.execute(
+            text(
+                "INSERT INTO staff_credentials (id, user_id, credential_id, public_key) "
+                "VALUES (gen_random_uuid(), :u, :c, '\\x00')"
+            ),
+            {"u": user_id, "c": credential},
+        )
+    return credential
+
+
+async def _challenge(target: Target, user_id: uuid.UUID) -> uuid.UUID:
+    """As the staff credential could: open a sign-in challenge (not secret, single use)."""
+    engine = create_async_engine(role_url(target.url, STAFF))
+    try:
+        async with engine.begin() as conn:
+            return await conn.scalar(
+                text(
+                    "SELECT challenge_id FROM unibridge_staff_challenge_open('sign_in', :u, NULL)"
+                ),
+                {"u": user_id},
+            )
+    finally:
+        await engine.dispose()
+
+
+def _mac(key: bytes, *fields: str) -> str:
+    return hmac.new(key, "|".join(fields).encode(), hashlib.sha256).hexdigest()
+
+
+SIGN_IN = "SELECT unibridge_staff_sign_in(:c, :cred, :n, :t, :x, :v, :m)"
+
+
+async def test_a_stolen_staff_credential_cant_mint_a_session(target: Target) -> None:
+    """Everything a database credential can see or do, except the staff service's attestation
+    key: a real challenge, a real passkey id, a counter that moves forward. No session."""
+    credential = await _credential(target, target.admin_id)
+    challenge = await _challenge(target, target.admin_id)
+    token_hash, csrf_hash = "a" * 64, "b" * 64
+    fields = ("sign_in", str(challenge), credential.hex(), "1", token_hash, csrf_hash)
+    for version, mac in (
+        ("v1", "0" * 64),  # no key: a guess
+        ("v1", _mac(b"a-key-the-attacker-made-up-0000000", *fields)),  # a made-up key
+        ("v1", _mac(b"", *fields)),
+        ("v9", _mac(b"x" * 32, *fields)),  # an unknown version
+    ):
+        outcome = await attempt(
+            target,
+            STAFF,
+            SIGN_IN,
+            c=challenge,
+            cred=credential,
+            n=1,
+            t=token_hash,
+            x=csrf_hash,
+            v=version,
+            m=mac,
+        )
+        assert refused(outcome) and "not attested" in str(outcome), outcome
+
+
+async def test_the_attestation_is_the_only_missing_piece(target: Target) -> None:
+    """Control for the test above: with the staff service's key (which only it holds), the same
+    call opens a session, once (the challenge is then used)."""
+    from app.core.config import get_settings
+    from app.services.staff_auth import parse_attestation_keys
+
+    version, key = parse_attestation_keys(get_settings().staff_attestation_keys)[0]
+    credential = await _credential(target, target.admin_id)
+    challenge = await _challenge(target, target.admin_id)
+    token_hash, csrf_hash = secrets.token_hex(32), secrets.token_hex(32)
+    mac = _mac(key, "sign_in", str(challenge), credential.hex(), "1", token_hash, csrf_hash)
+    params = dict(c=challenge, cred=credential, n=1, t=token_hash, x=csrf_hash, v=version, m=mac)
+    assert await attempt(target, STAFF, SIGN_IN, **params) is None
+    replay = await attempt(target, STAFF, SIGN_IN, **{**params, "t": secrets.token_hex(32)})
+    assert refused(replay), replay  # a new token can't reuse the challenge (and the MAC differs)
+
+
+async def test_a_stolen_staff_credential_cant_step_up_or_enroll(target: Target) -> None:
+    token = await staff_session(target, target.admin_id, stale=True)
+    credential = await _credential(target, target.admin_id)
+    for statement, params in (
+        (
+            "SELECT unibridge_staff_step_up(gen_random_uuid(), :cred, 5, :t, 'v1', :m)",
+            {"cred": credential, "t": token, "m": "0" * 64},
+        ),
+        (
+            "SELECT unibridge_staff_credential_add(:t, gen_random_uuid(), :cred, '\\x01', 0, "
+            "NULL, NULL, 'v1', :m)",
+            {"cred": secrets.token_bytes(32), "t": "c" * 64, "m": "0" * 64},
+        ),
+        ("UPDATE staff_sessions SET step_up_at = now() WHERE token_hash = :t", {"t": token}),
+        ("SELECT * FROM staff_sessions", {}),
+        ("SELECT * FROM staff_attestation_keys", {}),
+        (
+            "INSERT INTO staff_enrollments (id, user_id, token_hash, expires_at) VALUES "
+            "(gen_random_uuid(), :a, repeat('d', 64), now() + interval '1 day')",
+            {"a": target.admin_id},
+        ),
+    ):
+        outcome = await attempt(target, STAFF, statement, **params)
+        assert refused(outcome), (statement, outcome)
+
+
+async def test_a_moderator_session_cant_restrict_an_administrator(target: Target) -> None:
+    token = await staff_session(target, target.moderator_id)
+    outcome = await attempt(
+        target,
+        STAFF,
+        BEGIN,
+        "UPDATE users SET status = 'suspended' WHERE id = :a",
+        h=token,
+        a=target.admin_id,
+    )
+    assert refused(outcome), outcome
+
+
+async def test_publication_needs_an_administrator_with_a_fresh_step_up(target: Target) -> None:
+    moderator = await staff_session(target, target.moderator_id)
+    stale_admin = await staff_session(target, target.admin_id, stale=True)
+    publish = "UPDATE universities SET is_active = false WHERE id = :u"
+    for token in (moderator, stale_admin):
+        outcome = await attempt(target, STAFF, BEGIN, publish, h=token, u=target.university_id)
+        assert refused(outcome), outcome
+    fresh = await staff_session(target, target.admin_id)
+    assert await attempt(target, STAFF, BEGIN, publish, h=fresh, u=target.university_id) is None

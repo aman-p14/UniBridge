@@ -37,7 +37,7 @@ from app.models.user import User
 from app.scripts import import_ipeds
 from app.services import domains, ipeds
 from app.services.production_data import demo_data_findings
-from tests.factories import create_membership, create_university, create_user
+from tests.factories import arranged_by_owner, create_membership, create_university, create_user
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ipeds" / "hd2023.csv"
 IN_SCOPE = {
@@ -487,8 +487,8 @@ async def test_rollback_refuses_when_something_changed_since(
         db, staff, later_release(tmp_path, {100654: {"INSTNM": "Renamed"}}), "HD2024"
     )
     aamu = await by_unitid(db, 100654)
-    aamu.city = "Huntsville"  # a staff correction after the import
-    await db.flush()
+    async with arranged_by_owner(db):  # a staff correction after the import
+        aamu.city = "Huntsville"
     with pytest.raises(ConflictError, match="changed after this import"):
         await ipeds.rollback(db, second, staff)
     assert (await by_unitid(db, 100654)).name == "Renamed"

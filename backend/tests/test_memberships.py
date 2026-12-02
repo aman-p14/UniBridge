@@ -15,7 +15,13 @@ from app.models.membership import UniversityMembership
 from app.models.university import University
 from app.models.user import UserPreferences
 from app.services import memberships as memberships_service
-from tests.factories import create_major, create_membership, create_university, create_user
+from tests.factories import (
+    arranged_by_owner,
+    create_major,
+    create_membership,
+    create_university,
+    create_user,
+)
 from tests.helpers_universities import API, ClientFactory, create_utd, reload_membership
 
 
@@ -139,8 +145,9 @@ async def test_create_validation(db: AsyncSession, make_client: ClientFactory) -
     uni = await create_utd(db)
     someone = await create_user(db)
     pending = await create_university(db, name="Someone's Suggestion")
-    pending.is_active = False
-    pending.created_by_id = someone.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        pending.is_active = False
+        pending.created_by_id = someone.id
     client = await make_client(await create_user(db))
 
     response = await add(client, uni, major_id=str(uuid.uuid4()))

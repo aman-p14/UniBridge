@@ -57,8 +57,9 @@ def _run_as_database_role(
     processes log in as their role and leave DATABASE_ROLE unset."""
     role = get_settings().database_role
     # The session's outermost transaction only: a savepoint inside a staff operation must keep
-    # the role that operation switched to.
-    if role is not None and not transaction.nested:
+    # the role that operation switched to. Sessions that share another session's connection
+    # (the test harness's rate-limit counters) opt out.
+    if role is not None and not transaction.nested and not session.info.get("keep_role"):
         connection.exec_driver_sql(f"SET LOCAL ROLE {role}")  # type: ignore[attr-defined]
 
 

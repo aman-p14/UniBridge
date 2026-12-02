@@ -17,6 +17,11 @@ import type { DomainLinkOut, EmailDomainDetail, EvidenceOut } from "@/lib/api/ty
 
 // D4b · staff email-domain review UI. Fictional domains and institutions only.
 
+// Stage C: the browser passkey ceremony is @simplewebauthn/browser's; tests stand in for the
+// authenticator at that boundary and check what the dialog sends to the staff API.
+const passkey = vi.hoisted(() => ({ startAuthentication: vi.fn(), startRegistration: vi.fn() }));
+vi.mock("@simplewebauthn/browser", () => passkey);
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/admin/domains",
@@ -137,33 +142,56 @@ describe("step-up: only an explicit reauth_required", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("asks for the password, then retries the decision exactly once", async () => {
+  const STEP_UP_OPTIONS = { challenge_id: "c1", options: { challenge: "Y2hhbGxlbmdl", rpId: "localhost" } };
+  const ASSERTION = { id: "cred-1", rawId: "cred-1", type: "public-key", response: {} };
+
+  function stepUpApi(verify: () => unknown) {
+    return vi.spyOn(api, "POST").mockImplementation(((path: string) =>
+      path === "/api/v1/staff/step-up/options" ? ok(STEP_UP_OPTIONS) : verify()) as never);
+  }
+
+  it("asks for a passkey, then retries the decision exactly once", async () => {
+    passkey.startAuthentication.mockResolvedValueOnce(ASSERTION);
     const op = vi.fn().mockRejectedValueOnce(apiError(403, "reauth_required")).mockResolvedValueOnce("done");
-    const post = vi.spyOn(api, "POST").mockImplementation(() => ok(null, 204));
+    const post = stepUpApi(() => ok({ step_up_fresh: true }));
     const onResult = vi.fn();
     const { user } = setup(<Harness op={op} onResult={onResult} />);
     await user.click(screen.getByRole("button", { name: "Decide" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
-    const password = within(dialog).getByLabelText("Your password");
-    expect(password).toHaveFocus();
-    await user.type(password, "fictional-pass-1");
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(within(dialog).queryByLabelText(/password/i)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Use passkey" }));
     await waitFor(() => expect(onResult).toHaveBeenCalledWith("done"));
-    expect(post).toHaveBeenCalledWith("/api/v1/auth/reauth", { body: { password: "fictional-pass-1" } });
+    expect(passkey.startAuthentication).toHaveBeenCalledWith({ optionsJSON: STEP_UP_OPTIONS.options });
+    expect(post).toHaveBeenCalledWith("/api/v1/staff/step-up/verify", {
+      body: { challenge_id: "c1", credential: ASSERTION },
+    });
+    expect(post).not.toHaveBeenCalledWith("/api/v1/auth/reauth", expect.anything());
     expect(op).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("a wrong password keeps the dialog open, clears the field and doesn't retry", async () => {
+  it("a failed passkey check keeps the dialog open and doesn't retry", async () => {
+    passkey.startAuthentication.mockResolvedValueOnce(ASSERTION);
     const op = vi.fn().mockRejectedValue(apiError(403, "reauth_required"));
-    vi.spyOn(api, "POST").mockImplementation(() => failure(400, "invalid_password", "That password isn't right."));
+    stepUpApi(() => failure(401, "staff_authentication_failed", "That passkey check didn't work. Try again."));
     const { user } = setup(<Harness op={op} onResult={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Decide" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
-    await user.type(within(dialog).getByLabelText("Your password"), "wrong-pass-1");
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
-    expect(await within(dialog).findByText("That password isn't right.")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Your password")).toHaveValue("");
+    await user.click(within(dialog).getByRole("button", { name: "Use passkey" }));
+    expect(await within(dialog).findByText("That passkey check didn't work. Try again.")).toBeInTheDocument();
+    expect(op).toHaveBeenCalledTimes(1);
+  });
+
+  it("a dismissed passkey prompt shows no error and doesn't retry", async () => {
+    passkey.startAuthentication.mockRejectedValueOnce(Object.assign(new Error("dismissed"), { name: "NotAllowedError" }));
+    const op = vi.fn().mockRejectedValue(apiError(403, "reauth_required"));
+    stepUpApi(() => ok({}));
+    const { user } = setup(<Harness op={op} onResult={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Decide" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
+    await user.click(within(dialog).getByRole("button", { name: "Use passkey" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Use passkey" })).toBeEnabled());
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(op).toHaveBeenCalledTimes(1);
   });
 
@@ -182,14 +210,14 @@ describe("step-up: only an explicit reauth_required", () => {
   });
 
   it("a second reauth_required after confirming is returned, not looped", async () => {
+    passkey.startAuthentication.mockResolvedValueOnce(ASSERTION);
     const op = vi.fn().mockRejectedValue(apiError(403, "reauth_required"));
-    vi.spyOn(api, "POST").mockImplementation(() => ok(null, 204));
+    stepUpApi(() => ok({ step_up_fresh: true }));
     const onResult = vi.fn();
     const { user } = setup(<Harness op={op} onResult={onResult} />);
     await user.click(screen.getByRole("button", { name: "Decide" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
-    await user.type(within(dialog).getByLabelText("Your password"), "fictional-pass-1");
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await user.click(within(dialog).getByRole("button", { name: "Use passkey" }));
     await waitFor(() => expect(onResult).toHaveBeenCalled());
     expect((onResult.mock.calls[0]![0] as ApiError).code).toBe("reauth_required");
     expect(op).toHaveBeenCalledTimes(2);

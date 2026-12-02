@@ -109,11 +109,25 @@ describe("staff area", () => {
     expect(screen.queryByText("secret moderation tools")).not.toBeInTheDocument();
   });
 
-  it("renders for active moderators, but not restricted ones", () => {
+  it("renders for active moderators with a staff session, but not restricted ones", async () => {
+    const get = vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+      path === "/api/v1/staff/me" ? ok({ role: "moderator", step_up_fresh: false, passkeys: [] }) : ok({})) as never);
     const { unmount } = setup(<StaffOnly>moderation tools</StaffOnly>, { role: "moderator" });
-    expect(screen.getByText("moderation tools")).toBeInTheDocument();
+    expect(await screen.findByText("moderation tools")).toBeInTheDocument();
     unmount();
+    get.mockClear();
     setup(<StaffOnly>moderation tools</StaffOnly>, { role: "moderator", status: "restricted" });
+    expect(screen.queryByText("moderation tools")).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith("/api/v1/staff/me");
+  });
+
+  it("asks staff without a staff session to sign in with their passkey (stage C)", async () => {
+    vi.spyOn(api, "GET").mockImplementation(((path: string) =>
+      path === "/api/v1/staff/me"
+        ? failure(401, "staff_sign_in_required", "Sign in with your staff passkey.")
+        : ok({})) as never);
+    setup(<StaffOnly>moderation tools</StaffOnly>, { role: "admin" });
+    expect(await screen.findByRole("button", { name: "Sign in with passkey" })).toBeInTheDocument();
     expect(screen.queryByText("moderation tools")).not.toBeInTheDocument();
   });
 

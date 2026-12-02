@@ -378,7 +378,8 @@ async def test_a_shared_domain_serves_a_whole_group_and_nothing_else(db: AsyncSe
     staff = await admin(db)
     district = InstitutionGroup(name="Example College District", kind=InstitutionGroupKind.DISTRICT)
     other_group = InstitutionGroup(name="Another System", kind=InstitutionGroupKind.SYSTEM)
-    db.add_all([district, other_group])
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add_all([district, other_group])
     await db.flush()
     north, south, outside = [await create_university(db, domains=()) for _ in range(3)]
     domain = await reviewed_domain(db, staff, "district.edu")

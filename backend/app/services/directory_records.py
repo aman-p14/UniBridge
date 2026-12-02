@@ -50,6 +50,7 @@ def file_checksum(content: bytes) -> str:
 # --- Import runs ------------------------------------------------------------------------------
 
 
+@staff_action()
 async def begin_import_run(
     db: AsyncSession,
     actor: User,

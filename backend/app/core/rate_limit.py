@@ -60,6 +60,9 @@ LIMITS: dict[str, RateLimit] = {
     "verification_delivery_user": RateLimit(600, HOUR),  # D4e-5: the dialog polls
     "domain_request_user": RateLimit(5, DAY),  # D4c-1: review requests per member
     "domain_request_ip": RateLimit(20, DAY),  # and per network (sock-puppet bursts)
+    # Staff passkeys (stage C): sign-in and enrollment per network, ceremonies per staff member.
+    "staff_sign_in_ip": RateLimit(30, 900),
+    "staff_ceremony_user": RateLimit(60, 900),
     # People data (anti-scraping)
     "people_search_user": RateLimit(60, HOUR),
     "profile_view_user": RateLimit(200, DAY),

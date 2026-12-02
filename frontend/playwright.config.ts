@@ -10,6 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
  * `npx playwright install chromium` to use Playwright's bundled browser instead.
  */
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
+const STAFF_API_PORT = Number(process.env.E2E_STAFF_API_PORT ?? 8003);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
 const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
 const GLOBAL_STATE_SPECS = [/verification-switch\.spec\.ts/];
@@ -70,6 +71,16 @@ export default defineConfig({
       url: `http://localhost:${API_PORT}/api/v1/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+      stdout: "pipe",
+    },
+    {
+      // Stage C: the staff service (admin and staff routes), behind the same web origin.
+      name: "staff-api",
+      command: "bash e2e/start-staff-api.sh",
+      url: `http://localhost:${STAFF_API_PORT}/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       stdout: "pipe",
     },

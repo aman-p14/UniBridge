@@ -1,4 +1,6 @@
-"""Aggregates every v1 router under the /api/v1 prefix."""
+"""Aggregates the v1 routers under the /api/v1 prefix: ``api_router`` for the public API and
+``staff_router`` for the staff service (security plan, stage C). The public API serves no
+staff route."""
 
 from fastapi import APIRouter
 
@@ -19,6 +21,7 @@ from app.api.v1 import (
     questions,
     safety,
     saved,
+    staff_auth,
     universities,
     users,
 )
@@ -40,8 +43,10 @@ for module in (
     saved,
     notifications,
     safety,
-    admin,
-    admin_domains,
     email_events,
 ):
     api_router.include_router(module.router)
+
+staff_router = APIRouter()
+for module in (staff_auth, admin, admin_domains):
+    staff_router.include_router(module.router)

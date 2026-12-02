@@ -31,6 +31,7 @@ from tests.conftest import ClientFactory
 from tests.factories import DEFAULT_PASSWORD, create_discoverable_user, create_user, set_status
 from tests.helpers_auth import api_login, outbox
 from tests.helpers_profiles import API
+from tests.staff import step_up as staff_step_up
 
 ADMIN = f"{API}/admin"
 
@@ -113,10 +114,12 @@ async def test_admin_api_rejects_anonymous_members_and_inactive_staff(
             db, mod, UserStatus.RESTRICTED, until=datetime.now(UTC) + timedelta(days=1)
         )
     await db.flush()
+    # Stage C: the staff service answers 401 to anyone without a valid staff session (members
+    # have none; a restricted moderator's session is refused by the database), revealing nothing.
     for path in STAFF_GETS:
         assert (await anonymous.get(f"{API}{path}")).status_code == 401, path
-        assert (await member.get(f"{API}{path}")).status_code == 403, path
-        assert (await restricted_mod.get(f"{API}{path}")).status_code == 403, path
+        assert (await member.get(f"{API}{path}")).status_code == 401, path
+        assert (await restricted_mod.get(f"{API}{path}")).status_code == 401, path
     target = await create_discoverable_user(db)
     report = await make_report(db, target)
     writes = [
@@ -129,7 +132,7 @@ async def test_admin_api_rejects_anonymous_members_and_inactive_staff(
         member.patch(f"{ADMIN}/users/{target.id}/role", json={"role": "admin"}),
     ]
     for response in [await w for w in writes]:
-        assert response.status_code == 403
+        assert response.status_code == 401
     refreshed = (
         await db.execute(
             select(Report.status)
@@ -463,7 +466,7 @@ async def test_decisions_on_deleted_accounts(db: AsyncSession, make_client: Clie
 # --- Roles ----------------------------------------------------------------------------------
 
 
-async def test_role_changes_need_an_admin_with_a_fresh_password(
+async def test_role_changes_need_an_admin_with_a_fresh_passkey_step_up(
     db: AsyncSession, make_client: ClientFactory
 ) -> None:
     admin = await staff(db, UserRole.ADMIN)
@@ -472,7 +475,11 @@ async def test_role_changes_need_an_admin_with_a_fresh_password(
     url = f"{ADMIN}/users/{member.id}/role"
     response = await client.patch(url, json={"role": "moderator"})
     assert (response.status_code, code(response)) == (403, "reauth_required")
+    # A password re-check on the public service no longer counts for staff actions.
     await ok(await client.post(f"{API}/auth/reauth", json={"password": DEFAULT_PASSWORD}), 204)
+    response = await client.patch(url, json={"role": "moderator"})
+    assert (response.status_code, code(response)) == (403, "reauth_required")
+    await staff_step_up(client, admin)
     assert (await ok(await client.patch(url, json={"role": "moderator"})))["role"] == "moderator"
     response = await client.patch(f"{ADMIN}/users/{admin.id}/role", json={"role": "user"})
     assert (response.status_code, code(response)) == (403, "cannot_change_own_role")

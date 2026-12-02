@@ -49,7 +49,6 @@ _SHARED = (
     "email_provider_events",
     "email_suppressions",
     "interests",
-    "majors",
     "messages",
     "metrics_daily",
     "notifications",
@@ -71,13 +70,6 @@ _SHARED = (
     "user_preferences",
     "user_sessions",
     "user_skills",
-    # Directory data (imports, staff edits, member suggestions). Publication isn't a
-    # verification decision; narrowing these is listed in the security plan.
-    "directory_import_changes",
-    "directory_import_runs",
-    "institution_groups",
-    "universities",
-    "university_majors",
     "university_memberships",
     "verification_requests",
     "domain_requests",
@@ -102,6 +94,21 @@ TABLES: dict[str, dict[str, str]] = {
     "staff_grants": {STAFF: READ},
     "staff_sessions": {},
     "staff_action_contexts": {},
+    # Stage C: passkeys (public keys are not secret), challenges, enrollments, history, keys.
+    "staff_credentials": {STAFF: READ},
+    "staff_challenges": {STAFF: READ},
+    "staff_enrollments": {},
+    "staff_auth_events": {STAFF: READ, MAINTENANCE: "SELECT, DELETE"},
+    "staff_attestation_keys": {},
+    # Directory (stage C): members read and suggest (the universities_guard trigger allows only
+    # unpublished, inactive, user-submitted rows); imports, validation and publication are staff
+    # operations, and publication needs an administrator with a fresh step-up.
+    "universities": {APP: APPEND, STAFF: FULL},
+    "institution_groups": {APP: READ, STAFF: FULL},
+    "majors": {APP: READ, STAFF: FULL},
+    "university_majors": {APP: READ, STAFF: FULL},
+    "directory_import_runs": {APP: READ, STAFF: FULL},
+    "directory_import_changes": {APP: READ, STAFF: FULL},
     "unibridge_deployment": {APP: READ, STAFF: READ, MAINTENANCE: READ},
     # Accounts: column grants below.
     "users": {APP: "SELECT, INSERT, DELETE", STAFF: READ},
@@ -137,6 +144,16 @@ FUNCTIONS: dict[str, tuple[str, ...]] = {
     "unibridge_set_staff_role(uuid, text)": (STAFF,),
     "unibridge_apply_staff_role(uuid, text, uuid)": (),
     "unibridge_seed_staff_role(uuid, text)": (APP, STAFF),
+    # Stage C ceremonies: the staff service only; each needs the service's attestation.
+    "unibridge_staff_challenge_open(text, uuid, text)": (STAFF,),
+    "unibridge_staff_sign_in(uuid, bytea, bigint, text, text, text, text)": (STAFF,),
+    "unibridge_staff_step_up(uuid, bytea, bigint, text, text, text)": (STAFF,),
+    "unibridge_staff_credential_add(text, uuid, bytea, bytea, bigint, text, text, text, text)": (
+        STAFF,
+    ),
+    "unibridge_staff_credential_revoke(uuid)": (STAFF,),
+    "unibridge_staff_session_close(text)": (STAFF,),
+    "unibridge_staff_mac_ok(text, text, text)": (),
 }
 
 

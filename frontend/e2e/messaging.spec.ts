@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { API_URL, apiJson, apiSend, createMember, grantRole, PASSWORD, UT_DALLAS } from "./support/app";
+import { API_URL, apiJson, apiSend, createMember, grantStaff, PASSWORD, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
@@ -29,7 +29,7 @@ async function member(browser: Browser, tag: string, name: string, allowed: RegE
   });
   page.on("response", (r) => {
     const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/auth\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
+    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
       errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
     }
   });
@@ -283,7 +283,7 @@ test("Journey D: reporting a message; staff review it in the moderation workflow
 
   // A moderator sees the report in the queue, but not the message text.
   const moderator = await member(browser, "dm-mod", `Morgan Reviewer ${suffix()}`, [/\/evidence$/]);
-  grantRole(moderator.email, "moderator");
+  await grantStaff(moderator.page, moderator.email, "moderator");
   await moderator.page.goto("/admin/reports");
   const queued = moderator.page.getByRole("listitem").filter({ hasText: b.name });
   await expect(queued.getByText("Messages", { exact: true })).toBeVisible();
@@ -299,7 +299,7 @@ test("Journey D: reporting a message; staff review it in the moderation workflow
 
   // An admin states a reason and reads exactly the reported message; the reading is audited.
   const admin = await member(browser, "dm-admin", `Alex Keeper ${suffix()}`);
-  grantRole(admin.email, "admin");
+  await grantStaff(admin.page, admin.email, "admin");
   await admin.page.goto(`/admin/reports/${reportId}`);
   await admin.page.getByLabel("Why do you need to read them?").fill("Reviewing the harassment report");
   await admin.page.getByRole("button", { name: "Read the reported messages" }).click();
@@ -495,7 +495,7 @@ test("Journey F: outsiders, forged ids and suspended members can't read or send,
 
   // A suspended member can't send (their session is refused), and is shown as unavailable.
   const admin = await member(browser, "dm-sec-admin", `Alex Keeper ${suffix()}`);
-  grantRole(admin.email, "admin");
+  await grantStaff(admin.page, admin.email, "admin");
   const suspended = await apiSend(admin.page, "POST", `/admin/users/${b.id}/actions`, { action: "suspend", reason: "Testing message access.", duration_days: 3 });
   expect(suspended.status).toBe(201);
   // Suspension ends B's sessions at once; signing in again is refused with the reason.

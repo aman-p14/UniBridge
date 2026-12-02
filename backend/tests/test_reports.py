@@ -168,7 +168,7 @@ async def test_members_cant_read_reports(db: AsyncSession, make_client: ClientFa
         client = await make_client(user)
         for path in ("/admin/reports", f"/admin/reports/{receipt['id']}", "/admin/overview"):
             response = await client.get(f"{API}{path}")
-            assert response.status_code == 403, path
+            assert response.status_code == 401, path  # stage C: no staff session
         assert (await client.get(f"{API}/reports")).status_code == 405  # no member listing
 
 

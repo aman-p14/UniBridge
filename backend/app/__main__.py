@@ -23,6 +23,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
     parser.add_argument(
+        "--service",
+        choices=("public", "staff"),
+        default="public",
+        help="public API (default) or the staff service (security plan, stage C)",
+    )
+    parser.add_argument(
         "--reload", action="store_true", help="Restart on code changes (development)"
     )
     parser.add_argument(
@@ -30,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     uvicorn.run(
-        "app.main:app",
+        "app.staff_main:app" if args.service == "staff" else "app.main:app",
         host=args.host,
         port=args.port,
         reload=args.reload,

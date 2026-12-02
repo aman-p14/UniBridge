@@ -4,8 +4,7 @@ import {
   apiJson,
   apiSend,
   createMember,
-  grantRole,
-  PASSWORD,
+  grantStaff,
   readEmail,
 } from "./app";
 import { expect } from "./fixtures";
@@ -52,16 +51,13 @@ export async function memberAt(
   };
 }
 
-/** An administrator session that has completed step-up, for setting up domains through the API. */
+/** An administrator with a fresh passkey step-up (stage C: the passkey sign-in counts), for
+ * setting up domains through the staff API. */
 export async function adminSession(browser: Browser, tag: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const admin = await createMember(page, { tag, name: "Jordan Hale" });
-  grantRole(admin.email, "admin");
-  expect(
-    (await apiSend(page, "POST", "/auth/reauth", { password: PASSWORD }))
-      .status,
-  ).toBe(204);
+  await grantStaff(page, admin.email, "admin");
   return { context, page };
 }
 

@@ -40,3 +40,9 @@ uvicorn==0.54.0
 uvloop==0.23.0 ; sys_platform != "win32"
 watchfiles==1.3.0
 websockets==17.2
+# Staff passkeys (security plan, stage C): Duo Labs' py_webauthn and its dependencies.
+webauthn==2.8.0
+cbor2==5.9.0
+pyasn1==0.6.5
+pyasn1_modules==0.4.2
+pyOpenSSL==26.5.1

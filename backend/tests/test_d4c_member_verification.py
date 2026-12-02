@@ -39,6 +39,7 @@ from tests.conftest import ClientFactory
 from tests.factories import (
     DEFAULT_PASSWORD,
     add_domain,
+    arranged_by_owner,
     create_membership,
     create_university,
     create_user,
@@ -283,10 +284,13 @@ async def test_only_stepped_up_administrators_change_the_switch(
     member = await create_user(db)
     await db.commit()
     body = {"paused": True, "reason": "Fictional: incident drill"}
-    for user in (member, moderator):
+    # Stage C: a member has no staff session (401); a moderator isn't an administrator (403).
+    for user, refused in ((member, 401), (moderator, 403)):
         client = await make_client(user)
-        assert (await client.get(f"{API}/admin/verification-switch")).status_code == 403
-        assert (await client.post(f"{API}/admin/verification-switch", json=body)).status_code == 403
+        assert (await client.get(f"{API}/admin/verification-switch")).status_code == refused
+        assert (
+            await client.post(f"{API}/admin/verification-switch", json=body)
+        ).status_code == refused
     not_stepped = await make_client(staff)
     needs = await not_stepped.post(f"{API}/admin/verification-switch", json=body)
     assert needs.status_code == 403 and needs.json()["error"]["code"] == "reauth_required"
@@ -493,7 +497,8 @@ async def shared_world(
     group = InstitutionGroup(
         name="Fictional Valley District", kind=InstitutionGroupKind.DISTRICT, data_source=source
     )
-    db.add(group)
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add(group)
     await db.flush()
     uni = await create_university(db, domains=())
     await add_domain(
