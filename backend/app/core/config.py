@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # tests instead set DATABASE_ROLE, and each transaction starts with SET LOCAL ROLE to it.
     migration_database_url: str | None = None
     database_role: Literal["unibridge_app", "unibridge_staff"] | None = None
+    # Stage D1: the email worker's delivery connection logs in as unibridge_mailer, the only role
+    # that receives verification codes. Deployed: required by the worker, refused anywhere else.
+    mailer_database_url: str | None = None
     test_database_url: str = (
         "postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_test"
     )
@@ -90,8 +93,9 @@ class Settings(BaseSettings):
     email_verification_ttl_hours: int = 48
     password_reset_ttl_minutes: int = 60
     email_change_ttl_hours: int = 24
-    membership_verification_ttl_minutes: int = 30
-    membership_verification_max_attempts: int = 5
+    # The database enforces ceilings of 60 minutes and 5 attempts (stage D1).
+    membership_verification_ttl_minutes: int = Field(default=30, ge=1, le=60)
+    membership_verification_max_attempts: int = Field(default=5, ge=1, le=5)
     membership_verification_valid_days: int = 365
     # D4c-2 emergency override: true forces new school-email verifications OFF regardless of the
     # administrators' switch. It can never force them on (there is no "force on" setting).
@@ -158,7 +162,7 @@ class Settings(BaseSettings):
     # --- Staff service (security plan, stage C) ------------------------------------------------
     # Which service this process is: the public API (and worker) or the staff service. Staff
     # routes exist only in the staff service, which authenticates staff with passkeys.
-    service: Literal["public", "staff"] = "public"
+    service: Literal["public", "staff", "worker"] = "public"
     # WebAuthn relying party: the registrable domain the staff pages are served from, and the
     # exact origins allowed (scheme://host[:port]).
     staff_rp_id: str = "localhost"
@@ -215,12 +219,7 @@ class Settings(BaseSettings):
                 problems.append("EMAIL_FROM must be an address at your sending domain")
             # D4e: the delivery keys and webhook credentials are required, never derived.
             problems += _email_secret_problems(self)
-            if self.service == "staff":
-                problems += _staff_problems(self)
-            elif self.staff_attestation_keys:
-                # Stage C: the signing key that makes passkey results acceptable to the
-                # database lives only in the staff service.
-                problems.append("STAFF_ATTESTATION_KEYS belongs only to the staff service")
+            problems += _service_problems(self)
             if "*" in self.allowed_hosts:
                 problems.append("ALLOWED_HOSTS must list the API hostnames in production")
             if not self.proxy_shared_secret or len(self.proxy_shared_secret) < 32:
@@ -308,6 +307,29 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def _service_problems(settings: Settings) -> list[str]:
+    """Each deployed process holds only its own credentials (stages C and D). Messages name the
+    setting, never its value."""
+    problems: list[str] = []
+    if settings.database_role is not None:
+        problems.append("DATABASE_ROLE is for shared-login development only")
+    if settings.service == "staff":
+        problems += _staff_problems(settings)
+    elif settings.staff_attestation_keys:
+        # Stage C: the signing key that makes passkey results acceptable to the database lives
+        # only in the staff service.
+        problems.append("STAFF_ATTESTATION_KEYS belongs only to the staff service")
+    if settings.service == "worker":
+        if not settings.mailer_database_url:
+            problems.append("MAILER_DATABASE_URL is required by the email worker")
+    elif settings.mailer_database_url:
+        problems.append("MAILER_DATABASE_URL belongs only to the email worker")
+    if settings.service == "public" and settings.run_email_worker:
+        # The in-process worker would need the mailer credential inside the public API.
+        problems.append("RUN_EMAIL_WORKER must be false: run the worker as its own service")
+    return problems
+
+
 def _staff_problems(settings: Settings) -> list[str]:
     """A deployed staff service (stage C). Messages name the setting, never its value."""
     from app.services.staff_auth import parse_attestation_keys
@@ -324,8 +346,6 @@ def _staff_problems(settings: Settings) -> list[str]:
         problems.append("STAFF_ORIGINS must list the https:// origins of the staff pages")
     if settings.staff_rp_id in ("localhost", "") or "/" in settings.staff_rp_id:
         problems.append("STAFF_RP_ID must be the staff pages' registrable domain")
-    if settings.database_role is not None:
-        problems.append("DATABASE_ROLE is for shared-login development only")
     return problems
 
 

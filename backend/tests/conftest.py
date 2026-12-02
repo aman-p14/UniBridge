@@ -100,6 +100,7 @@ async def build_schema(target: AsyncEngine) -> None:
     what app.db.privileges lists, and marked not deployed (a disposable test database)."""
     async with target.begin() as conn:
         await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+        await conn.execute(text("DROP SCHEMA IF EXISTS unibridge_private CASCADE"))
         await conn.execute(text("CREATE SCHEMA public"))
         for statement in split_sql(DATABASE_SQL):
             await conn.exec_driver_sql(statement)
@@ -143,10 +144,9 @@ async def connection(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
         outer = await conn.begin()
         # D4d: tests backdate verifications to simulate expiry. The database refuses changing a
         # verification's dates without a new verification, except on a disposable test database
-        # with both transaction-local markers set explicitly (app.models.membership). Tests of that
-        # rule turn them off themselves.
+        # its owner marked not deployed, with the transaction-local test clock set explicitly
+        # (app.models.membership; stage D2). Tests of that rule turn it off themselves.
         await conn.execute(text("SELECT set_config('unibridge.test_clock', 'on', true)"))
-        await conn.execute(text("SELECT set_config('unibridge.deployed', 'off', true)"))
         await conn.execute(text("SET LOCAL ROLE unibridge_app"))
         try:
             yield conn

@@ -295,10 +295,10 @@ CREATE OR REPLACE FUNCTION unibridge_email_domain_transition() RETURNS trigger A
 DECLARE
     dismissal boolean;
 BEGIN
-    -- Deployed connections (staging, production) carry unibridge.deployed = 'on' (set by the
-    -- application for every connection): there, no demo fixture can be created, approved or
-    -- relabelled, so the demo_seed evidence exemption can't be used at all.
-    IF NEW.source = 'demo_seed' AND current_setting('unibridge.deployed', true) = 'on'
+    -- In a deployed database (the owner-written marker; stage D2, never a session setting) no
+    -- demo fixture can be created, approved or relabelled, so the demo_seed evidence exemption
+    -- can't be used at all.
+    IF NEW.source = 'demo_seed' AND public.unibridge_is_deployed()
             AND (TG_OP = 'INSERT' OR OLD.source IS DISTINCT FROM 'demo_seed'
                  OR NEW.status IS DISTINCT FROM OLD.status) THEN
         RAISE EXCEPTION USING
@@ -490,7 +490,7 @@ BEGIN
         -- unless the domain is a marked demo fixture on a non-deployed connection.
         IF NOT EXISTS (SELECT 1 FROM email_domains d
                        WHERE d.id = NEW.domain_id AND d.source = 'demo_seed'
-                         AND current_setting('unibridge.deployed', true) IS DISTINCT FROM 'on')
+                         AND NOT public.unibridge_is_deployed())
            AND NOT EXISTS (
                 SELECT 1 FROM email_domain_evidence e
                 WHERE e.domain_id = NEW.domain_id AND e.qualifies

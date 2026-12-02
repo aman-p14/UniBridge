@@ -258,6 +258,13 @@ def security_alert_email(display_name: str, event: str) -> EmailContent:
     )
 
 
+# Stage D1: the public API never knows the code or link token. The email is queued with these
+# placeholders, and the email worker (mailer role) fills them in after the database releases
+# them for the address the request was issued to.
+VERIFICATION_TOKEN_SLOT = "UBVERIFICATIONTOKENSLOT"  # noqa: S105 - a placeholder
+VERIFICATION_CODE_SLOT = "UBVERIFICATIONCODESLOT"
+
+
 def membership_verification_email(
     display_name: str, university_name: str, token: str, code: str
 ) -> EmailContent:

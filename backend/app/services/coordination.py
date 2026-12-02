@@ -83,16 +83,25 @@ async def switch_exclusive(db: AsyncSession) -> None:
 
 async def lock_domain(db: AsyncSession, domain_id: uuid.UUID, *, share: bool) -> None:
     await bounded(db)
+    if share:  # stage D3: through a definer function (row locks need UPDATE privilege)
+        await _execute(db, text("SELECT unibridge_hold_domain(:d)").bindparams(d=domain_id))
+        return
     stmt = select(EmailDomain.id).where(EmailDomain.id == domain_id)
-    await _execute(db, stmt.with_for_update(read=share))
+    await _execute(db, stmt.with_for_update())
 
 
 async def lock_link(
     db: AsyncSession, domain_id: uuid.UUID, university_id: uuid.UUID, *, share: bool
 ) -> None:
     await bounded(db)
+    if share:
+        await _execute(
+            db,
+            text("SELECT unibridge_hold_link(:d, :u)").bindparams(d=domain_id, u=university_id),
+        )
+        return
     stmt = select(EmailDomainInstitution.domain_id).where(
         EmailDomainInstitution.domain_id == domain_id,
         EmailDomainInstitution.university_id == university_id,
     )
-    await _execute(db, stmt.with_for_update(read=share))
+    await _execute(db, stmt.with_for_update())

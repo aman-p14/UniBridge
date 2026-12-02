@@ -44,7 +44,7 @@ from tests.factories import (
     create_university,
     create_user,
 )
-from tests.helpers_universities import API, only_verification_email
+from tests.helpers_universities import API, attempts_used, only_verification_email
 from tests.test_d2_domains import admin, approved_for
 from tests.test_d2_trust import legacy
 from tests.test_d4a_admin_domains import stepped_up
@@ -342,11 +342,8 @@ async def test_while_paused_no_code_is_sent_and_a_pending_code_cant_be_confirmed
     for response in (by_code, by_link):
         assert response.status_code == 409
         assert response.json()["error"]["code"] == "verification_paused"
-    attempts = await db.scalar(
-        text("SELECT attempts FROM verification_requests WHERE id = :id"),
-        {"id": started.json()["verification_id"]},
-    )
-    assert attempts == 0  # refused before an attempt was spent
+    # Refused before an attempt was spent (stage D1: the database's own counter).
+    assert await attempts_used(db, started.json()["verification_id"]) == 0
 
     await verification_controls.set_paused(db, staff, paused=False, reason="Fictional resume")
     await db.commit()

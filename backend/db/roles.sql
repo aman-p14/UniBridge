@@ -10,7 +10,9 @@
 --
 --   unibridge_owner        NOLOGIN. Owns the schema, tables, functions and triggers.
 --   unibridge_migrator     LOGIN. Runs migrations by switching to unibridge_owner (SET ROLE).
---   unibridge_app          LOGIN. Public API and email worker. Owns nothing; least privilege.
+--   unibridge_app          LOGIN. Public API and the worker's maintenance. Owns nothing.
+--   unibridge_mailer       LOGIN. Email delivery (stage D): the only role that receives a
+--                          verification code, and only for the address it was issued to.
 --   unibridge_staff        LOGIN. Staff service. Owns nothing; staff-scoped privileges.
 --   unibridge_maintenance  LOGIN. Reviewed manual purges of append-only audit history only.
 --
@@ -26,6 +28,7 @@ BEGIN
         ('unibridge_migrator', true),
         ('unibridge_app', true),
         ('unibridge_staff', true),
+        ('unibridge_mailer', true),
         ('unibridge_maintenance', true)
     ) AS r(name, can_login)
     LOOP

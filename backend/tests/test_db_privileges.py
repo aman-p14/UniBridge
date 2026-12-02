@@ -98,7 +98,7 @@ async def _build(engine: AsyncEngine) -> Target:
     async with session(engine) as db:
         from app.services import verification
 
-        await verification.complete_verification(db, world.member, world.pending)
+        await verification.complete_verification(db, world.member, world.proof)
         await db.commit()
         domain = await db.get(domains.EmailDomain, world.domain_id)
         assert domain is not None

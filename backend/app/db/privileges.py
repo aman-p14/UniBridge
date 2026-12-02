@@ -7,8 +7,10 @@ two agree with each other and with this registry, and that every table is classi
 Every new table must be added here, and every migration that adds one must grant it (the
 migration-equality test catches a migration that forgets).
 
-Roles (``db/roles.sql``): ``unibridge_app`` (public API and worker), ``unibridge_staff`` (staff
-service), ``unibridge_maintenance`` (reviewed manual purges of append-only audit history).
+Roles (``db/roles.sql``): ``unibridge_app`` (public API and the worker's maintenance),
+``unibridge_staff`` (staff service), ``unibridge_mailer`` (email delivery, stage D1: the only role
+that receives verification codes), ``unibridge_maintenance`` (reviewed manual purges of
+append-only audit history).
 ``unibridge_owner`` owns everything and needs no grants.
 
 Narrowest where trust is decided:
@@ -26,8 +28,9 @@ from __future__ import annotations
 
 APP = "unibridge_app"
 STAFF = "unibridge_staff"
+MAILER = "unibridge_mailer"
 MAINTENANCE = "unibridge_maintenance"
-RUNTIME_ROLES = (APP, STAFF, MAINTENANCE)
+RUNTIME_ROLES = (APP, STAFF, MAILER, MAINTENANCE)
 
 FULL = "SELECT, INSERT, UPDATE, DELETE"
 READ = "SELECT"
@@ -45,9 +48,7 @@ _SHARED = (
     "conversation_participants",
     "conversations",
     "courses",
-    "email_outbox",
     "email_provider_events",
-    "email_suppressions",
     "interests",
     "messages",
     "metrics_daily",
@@ -70,24 +71,38 @@ _SHARED = (
     "user_preferences",
     "user_sessions",
     "user_skills",
-    "university_memberships",
-    "verification_requests",
     "domain_requests",
 )
 
 TABLES: dict[str, dict[str, str]] = {
     **{table: {APP: FULL, STAFF: FULL} for table in _SHARED},
+    # Email delivery (stage D1): the mailer claims and finishes outbox rows, reads what the
+    # pre-send checks need, and records suppressions. Outbox pruning is maintenance (app).
+    "email_outbox": {APP: FULL, STAFF: FULL, MAILER: "SELECT, UPDATE"},
+    "email_suppressions": {APP: FULL, STAFF: FULL, MAILER: WRITE},
+    "university_memberships": {APP: FULL, STAFF: FULL, MAILER: READ},
+    # Member verification (stage D1): requests are read-only; they, their proofs and attempts
+    # are written only by definer functions, and redemptions are owner-only.
+    "verification_requests": {APP: READ, STAFF: READ, MAILER: READ},
+    "verification_proofs": {},
+    "verification_redemptions": {},
     # Append-only audit history (triggers also refuse UPDATE/DELETE).
     "audit_logs": {APP: APPEND, STAFF: APPEND, MAINTENANCE: "SELECT, DELETE"},
     "email_domain_events": {APP: APPEND, STAFF: APPEND, MAINTENANCE: "SELECT, DELETE"},
     "email_domain_evidence": {APP: READ, STAFF: APPEND, MAINTENANCE: "SELECT, DELETE"},
     "report_notes": {STAFF: APPEND, MAINTENANCE: "SELECT, DELETE"},
-    "verification_control_events": {APP: READ, STAFF: APPEND, MAINTENANCE: "SELECT, DELETE"},
+    "verification_control_events": {
+        APP: READ,
+        STAFF: APPEND,
+        MAILER: READ,
+        MAINTENANCE: "SELECT, DELETE",
+    },
     "staff_grant_events": {STAFF: READ, MAINTENANCE: "SELECT, DELETE"},
     "moderation_actions": {APP: READ, STAFF: APPEND},
-    # Trust state: writes pass only the triggers' checks.
-    "email_domains": {APP: WRITE, STAFF: WRITE},
-    "email_domain_institutions": {APP: WRITE, STAFF: WRITE},
+    # Trust state: writes pass only the triggers' checks. Members only propose (stage D3: a new
+    # candidate domain or link, through the triggers' unreviewed-only rules); staff review.
+    "email_domains": {APP: APPEND, STAFF: WRITE, MAILER: READ},
+    "email_domain_institutions": {APP: APPEND, STAFF: WRITE, MAILER: READ},
     "membership_verifications": {APP: WRITE, STAFF: WRITE},
     "legacy_university_email_domains": {APP: READ, STAFF: READ},
     # Staff authority: written only through definer functions.
@@ -109,7 +124,7 @@ TABLES: dict[str, dict[str, str]] = {
     "university_majors": {APP: READ, STAFF: FULL},
     "directory_import_runs": {APP: READ, STAFF: FULL},
     "directory_import_changes": {APP: READ, STAFF: FULL},
-    "unibridge_deployment": {APP: READ, STAFF: READ, MAINTENANCE: READ},
+    "unibridge_deployment": {APP: READ, STAFF: READ, MAILER: READ, MAINTENANCE: READ},
     # Accounts: column grants below.
     "users": {APP: "SELECT, INSERT, DELETE", STAFF: READ},
 }
@@ -134,7 +149,7 @@ USER_COLUMNS_STAFF = ("status", "status_until", "updated_at")
 # EXECUTE on the security functions (everything else: owner only). Trigger helpers are called
 # by the triggers as the writing role, so both runtime roles need them.
 FUNCTIONS: dict[str, tuple[str, ...]] = {
-    "unibridge_is_deployed()": (APP, STAFF, MAINTENANCE),
+    "unibridge_is_deployed()": (APP, STAFF, MAILER, MAINTENANCE),
     "unibridge_staff_actor()": (APP, STAFF, MAINTENANCE),
     "unibridge_actor_may_decide_trust()": (APP, STAFF, MAINTENANCE),
     "unibridge_test_clock_allowed()": (APP, STAFF, MAINTENANCE),
@@ -154,6 +169,21 @@ FUNCTIONS: dict[str, tuple[str, ...]] = {
     "unibridge_staff_credential_revoke(uuid)": (STAFF,),
     "unibridge_staff_session_close(text)": (STAFF,),
     "unibridge_staff_mac_ok(text, text, text)": (),
+    # Stage D1: member verification. Issue and redeem are the public API's; only the mailer
+    # receives a code; the derivations and the counter name are owner-only.
+    "unibridge_verification_token(bytea)": (),
+    "unibridge_verification_code(bytea)": (),
+    "unibridge_verification_counter(uuid)": (),
+    "unibridge_verification_issue(uuid, uuid, text, text, uuid, integer, integer)": (APP,),
+    "unibridge_verification_release(uuid, text, text)": (MAILER,),
+    "unibridge_verification_redeem_code(uuid, uuid, text)": (APP,),
+    "unibridge_verification_redeem_token(uuid, text)": (APP,),
+    "unibridge_verification_sweep()": (APP,),
+    # Called by the membership_verifications_redeemed trigger as the inserting role.
+    "unibridge_verification_consume(uuid, uuid, text, text, uuid, text, uuid)": (APP, STAFF),
+    # Shared row locks for confirmation (the public role can't lock rows it can't update).
+    "unibridge_hold_domain(uuid)": (APP, STAFF),
+    "unibridge_hold_link(uuid, uuid)": (APP, STAFF),
 }
 
 
@@ -162,7 +192,7 @@ REVOKE_ALL_FUNCTIONS = (
     "FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n "
     "ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proname LIKE 'unibridge%' "
     "LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, unibridge_app, "
-    "unibridge_staff, unibridge_maintenance', f); END LOOP; END $$"
+    "unibridge_staff, unibridge_mailer, unibridge_maintenance', f); END LOOP; END $$"
 )
 
 

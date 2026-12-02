@@ -1,13 +1,13 @@
-"""D4d test-clock security review. ``unibridge_test_clock_allowed()`` relaxes only the
-verification-date and recorded-relationship rules, and only on a disposable test database with
-both markers explicitly set. These tests try realistic misconfigurations and bypasses: forged
-settings (SET and connection options), malformed and missing markers, deployed connections,
-production-named databases, persistent defaults, and the launch gate's view of each.
+"""Test-clock security (D4d, hardened in security plan stage D2). ``unibridge_test_clock_allowed()``
+relaxes only the verification-date and recorded-relationship rules, and only when all three
+hold: the transaction set ``unibridge.test_clock`` to exactly 'on', the owner-written deployment
+marker (``unibridge_deployment``) says *not deployed*, and the database is named like a
+disposable test database.
 
-What they can't show (and the review documents): any role that can run arbitrary SQL can set the
-two markers, so the markers are not a security boundary on their own; on a test-named database
-such a role could use the clock. Deployed databases must not be named like test databases (the
-launch gate checks), and only privilege separation (pre-staging) removes the residual risk."""
+Stage D2 removed the ``unibridge.deployed`` session setting: no setting, connection option or
+default decides whether a database is deployed. These tests try forged settings (SET and
+connection options), persistent defaults, a missing marker, direct writes to the marker by the
+runtime roles, production-named databases, and the launch gate's view of each."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 
-from app.db.session import deployed_connect_args
 from app.services.production_data import security_setting_findings
 from tests.conftest import TEST_DATABASE_URL, ensure_database
 from tests.test_migrations import _run_alembic, prepare_database
@@ -111,7 +110,7 @@ async def test_a_plain_connection_cant_extend_a_verification(production_named: s
         await engine.dispose()
 
 
-async def test_forging_both_markers_with_set_is_refused_on_a_non_test_database(
+async def test_forging_the_old_settings_with_set_is_refused(
     production_named: str,
 ) -> None:
     engine = create_async_engine(production_named)
@@ -127,7 +126,9 @@ async def test_forging_both_markers_with_set_is_refused_on_a_non_test_database(
         await engine.dispose()
 
 
-async def test_forging_both_markers_as_connection_options_is_refused(production_named: str) -> None:
+async def test_forging_the_old_settings_as_connection_options_is_refused(
+    production_named: str,
+) -> None:
     """As if someone put ``-c unibridge.test_clock=on -c unibridge.deployed=off`` in
     DATABASE_URL."""
     engine = create_async_engine(
@@ -143,17 +144,21 @@ async def test_forging_both_markers_as_connection_options_is_refused(production_
         await engine.dispose()
 
 
-async def test_a_deployed_connection_that_forges_the_clock_is_refused(
+async def test_a_production_named_database_marked_not_deployed_still_refuses(
     production_named: str,
 ) -> None:
-    engine = create_async_engine(production_named, connect_args=deployed_connect_args(True))
+    """Even if its operator wrongly marked it not deployed, a database that isn't named like a
+    test database never runs the clock."""
+    engine = create_async_engine(production_named)
     try:
-        for statements in (
-            ("SET LOCAL unibridge.test_clock = 'on'",),
-            ("SET LOCAL unibridge.test_clock = 'on'", "SET LOCAL unibridge.deployed = 'off'"),
-        ):
-            refusal = await _attempt_extension(engine, *statements)
-            assert refusal is not None and CLOCK_CHANGE in refusal, statements
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE unibridge_deployment SET deployed = false"))
+        try:
+            refusal = await _attempt_extension(engine, "SET LOCAL unibridge.test_clock = 'on'")
+            assert refusal is not None and CLOCK_CHANGE in refusal
+        finally:
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE unibridge_deployment SET deployed = true"))
     finally:
         await engine.dispose()
 
@@ -167,35 +172,39 @@ async def _findings(engine: AsyncEngine, *, deployed: bool = True) -> set[str]:
 
 
 async def test_the_launch_gate_passes_a_clean_deployed_connection(production_named: str) -> None:
-    engine = create_async_engine(production_named, connect_args=deployed_connect_args(True))
+    engine = create_async_engine(production_named)
     try:
         assert await _findings(engine) == set()
     finally:
         await engine.dispose()
 
 
-async def test_the_launch_gate_flags_a_preset_clock_and_a_missing_marker(
+async def test_the_launch_gate_flags_a_preset_clock_and_an_unmarked_database(
     production_named: str,
 ) -> None:
     preset = create_async_engine(
         production_named,
-        connect_args={
-            "server_settings": {"unibridge.deployed": "on", "unibridge.test_clock": "on"}
-        },
+        connect_args={"server_settings": {"unibridge.test_clock": "on"}},
     )
-    unmarked = create_async_engine(production_named)  # a deployed app that lost its marker
+    plain = create_async_engine(production_named)
     try:
         assert "authorization settings already set on a new connection" in await _findings(preset)
-        assert "deployed connection without its deployed marker" in await _findings(unmarked)
+        async with plain.begin() as conn:
+            await conn.execute(text("UPDATE unibridge_deployment SET deployed = false"))
+        try:
+            assert "deployed database not marked deployed" in await _findings(plain)
+        finally:
+            async with plain.begin() as conn:
+                await conn.execute(text("UPDATE unibridge_deployment SET deployed = true"))
     finally:
         await preset.dispose()
-        await unmarked.dispose()
+        await plain.dispose()
 
 
 async def test_a_persistent_database_default_for_the_clock_is_refused_or_flagged(
     production_named: str,
 ) -> None:
-    engine = create_async_engine(production_named, connect_args=deployed_connect_args(True))
+    engine = create_async_engine(production_named)
     try:
         async with engine.connect() as conn:
             tx = await conn.begin()
@@ -209,7 +218,7 @@ async def test_a_persistent_database_default_for_the_clock_is_refused_or_flagged
                 assert "permission denied" in str(exc.orig)
                 return
         try:
-            fresh = create_async_engine(production_named, connect_args=deployed_connect_args(True))
+            fresh = create_async_engine(production_named)
             try:
                 found = await _findings(fresh)
                 assert "database or role defaults for authorization settings" in found
@@ -229,41 +238,84 @@ async def test_a_persistent_database_default_for_the_clock_is_refused_or_flagged
 
 async def test_the_launch_gate_refuses_a_test_named_deployed_database(db: AsyncSession) -> None:
     await db.execute(text("SELECT set_config('unibridge.test_clock', '', true)"))
-    await db.execute(text("SELECT set_config('unibridge.deployed', 'on', true)"))
     found = {f.category for f in await security_setting_findings(db, deployed=True)}
     assert "deployed database named like a test database" in found
+    # The test database is marked not deployed, which the gate also reports.
+    assert "deployed database not marked deployed" in found
 
 
-# --- On the test database: every condition must hold exactly ------------------------------------
+# --- On the test database: the exact setting, and the owner's marker -----------------------------
 
 
 @pytest.mark.parametrize(
-    ("test_clock", "deployed", "allowed"),
+    ("test_clock", "forged_deployed", "allowed"),
     [
-        ("on", "off", True),  # the test harness (control)
-        ("on", "on", False),  # a deployed connection
-        ("on", "", False),  # marker missing
-        ("on", "ON", False),
-        ("on", "true", False),
-        ("on", " off", False),
-        ("on", "Off", False),
-        ("ON", "off", False),
-        ("true", "off", False),
-        ("1", "off", False),
-        ("", "off", False),
+        ("on", None, True),  # the test harness (control)
+        ("on", "on", True),  # the old setting means nothing any more, either way
+        ("on", "off", True),
+        ("ON", None, False),
+        ("true", None, False),
+        ("1", None, False),
+        (" on", None, False),
+        ("", None, False),
     ],
 )
-async def test_the_clock_requires_exact_markers(
-    db: AsyncSession, test_clock: str, deployed: str, allowed: bool
+async def test_the_clock_requires_the_exact_setting(
+    db: AsyncSession, test_clock: str, forged_deployed: str | None, allowed: bool
 ) -> None:
+    await db.execute(text("SELECT set_config('unibridge.test_clock', :c, true)"), {"c": test_clock})
+    if forged_deployed is not None:
+        await db.execute(
+            text("SELECT set_config('unibridge.deployed', :d, true)"), {"d": forged_deployed}
+        )
+    assert await db.scalar(text("SELECT unibridge_test_clock_allowed()")) is allowed
+
+
+@pytest.mark.parametrize("marker", ["deployed", "missing"])
+async def test_a_deployed_or_unmarked_database_never_runs_the_clock(
+    db: AsyncSession, marker: str
+) -> None:
+    """The owner marks a database deployed, or the marker row is gone (fails closed): forged
+    settings change nothing."""
+    from tests.factories import arranged_by_owner
+
+    async with arranged_by_owner(db):
+        if marker == "deployed":
+            await db.execute(text("UPDATE unibridge_deployment SET deployed = true"))
+        else:
+            await db.execute(text("DELETE FROM unibridge_deployment"))
     await db.execute(
         text(
-            "SELECT set_config('unibridge.test_clock', :c, true), "
-            "set_config('unibridge.deployed', :d, true)"
-        ),
-        {"c": test_clock, "d": deployed},
+            "SELECT set_config('unibridge.test_clock', 'on', true), "
+            "set_config('unibridge.deployed', 'off', true)"
+        )
     )
-    assert await db.scalar(text("SELECT unibridge_test_clock_allowed()")) is allowed
+    assert await db.scalar(text("SELECT unibridge_is_deployed()")) is True
+    assert await db.scalar(text("SELECT unibridge_test_clock_allowed()")) is False
+
+
+@pytest.mark.parametrize("role", ["unibridge_app", "unibridge_staff", "unibridge_mailer"])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE unibridge_deployment SET deployed = false",
+        "DELETE FROM unibridge_deployment",
+        "INSERT INTO unibridge_deployment (id, deployed) VALUES (2, false)",
+        "TRUNCATE unibridge_deployment",
+        "ALTER TABLE unibridge_deployment DISABLE TRIGGER ALL",
+        "CREATE OR REPLACE FUNCTION unibridge_is_deployed() RETURNS boolean "
+        "LANGUAGE sql AS 'SELECT false'",
+        "CREATE FUNCTION pg_temp.unibridge_is_deployed() RETURNS boolean "
+        "LANGUAGE sql AS 'SELECT false'",
+    ],
+)
+async def test_no_runtime_role_can_change_the_marker(
+    db: AsyncSession, role: str, statement: str
+) -> None:
+    with pytest.raises(DBAPIError, match=r"permission denied|must be owner"):
+        async with db.begin_nested():
+            await db.execute(text(f"SET LOCAL ROLE {role}"))
+            await db.execute(text(statement))
 
 
 async def test_the_clock_never_bypasses_the_trust_state_rule(db: AsyncSession) -> None:
@@ -291,7 +343,8 @@ def test_no_application_code_sets_the_clock() -> None:
     for path in (BACKEND / "app").rglob("*.py"):
         source = path.read_text()
         # privileges.py only grants EXECUTE on the clock's check function (stage A).
-        allowed = ("membership.py", "production_data.py", "privileges.py")
+        # verification_proof.py only calls the check function (stage D1).
+        allowed = ("membership.py", "production_data.py", "privileges.py", "verification_proof.py")
         if "test_clock" in source and path.name not in allowed:
             offenders.append(str(path))
         if "set_config('unibridge.test_clock'" in source or "unibridge.test_clock =" in source:

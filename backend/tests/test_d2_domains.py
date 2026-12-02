@@ -521,13 +521,15 @@ async def test_demo_fixtures_are_refused_in_deployed_environments(
     monkeypatch.setattr(domains, "get_settings", lambda: env(environment))
     uni = await create_university(db, domains=())
     with pytest.raises(DemoDataRefusedError):
-        await domains.approve_demo_fixture(db, "demo.edu", uni.id)
+        async with arranged_by_owner(db):  # the seed's identity
+            await domains.approve_demo_fixture(db, "demo.edu", uni.id)
     assert await db.scalar(select(func.count()).where(EmailDomain.domain == "demo.edu")) == 0
 
 
 async def test_demo_fixtures_work_locally_and_are_marked(db: AsyncSession) -> None:
     uni = await create_university(db, domains=())
-    domain = await domains.approve_demo_fixture(db, "demo.edu", uni.id)
+    async with arranged_by_owner(db):  # the seed's identity
+        domain = await domains.approve_demo_fixture(db, "demo.edu", uni.id)
     assert (
         domain.source is EmailDomainSource.DEMO_SEED and domain.status is EmailDomainStatus.APPROVED
     )
@@ -538,13 +540,15 @@ async def test_a_reviewed_domain_is_never_turned_into_a_fixture(db: AsyncSession
     staff = await admin(db)
     uni = await create_university(db, domains=())
     domain = await reviewed_domain(db, staff, "college.edu", uni)
-    result = await domains.approve_demo_fixture(db, "college.edu", uni.id)
+    async with arranged_by_owner(db):  # the seed's identity
+        result = await domains.approve_demo_fixture(db, "college.edu", uni.id)
     assert (
         result.source is EmailDomainSource.STAFF
         and result.status is EmailDomainStatus.PENDING_REVIEW
     )
 
     async def relabel() -> None:
+        await db.execute(text("SET LOCAL ROLE unibridge_staff"))  # the public role can't update
         domain.source = EmailDomainSource.DEMO_SEED
 
     assert "only changes from legacy to demo_seed" in await refused(db, relabel)
@@ -601,7 +605,12 @@ async def test_deciding_a_request_is_staff_only_and_audited(db: AsyncSession) ->
 
 
 async def deployed_connection(db: AsyncSession) -> None:
-    await db.execute(text("SET LOCAL unibridge.deployed = 'on'"))
+    """Stage D2: deployed is the owner-written marker (no session setting decides it). Marks this
+    test's database deployed (rolled back with the test), then writes with the staff credential,
+    which may update domains (the public role may only insert them)."""
+    async with arranged_by_owner(db):
+        await db.execute(text("UPDATE unibridge_deployment SET deployed = true"))
+    await db.execute(text("SET LOCAL ROLE unibridge_staff"))
 
 
 async def test_deployed_connections_refuse_every_demo_fixture_write(db: AsyncSession) -> None:
@@ -636,13 +645,16 @@ async def test_deployed_connections_refuse_every_demo_fixture_write(db: AsyncSes
         await db.refresh(pending)
 
     # An existing fixture's association can't be approved without evidence there either.
-    fixture = await domains.approve_demo_fixture(db, "fixture.edu", uni.id)
+    async with arranged_by_owner(db):  # the seed's identity
+        fixture = await domains.approve_demo_fixture(db, "fixture.edu", uni.id)
     other = await create_university(db, domains=())
+    staff = await admin(db)
 
     async def link_without_evidence() -> None:
+        # Even an administrator, in a deployed database, needs evidence for a fixture's link.
+        # (The session opens first: a deployed database refuses development sessions.)
+        await staff_context.begin(db, staff)
         await deployed_connection(db)
-        # Even an administrator, on a deployed connection, needs evidence for a fixture's link.
-        await staff_context.begin(db, await admin(db))
         db.add(
             EmailDomainInstitution(
                 domain_id=fixture.id,
@@ -665,18 +677,12 @@ async def test_a_fixture_never_verifies_anyone_in_a_deployed_environment(
     monkeypatch: pytest.MonkeyPatch, db: AsyncSession, environment: str
 ) -> None:
     uni = await create_university(db, domains=())
-    await domains.approve_demo_fixture(db, "fixture.edu", uni.id)  # e.g. a direct write
+    async with arranged_by_owner(db):  # e.g. a direct write
+        await domains.approve_demo_fixture(db, "fixture.edu", uni.id)
     assert await domains.accepted_domain(db, uni.id, "fixture.edu") is not None
     monkeypatch.setattr(domains, "get_settings", lambda: env(environment))
     assert await domains.accepted_domain(db, uni.id, "fixture.edu") is None
     assert await domains.accepted_domain_names(db, uni.id) == []
-
-
-def test_deployed_engines_mark_their_connections() -> None:
-    from app.db.session import deployed_connect_args
-
-    assert deployed_connect_args(True) == {"server_settings": {"unibridge.deployed": "on"}}
-    assert deployed_connect_args(False) == {}
 
 
 # --- A re-reviewed domain starts from nothing (Decision 2) ------------------------------------

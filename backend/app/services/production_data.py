@@ -237,11 +237,11 @@ async def security_setting_findings(
 
 async def _deployed_test_clock_findings(db: AsyncSession) -> list[DataFinding]:
     findings: list[DataFinding] = []
-    marker = await db.scalar(text("SELECT current_setting('unibridge.deployed', true)"))
-    if marker != "on":
-        findings.append(
-            DataFinding(category="deployed connection without its deployed marker", count=1)
-        )
+    # Stage D2: the owner-written marker, never a session setting, says whether it's deployed.
+    if await db.scalar(text("SELECT to_regprocedure('unibridge_is_deployed()')")) is None:
+        findings.append(DataFinding(category="deployment marker missing (0015)", count=1))
+    elif not await db.scalar(text("SELECT unibridge_is_deployed()")):
+        findings.append(DataFinding(category="deployed database not marked deployed", count=1))
     name = await db.scalar(text("SELECT current_database()"))
     if name is not None and re.search(TEST_DATABASE_NAME, name):
         findings.append(

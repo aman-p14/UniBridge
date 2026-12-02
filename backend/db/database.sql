@@ -8,7 +8,8 @@
 -- Only the owner creates objects; nobody else gets CREATE on the schema.
 ALTER SCHEMA public OWNER TO unibridge_owner;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO unibridge_app, unibridge_staff, unibridge_maintenance;
+GRANT USAGE ON SCHEMA public TO unibridge_app, unibridge_staff, unibridge_mailer,
+    unibridge_maintenance;
 
 -- Runtime roles may connect; PUBLIC may not.
 DO $$
@@ -16,7 +17,7 @@ BEGIN
     EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
     EXECUTE format(
         'GRANT CONNECT ON DATABASE %I TO unibridge_migrator, unibridge_app, unibridge_staff, '
-        'unibridge_maintenance',
+        'unibridge_mailer, unibridge_maintenance',
         current_database());
 END
 $$;

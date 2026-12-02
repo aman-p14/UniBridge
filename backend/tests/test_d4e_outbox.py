@@ -41,7 +41,7 @@ from app.services.email import EmailContent, enqueue_email, open_field, read_fie
 from app.services.email_transport import Outcome, OutgoingEmail
 from app.services.identity import normalize_institutional_email
 from app.workers import email_worker
-from tests.factories import create_membership, create_university, create_user
+from tests.factories import arranged_by_owner, create_membership, create_university, create_user
 from tests.test_config import SECURE
 from tests.test_d4c_member_verification import HEAD_REVISION
 from tests.test_d4d_concurrency import approve_new
@@ -135,8 +135,13 @@ async def attempt(db: AsyncSession, row: EmailOutbox) -> EmailOutbox:
     row.attempts += 1
     row.locked_until = datetime.now(UTC) + timedelta(minutes=5)
     await db.flush()
-    await email_worker.deliver_row(db, row)
-    await db.flush()
+    # Stage D1: delivery runs as the mailer role, the only one the database releases codes to.
+    await db.execute(text("SET LOCAL ROLE unibridge_mailer"))
+    try:
+        await email_worker.deliver_row(db, row)
+        await db.flush()
+    finally:
+        await db.execute(text("SET LOCAL ROLE unibridge_app"))
     return row
 
 
@@ -362,11 +367,12 @@ async def test_a_superseded_code_is_never_sent(db: AsyncSession, sent: list[Outg
 async def test_an_expired_code_is_never_sent(db: AsyncSession, sent: list[OutgoingEmail]) -> None:
     _, member, membership, _, name = await verification_world(db)
     row = await start(db, member, membership, name)
-    await db.execute(
-        update(VerificationRequest)
-        .where(VerificationRequest.id == row.verification_request_id)
-        .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
-    )
+    async with arranged_by_owner(db):  # requests are read-only at runtime (stage D1)
+        await db.execute(
+            update(VerificationRequest)
+            .where(VerificationRequest.id == row.verification_request_id)
+            .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
     await attempt(db, row)
     assert (row.status, row.failure_class) == (EmailStatus.EXPIRED, "code_expired")
     assert sent == []
@@ -386,11 +392,12 @@ async def test_a_code_past_the_delivery_deadline_is_never_sent(
 async def test_a_used_code_is_never_sent(db: AsyncSession, sent: list[OutgoingEmail]) -> None:
     _, member, membership, _, name = await verification_world(db)
     row = await start(db, member, membership, name)
-    await db.execute(
-        update(VerificationRequest)
-        .where(VerificationRequest.id == row.verification_request_id)
-        .values(verified_at=datetime.now(UTC))
-    )
+    async with arranged_by_owner(db):  # requests are read-only at runtime (stage D1)
+        await db.execute(
+            update(VerificationRequest)
+            .where(VerificationRequest.id == row.verification_request_id)
+            .values(verified_at=datetime.now(UTC))
+        )
     await attempt(db, row)
     assert (row.status, row.failure_class) == (EmailStatus.CANCELLED, "verification_used")
     assert sent == []
@@ -618,6 +625,10 @@ async def migrated(monkeypatch: pytest.MonkeyPatch) -> Any:
     engine = await _fresh_migrated_engine()
     maker = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(email_worker, "get_sessionmaker", lambda: maker)
+    mailer = async_sessionmaker(
+        engine, expire_on_commit=False, info={"database_role": "unibridge_mailer"}
+    )
+    monkeypatch.setattr(email_worker, "get_mailer_sessionmaker", lambda: mailer)
     try:
         yield engine
     finally:

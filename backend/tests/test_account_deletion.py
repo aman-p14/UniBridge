@@ -117,17 +117,16 @@ async def populate(db: AsyncSession) -> World:
     await add_courses(db, user, course)
     db.add(UserIntendedMajor(user_id=user.id, major_id=major.id))
     db.add(UserActivityDay(user_id=user.id, day=date.today()))
-    db.add(
-        VerificationRequest(
-            user_id=user.id,
-            membership_id=membership.id,
-            email_domain="tu.example.edu",
-            email_hash="e" * 64,
-            token_hash=uuid.uuid4().hex,
-            code_hash="c" * 64,
-            expires_at=now + timedelta(minutes=30),
+    async with arranged_by_owner(db):  # requests are database-issued (stage D1)
+        db.add(
+            VerificationRequest(
+                user_id=user.id,
+                membership_id=membership.id,
+                email_domain="tu.example.edu",
+                email_hash="e" * 64,
+                expires_at=now + timedelta(minutes=30),
+            )
         )
-    )
     await make_token(db, user, AuthTokenPurpose.PASSWORD_RESET)
     await make_token(db, user, AuthTokenPurpose.EMAIL_CHANGE, new_email="pending.new@example.com")
 
