@@ -35,8 +35,8 @@ from app.models.domains import (
 from app.models.safety import AuditLog
 from app.models.university import University
 from app.models.user import User
-from app.services import domains
-from tests.factories import create_university, create_user
+from app.services import domains, staff_context
+from tests.factories import arranged_by_owner, create_university, create_user
 from tests.test_production_data import env
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
@@ -170,6 +170,7 @@ async def test_the_database_refuses_approval_without_evidence(db: AsyncSession) 
         domain.status = EmailDomainStatus.APPROVED
         domain.approved_at = NOW
 
+    await staff_context.begin(db, staff)  # an administrator: the evidence rule still holds
     assert "needs institution-authored evidence" in await refused(db, approve_directly)
     await db.refresh(domain)
 
@@ -201,6 +202,7 @@ async def test_association_evidence_must_be_about_that_institution(db: AsyncSess
         association.status = DomainAssociationStatus.APPROVED
         association.approved_at = NOW
 
+    await staff_context.begin(db, staff)  # an administrator: the evidence rule still holds
     assert "association needs institution-authored evidence" in await refused(db, approve_directly)
 
 
@@ -296,7 +298,7 @@ async def test_the_database_refuses_disallowed_transitions(
 ) -> None:
     # Reach ``start`` through allowed steps (as a demo fixture, so no evidence is needed), as
     # an administrator: this test is about the transition rules, not the role rule.
-    await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
+    await staff_context.begin(db, await admin(db))
     domain = EmailDomain(
         domain="college.edu",
         status=EmailDomainStatus.PENDING_REVIEW,
@@ -448,7 +450,10 @@ async def test_evidence_and_events_are_append_only_in_the_database(db: AsyncSess
         async def write(sql: str = statement) -> None:
             await db.execute(text(sql), {"id": row.id})
 
-        assert "append-only" in await refused(db, write)
+        # Two walls: no runtime role has the privilege, and the trigger stops even the owner.
+        assert "permission denied" in await refused(db, write)
+        async with arranged_by_owner(db):
+            assert "append-only" in await refused(db, write)
     for statement in (
         "UPDATE email_domain_events SET reason = 'edited' WHERE domain_id = :id",
         "DELETE FROM email_domain_events WHERE domain_id = :id",
@@ -457,15 +462,28 @@ async def test_evidence_and_events_are_append_only_in_the_database(db: AsyncSess
         async def write(sql: str = statement) -> None:
             await db.execute(text(sql), {"id": domain.id})
 
-        assert "append-only" in await refused(db, write)
+        assert "permission denied" in await refused(db, write)
+        async with arranged_by_owner(db):
+            assert "append-only" in await refused(db, write)
 
 
 async def test_a_deliberate_maintenance_transaction_can_purge_history(db: AsyncSession) -> None:
-    """The documented retention procedure: only an explicit per-transaction opt-in deletes."""
+    """The documented retention procedure: only the maintenance database role deletes history.
+    The old per-transaction setting no longer opens anything."""
     staff = await admin(db)
     domain = await reviewed_domain(db, staff, "college.edu")
-    async with db.begin_nested():
+
+    async def purge_with_the_old_setting() -> None:
         await db.execute(text("SET LOCAL unibridge.audit_maintenance = 'on'"))
+        await db.execute(
+            text("DELETE FROM email_domain_events WHERE domain_id = :id"), {"id": domain.id}
+        )
+
+    assert "permission denied" in await refused(db, purge_with_the_old_setting)
+    async with arranged_by_owner(db):
+        assert "append-only" in await refused(db, purge_with_the_old_setting)
+    async with db.begin_nested():
+        await db.execute(text("SET LOCAL ROLE unibridge_maintenance"))
         await db.execute(
             text("DELETE FROM email_domain_events WHERE domain_id = :id"), {"id": domain.id}
         )
@@ -485,7 +503,9 @@ async def test_the_legacy_domain_table_is_read_only(db: AsyncSession) -> None:
             {"u": uni.id},
         )
 
-    assert "read-only" in await refused(db, write)
+    assert "permission denied" in await refused(db, write)
+    async with arranged_by_owner(db):  # even the owner: the trigger
+        assert "read-only" in await refused(db, write)
 
 
 # --- Demo fixtures (D2-6) ---------------------------------------------------------------------
@@ -621,7 +641,7 @@ async def test_deployed_connections_refuse_every_demo_fixture_write(db: AsyncSes
     async def link_without_evidence() -> None:
         await deployed_connection(db)
         # Even an administrator, on a deployed connection, needs evidence for a fixture's link.
-        await db.execute(text("SELECT set_config('unibridge.actor_role', 'admin', true)"))
+        await staff_context.begin(db, await admin(db))
         db.add(
             EmailDomainInstitution(
                 domain_id=fixture.id,

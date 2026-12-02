@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,7 +77,7 @@ async def create_user_account(
         email=normalized,
         email_canonical=canonical_email(normalized),
         password_hash=await hash_password(password),
-        role=role,
+        role=UserRole.USER,  # staff roles: below (the database refuses anything else)
         email_verified_at=now if email_verified else None,
         age_confirmed_at=now,
         terms_accepted_at=now,
@@ -94,4 +94,12 @@ async def create_user_account(
     db.add(StudentProfile(user_id=user.id, display_name=display_name.strip()))
     db.add(UserPreferences(user_id=user.id))
     await db.flush()
+    if role is not UserRole.USER:
+        # Demo data and test fixtures only: refused by the database when deployed. Real staff
+        # grants come from the staff-grant CLI (migration identity) or an administrator.
+        await db.execute(
+            text("SELECT unibridge_seed_staff_role(:user, :role)"),
+            {"user": user.id, "role": role.value},
+        )
+        await db.refresh(user)
     return user

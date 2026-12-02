@@ -16,7 +16,7 @@ from app.models.safety import SanctionedIdentifier
 from app.models.user import AuthToken, User, UserPreferences
 from app.services.accounts import sanctioned_email_hmac
 from tests.conftest import ClientFactory
-from tests.factories import create_user
+from tests.factories import create_user, set_status
 from tests.helpers_auth import (
     API,
     STRONG_PASSWORD,
@@ -291,7 +291,7 @@ async def test_verify_email_spends_link_even_if_sign_in_is_refused(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     user = await create_user(db, verified=False)
-    user.status = UserStatus.SUSPENDED
+    await set_status(db, user, UserStatus.SUSPENDED)
     token = await make_token(db, user, AuthTokenPurpose.EMAIL_VERIFICATION)
     await db.commit()
 

@@ -30,6 +30,7 @@ from app.models.user import User
 from app.models.verification_controls import VerificationControlEvent
 from app.services import coordination
 from app.services.audit import record_audit
+from app.services.staff_context import staff_action
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,7 @@ async def assert_open(db: AsyncSession, *, coordinate: bool = False) -> None:
         raise VerificationPausedError()
 
 
+@staff_action()
 async def set_paused(db: AsyncSession, actor: User, *, paused: bool, reason: str) -> SwitchState:
     """Record a change of the switch. The route enforces administrator + recent step-up; this
     re-checks the role so no other caller can change it."""

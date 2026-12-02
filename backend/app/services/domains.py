@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, exists, select, text, update
+from sqlalchemy import and_, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -57,11 +57,12 @@ from app.models.domains import (
 )
 from app.models.membership import MembershipVerification, UniversityMembership
 from app.models.user import User
-from app.services import coordination, trust, verification_notices
+from app.services import coordination, staff_context, trust, verification_notices
 from app.services.accounts import is_sanctioned_identifier
 from app.services.audit import record_audit
 from app.services.identity import domain_matches
 from app.services.production_data import assert_demo_data_allowed
+from app.services.staff_context import staff_action
 
 SANCTIONED_KIND = "institutional_email"
 SEED_ROLE = "seed"
@@ -196,11 +197,12 @@ def _require_staff(actor: User | None, *, admin: bool = False) -> None:
 
 
 async def act_as(db: AsyncSession, actor: User | None, *, seed: bool = False) -> None:
-    """Tell the database who is deciding, for this transaction (D4-2). The triggers allow a trust
-    decision only for ``admin`` (or ``seed`` on a non-deployed connection). Taken from the
-    authenticated actor's stored role, never from request input."""
-    role = "seed" if seed else (actor.role.value if actor is not None else "system")
-    await db.execute(text("SELECT set_config('unibridge.actor_role', :role, true)"), {"role": role})
+    """Who is deciding, for the database's trust rules (security plan, stage B). A staff actor's
+    authority is established by ``@staff_action`` on the calling entry point (database role plus
+    a validated staff session); demo fixtures open a seed context, which the database refuses
+    when deployed. Nothing here is a session setting the caller could forge."""
+    if seed:
+        await staff_context.seed(db)
 
 
 async def _event(
@@ -338,6 +340,7 @@ def _revoked(name: str) -> ConflictError:
     )
 
 
+@staff_action()
 async def discover_domain(
     db: AsyncSession,
     raw: str,
@@ -378,6 +381,7 @@ async def discover_domain(
     return domain
 
 
+@staff_action()
 async def start_review(db: AsyncSession, domain: EmailDomain, actor: User) -> None:
     _require_staff(actor)
     _expect(domain, EmailDomainStatus.DISCOVERED)
@@ -386,6 +390,7 @@ async def start_review(db: AsyncSession, domain: EmailDomain, actor: User) -> No
     )
 
 
+@staff_action()
 async def add_evidence(
     db: AsyncSession,
     domain: EmailDomain,
@@ -453,6 +458,7 @@ async def has_qualifying_evidence(
     return bool(await db.scalar(select(exists().where(condition))))
 
 
+@staff_action()
 async def approve_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> None:
     _require_staff(actor, admin=True)
     _expect(domain, EmailDomainStatus.PENDING_REVIEW)
@@ -469,6 +475,7 @@ async def approve_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> 
     await verification_notices.domain_now_accepted(db, domain)
 
 
+@staff_action()
 async def reject_domain(
     db: AsyncSession,
     domain: EmailDomain,
@@ -495,6 +502,7 @@ async def reject_domain(
     )
 
 
+@staff_action()
 async def reopen_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> None:
     """Re-review a rejected domain. It overrides a rejection, so administrators only."""
     _require_staff(actor, admin=True)
@@ -502,6 +510,7 @@ async def reopen_domain(db: AsyncSession, domain: EmailDomain, actor: User) -> N
     await _set_status(db, domain, EmailDomainStatus.PENDING_REVIEW, actor, DomainEventType.REOPENED)
 
 
+@staff_action()
 async def retire_domain(db: AsyncSession, domain: EmailDomain, actor: User, reason: str) -> None:
     """Normal end (the school stopped issuing it): history stays, nothing is suspended; claims
     expire on schedule and can't be renewed on this domain."""
@@ -518,6 +527,7 @@ async def retire_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
     )
 
 
+@staff_action()
 async def revoke_domain(db: AsyncSession, domain: EmailDomain, actor: User, reason: str) -> int:
     """Security problem or wrong domain: suspends every verification made through it."""
     _require_staff(actor, admin=True)
@@ -534,6 +544,7 @@ async def revoke_domain(db: AsyncSession, domain: EmailDomain, actor: User, reas
     return await _suspend(db, domain, None, VerificationStateReason.DOMAIN_REVOKED, actor)
 
 
+@staff_action()
 async def reconsider_domain(
     db: AsyncSession, revoked: EmailDomain, actor: User, reason: str
 ) -> EmailDomain:
@@ -638,6 +649,7 @@ async def _approved_association_ids(db: AsyncSession, domain: EmailDomain) -> li
     return list(rows)
 
 
+@staff_action()
 async def propose_association(
     db: AsyncSession,
     domain: EmailDomain,
@@ -672,6 +684,7 @@ async def propose_association(
     return association
 
 
+@staff_action()
 async def approve_association(
     db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User
 ) -> tuple[int, int]:
@@ -724,6 +737,7 @@ async def _approve_association_row(
     await db.flush()  # the association trigger refuses mixed scopes or groups
 
 
+@staff_action()
 async def remove_association(
     db: AsyncSession,
     domain: EmailDomain,
@@ -764,6 +778,7 @@ async def remove_association(
     )
 
 
+@staff_action()
 async def revoke_association(
     db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User, reason: str
 ) -> int:
@@ -796,6 +811,7 @@ async def revoke_association(
     )
 
 
+@staff_action()
 async def set_subdomains(
     db: AsyncSession, domain: EmailDomain, actor: User, *, allow: bool
 ) -> None:
@@ -817,6 +833,7 @@ async def set_subdomains(
     )
 
 
+@staff_action()
 async def rediscover_domain(
     db: AsyncSession, domain: EmailDomain, actor: User, *, import_run_id: uuid.UUID
 ) -> bool:
@@ -872,6 +889,7 @@ async def _untouched_since_dismissal(db: AsyncSession, domain: EmailDomain) -> b
     return not acted
 
 
+@staff_action()
 async def repropose_association(
     db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User
 ) -> bool:
@@ -1055,6 +1073,7 @@ async def _restore_blockers(
     return blockers
 
 
+@staff_action()
 async def restore_historical_verifications(
     db: AsyncSession, domain: EmailDomain, university_id: uuid.UUID, actor: User | None
 ) -> tuple[int, int]:
@@ -1197,6 +1216,7 @@ async def _suspend(
     return len(ids)
 
 
+@staff_action()
 async def restore_verification(
     db: AsyncSession, record: MembershipVerification, actor: User
 ) -> None:
@@ -1271,6 +1291,7 @@ async def restore_verification(
         )
 
 
+@staff_action()
 async def clear_verification(
     db: AsyncSession, record: MembershipVerification, actor: User, reason: str | None = None
 ) -> None:
@@ -1369,6 +1390,7 @@ async def request_domain(
     return request
 
 
+@staff_action()
 async def decide_domain_request(
     db: AsyncSession,
     request: DomainRequest,

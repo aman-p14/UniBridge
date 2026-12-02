@@ -547,6 +547,8 @@ async def test_migration_0013_downgrade_refuses_while_relationships_are_recorded
             await conn.run_sync(_run_alembic, "downgrade", "0012")
         async with engine.begin() as conn:
             await conn.run_sync(_run_alembic, "upgrade", "head")
+            # 0015 re-inserts its marker as deployed (fail closed); this is a test database.
+            await conn.execute(sql("UPDATE unibridge_deployment SET deployed = false"))
         async with engine.begin() as conn:
             user_id = await conn.scalar(
                 sql(

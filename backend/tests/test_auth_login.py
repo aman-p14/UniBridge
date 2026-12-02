@@ -18,7 +18,13 @@ from app.core.enums import UserStatus
 from app.core.security import verify_password
 from app.models.user import User, UserPreferences, UserSession
 from tests.conftest import ClientFactory
-from tests.factories import DEFAULT_PASSWORD, create_membership, create_university, create_user
+from tests.factories import (
+    DEFAULT_PASSWORD,
+    create_membership,
+    create_university,
+    create_user,
+    set_status,
+)
 from tests.helpers_auth import (
     API,
     active_session_count,
@@ -148,7 +154,7 @@ async def test_suspended_account_is_refused_only_after_password_matches(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     user = await create_user(db)
-    user.status = UserStatus.SUSPENDED
+    await set_status(db, user, UserStatus.SUSPENDED)
     await db.commit()
 
     wrong = await api_login(client, user.email, "not-the-password", expect=401)
@@ -164,8 +170,7 @@ async def test_elapsed_suspension_allows_sign_in(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     user = await create_user(db)
-    user.status = UserStatus.SUSPENDED
-    user.status_until = datetime.now(UTC) - timedelta(minutes=1)
+    await set_status(db, user, UserStatus.SUSPENDED, until=datetime.now(UTC) - timedelta(minutes=1))
     await db.commit()
 
     response = await api_login(client, user.email, DEFAULT_PASSWORD)
@@ -177,7 +182,7 @@ async def test_elapsed_suspension_allows_sign_in(
 
 async def test_restricted_account_can_sign_in(client: httpx.AsyncClient, db: AsyncSession) -> None:
     user = await create_user(db)
-    user.status = UserStatus.RESTRICTED
+    await set_status(db, user, UserStatus.RESTRICTED)
     await db.commit()
 
     response = await api_login(client, user.email, DEFAULT_PASSWORD)
@@ -275,7 +280,7 @@ async def test_me_for_suspended_session_is_refused(
 ) -> None:
     user = await create_user(db)
     signed_in = await make_client(user)
-    user.status = UserStatus.SUSPENDED
+    await set_status(db, user, UserStatus.SUSPENDED)
     await db.commit()
 
     response = await signed_in.get(f"{API}/auth/me")

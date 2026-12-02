@@ -47,7 +47,12 @@ from app.services.messaging import direct_key, ensure_direct_conversation
 from app.services.user_summaries import MASKED_NAME
 from app.services.visibility import ordered_pair
 from tests.conftest import ClientFactory
-from tests.factories import DEFAULT_PASSWORD, create_discoverable_user, create_user
+from tests.factories import (
+    DEFAULT_PASSWORD,
+    arranged_by_owner,
+    create_discoverable_user,
+    create_user,
+)
 from tests.helpers_auth import outbox
 from tests.helpers_profiles import API, block
 
@@ -144,9 +149,10 @@ async def set_status(
     db: AsyncSession, user: User, status: UserStatus, *, days: int | None = 3
 ) -> None:
     until = datetime.now(UTC) + timedelta(days=days) if days else None
-    await db.execute(
-        update(User).where(User.id == user.id).values(status=status, status_until=until)
-    )
+    async with arranged_by_owner(db):  # a moderator's decision
+        await db.execute(
+            update(User).where(User.id == user.id).values(status=status, status_until=until)
+        )
     await db.commit()
 
 
@@ -614,11 +620,12 @@ async def test_suspended_members_cant_send_or_be_messaged(
     assert (await get(client_a, f"{CONVERSATIONS}/unread-count"))["unread_messages"] == 0
 
     # Once the suspension lapses, the connection still stands, so messaging resumes.
-    await db.execute(
-        update(User)
-        .where(User.id == b.id)
-        .values(status_until=datetime.now(UTC) - timedelta(minutes=1))
-    )
+    async with arranged_by_owner(db):  # the suspension's end date passes
+        await db.execute(
+            update(User)
+            .where(User.id == b.id)
+            .values(status_until=datetime.now(UTC) - timedelta(minutes=1))
+        )
     await db.commit()
     assert (await send(client_a, conversation_id, "Welcome back"))["seq"] == 2
 

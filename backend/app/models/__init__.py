@@ -40,6 +40,13 @@ from app.models.safety import (
     UserBlock,
 )
 from app.models.saved import SavedAnswer, SavedProfile, SavedQuestion, SavedUniversity
+from app.models.staff import (
+    DeploymentMarker,
+    StaffActionContext,
+    StaffGrant,
+    StaffGrantEvent,
+    StaffSession,
+)
 from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import AuthToken, User, UserActivityDay, UserPreferences, UserSession
 from app.models.verification_controls import VerificationControlEvent
@@ -55,6 +62,7 @@ __all__ = [
     "ConversationFeedback",
     "ConversationParticipant",
     "Course",
+    "DeploymentMarker",
     "DirectoryImportChange",
     "DirectoryImportRun",
     "DomainRequest",
@@ -84,6 +92,10 @@ __all__ = [
     "SavedQuestion",
     "SavedUniversity",
     "Skill",
+    "StaffActionContext",
+    "StaffGrant",
+    "StaffGrantEvent",
+    "StaffSession",
     "StudentProfile",
     "University",
     "UniversityMajor",

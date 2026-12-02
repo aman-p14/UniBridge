@@ -26,7 +26,12 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    return context.get_x_argument(as_dictionary=True).get("dburl") or get_settings().database_url
+    settings = get_settings()
+    return (
+        context.get_x_argument(as_dictionary=True).get("dburl")
+        or settings.migration_database_url
+        or settings.database_url
+    )
 
 
 def _single_enum_checks(_context: Any, _revision: Any, directives: list[Any]) -> None:
@@ -74,9 +79,30 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _become_owner(connection: Connection) -> None:
+    """Security plan, stage A: migrations create objects as ``unibridge_owner`` (a NOLOGIN role
+    the migration identity may switch to), so no login owns the schema. Skipped where the roles
+    don't exist yet; migration 0015 then stops with the bootstrap instructions."""
+    if config.attributes.get("as_login"):  # tests: build a pre-0015 database as a login
+        return
+    member = connection.exec_driver_sql(
+        "SELECT pg_has_role(current_user, 'unibridge_owner', 'MEMBER') "
+        "FROM pg_roles WHERE rolname = 'unibridge_owner'"
+    ).scalar()
+    # A database migrated before the role split has objects owned by a login, which the owner
+    # can't touch yet: stay as the login, and migration 0015 hands everything over and switches.
+    version_owner = connection.exec_driver_sql(
+        "SELECT pg_get_userbyid(c.relowner) FROM pg_class c "
+        "WHERE c.oid = to_regclass('public.alembic_version')"
+    ).scalar()
+    if member and version_owner in (None, "unibridge_owner"):
+        connection.exec_driver_sql("SET LOCAL ROLE unibridge_owner")
+
+
 def do_run_migrations(connection: Connection) -> None:
     _configure(connection=connection)
     with context.begin_transaction():
+        _become_owner(connection)
         context.run_migrations()
 
 

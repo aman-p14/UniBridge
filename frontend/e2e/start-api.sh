@@ -49,11 +49,42 @@ async def main() -> None:
                 print(f"created database {url.database}")
     finally:
         await admin.dispose()
+    # Security plan, stage A: the per-database setup (schema owned by unibridge_owner, runtime
+    # roles granted nothing by default). Idempotent. Needs the cluster roles (backend/db/roles.sql).
+    from tests.db_roles import DATABASE_SQL, ensure_test_roles, split_sql
+
+    await ensure_test_roles(os.environ["DATABASE_URL"])
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as conn:
+            for statement in split_sql(DATABASE_SQL):
+                await conn.exec_driver_sql(statement)
+    finally:
+        await engine.dispose()
 
 asyncio.run(main())
 PY
 
 .venv/bin/alembic upgrade head
+# A disposable E2E database: not deployed (migration 0015 inserts its marker as deployed).
+"$PY" - <<'PY'
+import asyncio, os
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+async def main() -> None:
+    engine = create_async_engine(os.environ["DATABASE_URL"])
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE unibridge_deployment SET deployed = false"))
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+PY
+# The API, worker and seed run with the public runtime role's privileges; staff actions switch
+# to the staff role through development staff sessions (refused on deployed databases).
+export DATABASE_ROLE=unibridge_app
 "$PY" -m app.scripts.seed --demo
 # `python -m app` applies the keep-alive the Next proxy needs (see app/__main__.py).
 exec "$PY" -m app --host 127.0.0.1 --port "${E2E_API_PORT:-8001}"

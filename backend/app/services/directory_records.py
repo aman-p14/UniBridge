@@ -35,6 +35,7 @@ from app.models.directory import DirectoryImportChange, DirectoryImportRun
 from app.models.university import University
 from app.models.user import User
 from app.services.audit import record_audit
+from app.services.staff_context import staff_action
 
 
 def _require_admin(actor: User | None) -> None:
@@ -126,6 +127,7 @@ async def record_import_change(
     return change
 
 
+@staff_action()
 async def finish_import_run(
     db: AsyncSession,
     run: DirectoryImportRun,
@@ -155,6 +157,7 @@ async def finish_import_run(
 # --- Publication ------------------------------------------------------------------------------
 
 
+@staff_action()
 async def validate_source(
     db: AsyncSession, university: University, actor: User, *, release: str
 ) -> None:
@@ -189,6 +192,7 @@ def publication_blockers(university: University, *, deployed: bool) -> list[str]
     return blockers
 
 
+@staff_action()
 async def publish_university(db: AsyncSession, university: University, actor: User) -> None:
     _require_admin(actor)
     blockers = publication_blockers(university, deployed=get_settings().is_deployed)
@@ -212,6 +216,7 @@ async def publish_university(db: AsyncSession, university: University, actor: Us
     )
 
 
+@staff_action()
 async def withdraw_university(db: AsyncSession, university: University, actor: User) -> None:
     """Hide a record without deleting it: affiliations stay attached."""
     _require_admin(actor)

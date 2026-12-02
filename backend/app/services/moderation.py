@@ -35,7 +35,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -81,6 +81,7 @@ from app.services.audit import record_audit
 from app.services.email import mask_email, moderation_notice_email
 from app.services.notifications import notify
 from app.services.sessions import revoke_all_sessions
+from app.services.staff_context import staff_action
 from app.services.universities import contains_pattern
 from app.utilities.pagination import PageParams, paginate_scalars
 
@@ -283,6 +284,7 @@ async def _cards(db: AsyncSession, reports: Sequence[Report]) -> list[ReportCard
     ]
 
 
+@staff_action("staff")
 async def list_reports(
     db: AsyncSession,
     staff: User,
@@ -308,6 +310,7 @@ async def list_reports(
     return await _cards(db, rows), total
 
 
+@staff_action("staff")
 async def get_report(db: AsyncSession, staff: User, report_id: uuid.UUID) -> ReportDetail:
     """Full report for staff. Each view is audited (it shows the reporter and the evidence)."""
     report = await _visible_report(db, staff, report_id)
@@ -425,6 +428,7 @@ async def _reported_content(db: AsyncSession, report: Report) -> ReportedContent
     return None
 
 
+@staff_action("staff")
 async def apply_content_action(
     db: AsyncSession,
     staff: User,
@@ -544,6 +548,7 @@ def _staff_evidence(report: Report) -> dict[str, Any]:
     }
 
 
+@staff_action("admin")
 async def view_message_evidence(
     db: AsyncSession, admin: User, report_id: uuid.UUID, reason: str
 ) -> MessageEvidence:
@@ -576,6 +581,7 @@ async def view_message_evidence(
     )
 
 
+@staff_action("staff")
 async def set_review_status(
     db: AsyncSession, staff: User, report_id: uuid.UUID, status: ReportStatus
 ) -> None:
@@ -597,6 +603,7 @@ async def set_review_status(
     )
 
 
+@staff_action("staff")
 async def add_note(db: AsyncSession, staff: User, report_id: uuid.UUID, body: str) -> ReportNoteOut:
     report = await _visible_report(db, staff, report_id)
     note = ReportNote(
@@ -617,6 +624,7 @@ async def add_note(db: AsyncSession, staff: User, report_id: uuid.UUID, body: st
     return ReportNoteOut(id=note.id, author=actor, body=note.body, created_at=note.created_at)
 
 
+@staff_action("staff")
 async def decide_report(
     db: AsyncSession, staff: User, report_id: uuid.UUID, decision: ReportDecision
 ) -> ReportStatus:
@@ -760,6 +768,7 @@ async def _check_user_action(
         raise ConflictError("This account isn't restricted or suspended.", code="not_sanctioned")
 
 
+@staff_action("staff")
 async def apply_user_action(
     db: AsyncSession, staff: User, user_id: uuid.UUID, data: UserActionCreate
 ) -> ModerationActionOut:
@@ -861,6 +870,7 @@ async def count_admins_locked(db: AsyncSession) -> int:
     return len(rows.all())
 
 
+@staff_action("admin")
 async def change_role(
     db: AsyncSession, admin: User, user_id: uuid.UUID, role: UserRole
 ) -> StaffUserRef:
@@ -885,7 +895,13 @@ async def change_role(
             if admins <= 1:
                 raise ConflictError("The last administrator can't be demoted.", code="last_admin")
         previous = target.role
-        target.role = role
+        # The only way a runtime role changes a role: the database checks for an administrator
+        # with a fresh step-up and keeps the staff grant in step.
+        await db.execute(
+            text("SELECT unibridge_set_staff_role(:user, :role)"),
+            {"user": target.id, "role": role.value},
+        )
+        await db.refresh(target)
         details = {"previous_role": previous.value, "new_role": role.value}
         db.add(
             ModerationAction(
@@ -916,6 +932,7 @@ def _status_clause(status: UserStatus) -> ColumnElement[bool]:
     return and_(User.status == status, ~lapsed)
 
 
+@staff_action("staff")
 async def list_users(
     db: AsyncSession,
     staff: User,
@@ -1027,6 +1044,7 @@ async def list_audit_logs(
     return items, total
 
 
+@staff_action("staff")
 async def overview(db: AsyncSession, staff: User) -> ModerationOverview:
     week_ago = _now() - timedelta(days=7)
     visible = [] if is_admin(staff) else [~_staff_target_clause()]

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from alembic import command
 from app.db.base import Base
 from tests.conftest import TEST_DATABASE_URL, ensure_database
+from tests.db_roles import DATABASE_SQL, split_sql
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -47,6 +48,35 @@ CATALOG_QUERIES = {
         FROM information_schema.triggers
         WHERE trigger_schema = 'public'
         ORDER BY 1, 2, 4
+    """,
+    # Security plan, stage A: who owns what, what each role may do, and the functions' bodies.
+    "owners": """
+        SELECT c.relname, pg_get_userbyid(c.relowner) FROM pg_class c
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'S', 'v', 'm')
+          AND c.relname <> 'alembic_version'
+        ORDER BY 1
+    """,
+    "table_grants": """
+        SELECT table_name, grantee, privilege_type FROM information_schema.role_table_grants
+        WHERE table_schema = 'public' AND grantee LIKE 'unibridge%'
+          AND grantee <> 'unibridge_owner' AND table_name <> 'alembic_version'
+        ORDER BY 1, 2, 3
+    """,
+    "column_grants": """
+        SELECT table_name, column_name, grantee, privilege_type
+        FROM information_schema.column_privileges
+        WHERE table_schema = 'public' AND grantee LIKE 'unibridge%'
+          AND grantee <> 'unibridge_owner' AND table_name <> 'alembic_version'
+        ORDER BY 1, 2, 3, 4
+    """,
+    "functions": """
+        SELECT p.oid::regprocedure::text, pg_get_userbyid(p.proowner), p.prosecdef,
+               coalesce(array_to_string(p.proconfig, ','), ''),
+               md5(regexp_replace(p.prosrc, '\\s+', ' ', 'g')),
+               coalesce(array_to_string(p.proacl, ','), '')
+        FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+          AND p.proname LIKE 'unibridge%'
+        ORDER BY 1
     """,
     "persistence": """
         SELECT relname, relpersistence FROM pg_class
@@ -83,12 +113,22 @@ async def _fresh_migrated_engine() -> AsyncEngine:
     migrations_url = url.set(database=f"{url.database}_migrations")
     await ensure_database(migrations_url.render_as_string(hide_password=False))
     engine = create_async_engine(migrations_url)
+    await prepare_database(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(_run_alembic, "upgrade", "head")
+    async with engine.begin() as conn:
+        # A disposable test database: not deployed (0015 inserts the marker as deployed).
+        await conn.execute(text("UPDATE unibridge_deployment SET deployed = false"))
+    return engine
+
+
+async def prepare_database(engine: AsyncEngine) -> None:
+    """An empty schema set up as db/database.sql does (owner, no PUBLIC access)."""
     async with engine.begin() as conn:
         await conn.execute(text("DROP SCHEMA public CASCADE"))
         await conn.execute(text("CREATE SCHEMA public"))
-    async with engine.begin() as conn:
-        await conn.run_sync(_run_alembic, "upgrade", "head")
-    return engine
+        for statement in split_sql(DATABASE_SQL):
+            await conn.exec_driver_sql(statement)
 
 
 async def test_migrations_match_models_exactly(engine: AsyncEngine) -> None:
@@ -125,5 +165,54 @@ async def test_downgrade_and_upgrade_round_trip() -> None:
             await conn.run_sync(_run_alembic, "upgrade", "head")
         catalog = await _catalog(migrated)
         assert len(catalog["persistence"]) == len(Base.metadata.tables)
+    finally:
+        await migrated.dispose()
+
+
+async def test_a_database_migrated_before_the_role_split_is_handed_over() -> None:
+    """Staging and development databases already at 0014 have objects owned by a login. Upgrading
+    hands everything to unibridge_owner and grants the runtime roles, as on a fresh database."""
+    migrated = await _fresh_migrated_engine()
+    try:
+        async with migrated.begin() as conn:
+            await conn.run_sync(_run_alembic, "downgrade", "base")
+        async with migrated.begin() as conn:
+            await conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        config = _alembic_config()
+        async with migrated.begin() as conn:  # 0001-0014 as the login, as before stage A
+
+            def legacy(sync: Connection) -> None:
+                config.attributes["connection"] = sync
+                config.attributes["as_login"] = True
+                command.upgrade(config, "0014")
+
+            await conn.run_sync(legacy)
+        async with migrated.connect() as conn:
+            owners = set(
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT DISTINCT pg_get_userbyid(relowner) FROM pg_class "
+                            "WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+                        )
+                    )
+                ).scalars()
+            )
+            assert owners and "unibridge_owner" not in owners
+        async with migrated.begin() as conn:
+            await conn.run_sync(_run_alembic, "upgrade", "head")
+        catalog = await _catalog(migrated)
+        assert {owner for _, owner in catalog["owners"]} == {"unibridge_owner"}
+        assert catalog["table_grants"], "the runtime roles were granted"
+        async with migrated.connect() as conn:
+            assert (
+                await conn.scalar(
+                    text(
+                        "SELECT pg_get_userbyid(relowner) FROM pg_class "
+                        "WHERE oid = 'alembic_version'::regclass"
+                    )
+                )
+                == "unibridge_owner"
+            )
     finally:
         await migrated.dispose()
