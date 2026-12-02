@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { expect, type Page } from "@playwright/test";
 
+import { addSoftPasskey } from "./soft-passkey";
+
 /** Servers started by playwright.config.ts (see e2e/start-api.sh and e2e/start-web.sh). */
 export const API_URL = `http://localhost:${process.env.E2E_API_PORT ?? 8001}`;
 export const WEB_URL = `http://localhost:${process.env.E2E_WEB_PORT ?? 3100}`;
@@ -158,11 +160,14 @@ export async function apiSend<T = Record<string, unknown>>(
   path: string,
   data?: unknown,
 ): Promise<{ status: number; body: T | null }> {
-  const csrf = (await page.context().cookies()).find((c) => c.name === "ub_csrf")?.value ?? "";
+  // Stage C: staff paths go to the staff service, which checks its own CSRF token.
+  const staff = path.startsWith("/admin") || path.startsWith("/staff");
+  const cookie = staff ? "ub_staff_csrf" : "ub_csrf";
+  const csrf = (await page.context().cookies()).find((c) => c.name === cookie)?.value ?? "";
   const response = await page.request.fetch(`/api/v1${path}`, {
     method,
     data,
-    headers: { "X-CSRF-Token": csrf, Origin: WEB_URL },
+    headers: { [staff ? "X-Staff-CSRF-Token" : "X-CSRF-Token"]: csrf, Origin: WEB_URL },
   });
   const text = await response.text();
   return { status: response.status(), body: text ? (JSON.parse(text) as T) : null };
@@ -330,6 +335,62 @@ async def main():
 asyncio.run(main())
 `;
   execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, membershipId, String(daysAgo)], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    stdio: "pipe",
+  });
+}
+
+/**
+ * Stage C: a one-time passkey enrollment through the real CLI (as the migration identity),
+ * against the E2E database only. Returns the token from the printed link.
+ */
+export function issueStaffEnrollment(email: string): string {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to write to the development database.");
+  const out = execFileSync(
+    path.join(BACKEND_DIR, ".venv", "bin", "python"),
+    ["-m", "app.scripts.staff_access", "enroll", "--email", email],
+    { cwd: BACKEND_DIR, env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, FRONTEND_URL: WEB_URL }, stdio: "pipe" },
+  ).toString();
+  return out.split("#token=")[1]!.trim();
+}
+
+/**
+ * Make a signed-in member a staff member the way it happens for real: the role through the
+ * provisioning CLI, a passkey through a one-time enrollment link, then a passkey sign-in to the
+ * staff tools (the browser's authenticator is the test-only software passkey).
+ */
+export async function grantStaff(page: Page, email: string, role: "moderator" | "admin") {
+  grantRole(email, role);
+  await addSoftPasskey(page.context());
+  await page.goto(`/staff/enroll#token=${issueStaffEnrollment(email)}`);
+  await page.getByRole("button", { name: "Create passkey" }).click();
+  await expect(page.getByText("Passkey added")).toBeVisible();
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  await expect(page.getByRole("button", { name: "Sign in with passkey" })).toHaveCount(0);
+}
+
+/** Age a staff member's last passkey check past the five-minute step-up window (E2E only). */
+export function ageStaffStepUp(email: string) {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to write to the development database.");
+  const script = `
+import asyncio, sys
+from sqlalchemy import text
+from app.db.session import get_engine, get_sessionmaker
+
+async def main(email):
+    async with get_sessionmaker()() as db:
+        await db.execute(text("SET LOCAL ROLE unibridge_owner"))
+        await db.execute(text(
+            "UPDATE staff_sessions SET step_up_at = now() - interval '6 minutes' "
+            "WHERE user_id = (SELECT id FROM users WHERE email = :e)"), {"e": email})
+        await db.commit()
+    await get_engine().dispose()
+
+asyncio.run(main(sys.argv[1]))
+`;
+  execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-c", script, email], {
     cwd: BACKEND_DIR,
     env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
     stdio: "pipe",

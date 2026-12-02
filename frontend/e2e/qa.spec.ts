@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { API_URL, apiJson, apiSend, createMember, grantRole, readEmail, UT_DALLAS, WEB_URL } from "./support/app";
+import { API_URL, apiJson, apiSend, createMember, grantRole, grantStaff, readEmail, UT_DALLAS, WEB_URL } from "./support/app";
 import { expect, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
@@ -28,7 +28,7 @@ function track(page: Page, allowed: RegExp[]): string[] {
   });
   page.on("response", (r) => {
     const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/auth\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
+    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
       errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
     }
   });
@@ -262,7 +262,7 @@ test("Journey D: a reported answer is hidden by a moderator, disappears publicly
 
   // A moderator reviews the snapshot and hides the answer.
   const moderator = await member(browser, "qa-mod", "Moe QA"); // names suggesting a role are refused
-  grantRole(moderator.email, "moderator");
+  await grantStaff(moderator.page, moderator.email, "moderator");
   const reports = await apiJson<{ items: { id: string; target_type: string; target_id: string }[] }>(moderator.page, `/admin/reports?target_user_id=${author.id}`);
   const report = reports.body.items.find((r) => r.target_type === "answer" && r.target_id === posted.id);
   expect(report, "the answer report in the queue").toBeTruthy();
@@ -311,7 +311,7 @@ test("Journey D: a reported answer is hidden by a moderator, disappears publicly
 
   // Both steps are in the append-only audit log (admins only), attributed to the moderator.
   const admin = await member(browser, "qa-admin", "Ada QA");
-  grantRole(admin.email, "admin");
+  await grantStaff(admin.page, admin.email, "admin");
   const logs = await apiJson<{ items: { action: string; target_id: string; actor: { id: string } }[] }>(admin.page, "/admin/audit-logs?action=content.&limit=100");
   const trail = logs.body.items.filter((l) => l.target_id === posted.id);
   expect(trail.map((l) => l.action)).toEqual(["content.restore", "content.hide"]);

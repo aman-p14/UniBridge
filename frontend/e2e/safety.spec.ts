@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { apiJson, apiSend, createMember, field, grantRole, PASSWORD, signIn, UT_DALLAS } from "./support/app";
+import { apiJson, apiSend, createMember, field, grantRole, grantStaff, PASSWORD, signIn, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
@@ -18,7 +18,7 @@ async function member(browser: Browser, tag: string, name: string, allowed: RegE
   });
   page.on("response", (r) => {
     const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/auth\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
+    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
       errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
     }
   });
@@ -135,7 +135,7 @@ test("Journeys B and C: a report reaches a moderator, who suspends the account; 
   // Members can't reach staff screens or report data.
   await page.goto("/admin/reports");
   await expect(page.getByText("You don't have access to moderation")).toBeVisible();
-  expect((await apiJson(page, "/admin/reports")).status).toBe(403);
+  expect((await apiJson(page, "/admin/reports")).status).toBe(401); // no staff session (stage C)
   // The reported member learns nothing.
   const targetFeed = await apiJson<{ items: unknown[] }>(target.page, "/notifications");
   expect(JSON.stringify(targetFeed.body)).not.toContain(reporterName);
@@ -143,7 +143,7 @@ test("Journeys B and C: a report reaches a moderator, who suspends the account; 
 
   // C. A moderator (granted through the provisioning CLI) reviews it.
   const moderator = await member(browser, "moderator", `Morgan Reviewer ${suffix()}`) // staff-sounding names are refused at sign-up;
-  grantRole(moderator.email, "moderator");
+  await grantStaff(moderator.page, moderator.email, "moderator");
   const mod = moderator.page;
   await mod.goto(`/admin/reports?status=any&target_user_id=${target.id}`);
   await expect(mod.getByText("Showing reports about one account.")).toBeVisible();
@@ -177,7 +177,7 @@ test("Journeys B and C: a report reaches a moderator, who suspends the account; 
 
   // An admin sees the action in the audit log, then restores the account.
   const admin = await member(browser, "admin", `Alex Keeper ${suffix()}`);
-  grantRole(admin.email, "admin");
+  await grantStaff(admin.page, admin.email, "admin");
   await admin.page.goto("/admin/activity");
   await admin.page.getByRole("tab", { name: "Audit log" }).click();
   await expect(admin.page.getByText("user.suspend").first()).toBeVisible();
@@ -219,20 +219,20 @@ test("Journey D: members, visitors, forged sessions and moderators can't get pas
   expect((await forged.request.get("http://localhost:3100/api/v1/admin/reports")).status()).toBe(401);
   await forged.close();
 
-  // A member: the page says no, and so does every endpoint (reads and writes).
+  // A member: the page says no, and so does every endpoint (reads and writes). Stage C: the staff
+  // service answers 401, since a member has no staff session.
   const { email } = await createMember(page, { tag: "nosy" });
   await page.goto("/admin");
   await expect(page.getByText("You don't have access to moderation")).toBeVisible();
   const me = (await apiJson<{ id: string }>(page, "/auth/me")).body.id;
   for (const path of ["/admin/overview", "/admin/reports", "/admin/users", "/admin/audit-logs", `/admin/users/${me}`]) {
-    expect((await apiJson(page, path)).status, path).toBe(403);
+    expect((await apiJson(page, path)).status, path).toBe(401);
   }
-  expect((await apiSend(page, "PATCH", `/admin/users/${me}/role`, { role: "admin" })).status).toBe(403);
-  expect((await apiSend(page, "POST", `/admin/users/${me}/actions`, { action: "reinstate", reason: "Let me in." })).status).toBe(403);
+  expect((await apiSend(page, "PATCH", `/admin/users/${me}/role`, { role: "admin" })).status).toBe(401);
+  expect((await apiSend(page, "POST", `/admin/users/${me}/actions`, { action: "reinstate", reason: "Let me in." })).status).toBe(401);
 
-  // A moderator can't make themselves (or anyone) admin, nor read the full audit log.
-  grantRole(email, "moderator");
-  await page.reload();
+  // A moderator (passkey and all) can't make themselves (or anyone) admin, nor read the full log.
+  await grantStaff(page, email, "moderator");
   await expect(page.getByText("Recent moderation actions")).toBeVisible();
   expect((await apiSend(page, "PATCH", `/admin/users/${me}/role`, { role: "admin" })).status).toBe(403);
   expect((await apiJson(page, "/admin/audit-logs")).status).toBe(403);

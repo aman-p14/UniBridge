@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { apiJson, apiSend, createMember, grantRole, OFFLINE_WEB_URL } from "./support/app";
+import { apiJson, apiSend, createMember, grantStaff, OFFLINE_WEB_URL } from "./support/app";
 import { expect, test } from "./support/fixtures";
 
 // Hardening batch 4: shared layout and usability, measured in a real browser.
@@ -88,7 +88,7 @@ test("4C · a hidden university says what is hidden and links to the setting", a
 
 test("4B · settings and moderation navigation wrap on phones: every item and the current one stay visible", async ({ page }) => {
   const { email } = await createMember(page, { tag: "subnav" });
-  grantRole(email, "moderator");
+  await grantStaff(page, email, "moderator");
   for (const [url, name] of [
     ["/settings/privacy", "Settings"],
     ["/admin/reports", "Moderation"],

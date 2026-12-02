@@ -101,10 +101,12 @@ async def populate(db: AsyncSession) -> World:
 
     university = await create_university(db)
     suggested = await create_university(db)
-    suggested.created_by_id = user.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        suggested.created_by_id = user.id
     major = await create_major(db, university=university)
     course = await create_course(db, university)
-    course.created_by_id = user.id
+    async with arranged_by_owner(db):  # directory data (stage C)
+        course.created_by_id = user.id
     membership = await create_membership(db, user, university, verified=True, major=major)
     membership.verified_email_hash = keyed_digest("full@tu.example.edu", purpose="x")
     prefs = await db.get(UserPreferences, user.id)

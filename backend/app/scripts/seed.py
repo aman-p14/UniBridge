@@ -34,7 +34,7 @@ from app.core.enums import (
     PublicationStatus,
     QuestionCategory,
 )
-from app.db.session import get_engine, get_sessionmaker
+from app.db.session import get_engine
 from app.models.membership import UniversityMembership
 from app.models.profile import Interest, Skill, StudentProfile, UserCourse, UserInterest, UserSkill
 from app.models.qa import Question
@@ -313,8 +313,12 @@ async def main(demo: bool, taxonomy_only: bool = False) -> None:
             assert_demo_data_allowed(get_settings())
         except DemoDataRefusedError as exc:
             sys.exit(f"{exc} Use --taxonomy-only for the neutral reference lists.")
+    from app.scripts.create_admin import owner_session
+
     try:
-        async with get_sessionmaker()() as db:
+        # Reference and directory data are written by the migration identity (stage C: the
+        # runtime roles can't write majors or institutions).
+        async with owner_session() as db:
             counts = await (seed_taxonomy(db) if taxonomy_only else seed_reference(db))
             demo_count = await seed_demo(db) if demo else 0
             await db.commit()

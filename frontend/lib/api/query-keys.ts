@@ -67,6 +67,10 @@ export const qk = {
     profiles: ["saved", "profiles"] as const,
   },
   blocks: ["blocks"] as const,
+  // Staff service session (security plan, stage C).
+  staff: {
+    me: ["staff", "me"] as const,
+  },
   admin: {
     all: ["admin"] as const,
     overview: ["admin", "overview"] as const,

@@ -1,7 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * 1. Same-origin API proxy: `/api/v1/*` → FastAPI (API_PROXY_TARGET).
+ * 1. Same-origin API proxy: `/api/v1/*` → FastAPI. Staff paths (`/api/v1/admin/*`,
+ *    `/api/v1/staff/*`) go to the staff service (STAFF_API_PROXY_TARGET), everything else to the
+ *    public API (API_PROXY_TARGET). Security plan, stage C, trust boundary:
+ *    - the proxy only routes; it never establishes identity. Each service authenticates its own
+ *      cookie: the public session for the public API, the passkey-opened staff session for the
+ *      staff service;
+ *    - each service receives only its own cookies: staff cookies are stripped before the public
+ *      API, and the public session cookies before the staff service, so a compromised public API
+ *      never sees a staff session;
  *    - Client-supplied `x-ub-*` headers are stripped, then the real client IP and a shared
  *      secret are added, so the API can key rate limits on an address the client can't forge.
  *    - Development endpoints (`/api/v1/dev/*`) are never proxied.
@@ -9,9 +17,27 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const API_TARGET = (process.env.API_PROXY_TARGET ?? "http://localhost:8000").replace(/\/$/, "");
+const STAFF_API_TARGET = (process.env.STAFF_API_PROXY_TARGET ?? "http://localhost:8002").replace(/\/$/, "");
 const PROXY_SECRET = process.env.API_PROXY_SECRET;
 
 const SESSION_COOKIES = ["ub_session", "__Host-ub_session"];
+const PUBLIC_COOKIES = new Set([...SESSION_COOKIES, "ub_csrf", "__Host-ub_csrf"]);
+const STAFF_COOKIES = new Set(["ub_staff", "__Host-ub_staff", "ub_staff_csrf", "__Host-ub_staff_csrf"]);
+const STAFF_API_PREFIXES = ["/api/v1/admin", "/api/v1/staff"];
+
+export function isStaffApiPath(pathname: string): boolean {
+  return STAFF_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/** The Cookie header without the other service's cookies. */
+export function cookiesFor(cookieHeader: string | null, staff: boolean): string {
+  const drop = staff ? PUBLIC_COOKIES : STAFF_COOKIES;
+  return (cookieHeader ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part && !drop.has(part.split("=", 1)[0]!.trim()))
+    .join("; ");
+}
 const PROTECTED_PREFIXES = [
   "/dashboard",
   "/students",
@@ -25,6 +51,7 @@ const PROTECTED_PREFIXES = [
   "/onboarding",
   "/questions/ask",
   "/verify-university",
+  "/staff",
 ];
 
 function clientIp(request: NextRequest): string {
@@ -52,7 +79,11 @@ export function proxy(request: NextRequest) {
     headers.delete("host");
     headers.set("x-ub-client-ip", clientIp(request));
     if (PROXY_SECRET) headers.set("x-ub-proxy-secret", PROXY_SECRET);
-    return NextResponse.rewrite(new URL(`${pathname}${search}`, API_TARGET), {
+    const staff = isStaffApiPath(pathname);
+    const cookies = cookiesFor(request.headers.get("cookie"), staff);
+    if (cookies) headers.set("cookie", cookies);
+    else headers.delete("cookie");
+    return NextResponse.rewrite(new URL(`${pathname}${search}`, staff ? STAFF_API_TARGET : API_TARGET), {
       request: { headers },
     });
   }

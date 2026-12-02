@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import exists, select
@@ -37,7 +36,7 @@ from app.services import domains, trust
 from app.services.user_summaries import build_affiliation_badge
 from app.services.visibility import in_university_community
 from tests.conftest import ClientFactory
-from tests.factories import create_membership, create_university, create_user
+from tests.factories import arranged_by_owner, create_membership, create_university, create_user
 from tests.helpers_universities import API, create_utd, only_verification_email
 from tests.test_d2_domains import admin, evidence, reviewed_domain
 from tests.test_verification import confirm, start
@@ -190,7 +189,8 @@ async def test_a_shared_domain_verifies_the_mailbox_not_the_campus(
 ) -> None:
     staff = await admin(db)
     district = InstitutionGroup(name="Example District", kind=InstitutionGroupKind.DISTRICT)
-    db.add(district)
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add(district)
     await db.flush()
     campus = await create_university(db, domains=())
     domain = await reviewed_domain(db, staff, "district.edu")
@@ -384,7 +384,8 @@ async def test_revoking_a_domain_suspends_its_verifications_everywhere(db: Async
 async def test_revoking_an_association_suspends_only_that_institution(db: AsyncSession) -> None:
     staff = await admin(db)
     district = InstitutionGroup(name="Example District", kind=InstitutionGroupKind.DISTRICT)
-    db.add(district)
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add(district)
     await db.flush()
     north, south = await create_university(db, domains=()), await create_university(db, domains=())
     north_m, _ = await legacy(db, await create_user(db), north, "district.edu")
@@ -446,23 +447,17 @@ async def test_review_actions_are_admin_only(db: AsyncSession) -> None:
 
 
 def test_the_api_contract_is_unchanged() -> None:
-    """D2 changes no request or response: the OpenAPI document equals the frontend's snapshot
-    (apart from the development-only outbox, which the test settings enable)."""
-    from app.main import create_app
+    """The OpenAPI documents equal the frontend's snapshots: the public API (apart from the
+    development-only outbox, which the test settings enable) and, since stage C, the staff
+    service. Regenerate with ``python -m app.scripts.export_openapi``."""
+    from app.scripts.export_openapi import FRONTEND, specs
 
-    snapshot = json.loads(
-        (Path(__file__).resolve().parents[2] / "frontend" / "openapi.json").read_text()
-    )
-    current = create_app().openapi()
-    dev_paths = {path for path in current["paths"] if path.startswith("/api/v1/dev/")}
-    assert {k: v for k, v in current["paths"].items() if k not in dev_paths} == snapshot["paths"]
-    schemas, expected = current["components"]["schemas"], snapshot["components"]["schemas"]
-    assert {k: schemas[k] for k in expected} == expected
-    assert set(schemas) - set(expected) <= {
-        "OutboxEmailOut",
-        "HTTPValidationError",
-        "ValidationError",
-    }
+    for name, current in specs().items():
+        snapshot = json.loads((FRONTEND / name).read_text())
+        assert current["paths"] == snapshot["paths"], name
+        # Subset: the test settings also enable the development-only outbox's schemas.
+        schemas, expected = current["components"]["schemas"], snapshot["components"]["schemas"]
+        assert {k: schemas[k] for k in expected} == expected, name
 
 
 async def test_my_affiliations_keep_their_shape_for_a_pending_claim(

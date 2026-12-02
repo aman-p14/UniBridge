@@ -1,15 +1,14 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
+import { KeyRound } from "lucide-react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { FormError } from "@/components/shared/form-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
+import { isPasskeyCancelled, stepUpWithPasskey } from "@/lib/staff-passkeys";
 
 /** The backend's explicit "confirm it's you" signal. Nothing else opens the step-up dialog. */
 export function isStepUpRequired(error: unknown): boolean {
@@ -27,18 +26,6 @@ export class StepUpCancelledError extends Error {
 export function isStepUpCancelled(error: unknown): boolean {
   return error instanceof StepUpCancelledError;
 }
-
-/**
- * A step-up method. Today only the password exists (`POST /auth/reauth`); an external sign-in
- * provider adds its own method here (for example a re-prompt that sets the same server marker),
- * without changing the hook or any caller (D4-3).
- */
-interface StepUpMethod {
-  id: "password";
-  title: string;
-}
-
-const METHODS: StepUpMethod[] = [{ id: "password", title: "Confirm with your password" }];
 
 type Pending = { resolve: () => void; reject: (error: Error) => void };
 
@@ -80,6 +67,11 @@ export function useStepUp(): { run: <T>(op: () => Promise<T>) => Promise<T>; dia
   };
 }
 
+/**
+ * Staff step-up (security plan, stage C): a fresh check with the staff member's passkey, valid
+ * five minutes. The staff service verifies it and the database records it; a password re-check
+ * on the public service doesn't count.
+ */
 export function StepUpDialog({
   open,
   onConfirmed,
@@ -89,30 +81,24 @@ export function StepUpDialog({
   onConfirmed: () => void;
   onCancel: () => void;
 }) {
-  const id = useId();
-  // Held only in this component's state while the dialog is open; never logged or stored.
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
-  const method = METHODS[0]!;
 
   const reset = () => {
-    setPassword("");
     setError(null);
     setSubmitting(false);
   };
 
-  async function submit() {
-    if (!password || submitting) return;
+  async function confirm() {
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      await unwrap(api.POST("/api/v1/auth/reauth", { body: { password } }));
+      await stepUpWithPasskey();
       reset();
       onConfirmed();
     } catch (failure) {
-      setPassword("");
-      setError(failure);
+      setError(isPasskeyCancelled(failure) ? null : failure);
       setSubmitting(false);
     }
   }
@@ -128,50 +114,30 @@ export function StepUpDialog({
       }}
     >
       <DialogContent className="sm:max-w-md">
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Confirm it&apos;s you</DialogTitle>
-            <DialogDescription>
-              This decision changes which school email addresses UniBridge trusts. {method.title} to continue; we&apos;ll then
-              finish what you started.
-            </DialogDescription>
-          </DialogHeader>
-          <FormError message={error ? stepUpErrorMessage(error) : undefined} />
-          <Field>
-            <FieldLabel htmlFor={`${id}-password`}>Your password</FieldLabel>
-            <Input
-              id={`${id}-password`}
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              autoFocus
-            />
-          </Field>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={submitting}
-              onClick={() => {
-                reset();
-                onCancel();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!password || submitting}>
-              {submitting ? <Spinner /> : null} Confirm
-            </Button>
-          </DialogFooter>
-        </form>
+        <DialogHeader>
+          <DialogTitle>Confirm it&apos;s you</DialogTitle>
+          <DialogDescription>
+            This decision changes what UniBridge trusts. Confirm with your passkey; we&apos;ll then finish what you
+            started.
+          </DialogDescription>
+        </DialogHeader>
+        <FormError message={error ? stepUpErrorMessage(error) : undefined} />
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={submitting}
+            onClick={() => {
+              reset();
+              onCancel();
+            }}
+          >
+            Cancel
+          </Button>
+          <Button type="button" disabled={submitting} onClick={() => void confirm()} autoFocus>
+            {submitting ? <Spinner /> : <KeyRound />} Use passkey
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

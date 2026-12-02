@@ -27,16 +27,18 @@ from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError
 from app.models.directory import DirectoryImportRun, InstitutionGroup
 from app.models.university import University
 from app.scripts import visual_review_sql
-from app.services import directory_records
-from tests.factories import create_university, create_user
+from app.services import directory_records, staff_context
+from tests.factories import arranged_by_owner, create_university, create_user
 from tests.test_production_data import env
 
 SHA = "a" * 64
 
 
 async def refused(db: AsyncSession, action: Callable[[], Awaitable[Any]]) -> str:
+    """The database's own constraint, probed as the owner (stage C: the public role can't write
+    institution records at all, which test_db_privileges covers)."""
     with pytest.raises(DBAPIError) as caught:
-        async with db.begin_nested():
+        async with arranged_by_owner(db), db.begin_nested():
             await action()
             await db.flush()
     return str(caught.value.orig)
@@ -58,8 +60,8 @@ def draft(**overrides: Any) -> University:
 
 
 async def test_unitid_is_unique_and_positive(db: AsyncSession) -> None:
-    db.add(draft(ipeds_unitid=228787))
-    await db.flush()
+    async with arranged_by_owner(db):
+        db.add(draft(ipeds_unitid=228787))
 
     async def duplicate() -> None:
         db.add(draft(slug="other", ipeds_unitid=228787))
@@ -102,11 +104,12 @@ async def test_a_group_is_not_an_institution(db: AsyncSession) -> None:
     group = InstitutionGroup(
         name="Example Community College District", kind=InstitutionGroupKind.DISTRICT
     )
-    db.add(group)
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add(group)
     await db.flush()
     college = await create_university(db, domains=())
-    college.group_id = group.id
-    await db.flush()
+    async with arranged_by_owner(db):
+        college.group_id = group.id
     from sqlalchemy import func, select
 
     assert await db.scalar(select(func.count()).where(University.name == group.name)) == 0
@@ -120,8 +123,8 @@ async def test_an_official_record_is_published_only_after_source_validation(
 ) -> None:
     staff = await create_user(db, role=UserRole.ADMIN)
     record = draft(ipeds_unitid=100654, closed_on=None)
-    db.add(record)
-    await db.flush()
+    async with arranged_by_owner(db):  # a draft as an import leaves it
+        db.add(record)
     with pytest.raises(ConflictError, match="source hasn't been validated"):
         await directory_records.publish_university(db, record, staff)
     await directory_records.validate_source(db, record, staff, release="HD2024 (final)")
@@ -139,8 +142,8 @@ async def test_deployed_environments_never_publish_demo_or_unreviewed_records(
     monkeypatch.setattr(directory_records, "get_settings", lambda: env(environment))
     staff = await create_user(db, role=UserRole.ADMIN)
     record = draft(data_source=source)
-    db.add(record)
-    await db.flush()
+    async with arranged_by_owner(db):  # a draft as an import leaves it
+        db.add(record)
     await directory_records.validate_source(db, record, staff, release="HD2024 (final)")
     with pytest.raises(ConflictError, match="can't be published"):
         await directory_records.publish_university(db, record, staff)
@@ -149,8 +152,8 @@ async def test_deployed_environments_never_publish_demo_or_unreviewed_records(
 async def test_only_admins_change_the_directory(db: AsyncSession) -> None:
     moderator = await create_user(db, role=UserRole.MODERATOR)
     record = draft()
-    db.add(record)
-    await db.flush()
+    async with arranged_by_owner(db):  # a draft as an import leaves it
+        db.add(record)
     with pytest.raises(ForbiddenError):
         await directory_records.validate_source(db, record, moderator, release="HD2024")
 
@@ -201,6 +204,8 @@ async def test_every_change_keeps_what_it_replaced(db: AsyncSession) -> None:
     staff = await create_user(db, role=UserRole.ADMIN)
     uni = await create_university(db, domains=())
     run = await begin(db, staff)
+    # record_import_change runs inside staff import operations: act as that staff member.
+    await staff_context.begin(db, staff)
     with pytest.raises(BadRequestError):
         await directory_records.record_import_change(
             db,

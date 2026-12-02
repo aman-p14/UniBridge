@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "@/lib/api/client";
+import { isPasskeyCancelled, stepUpWithPasskey } from "@/lib/staff-passkeys";
 import { errorMessage } from "@/lib/api/errors";
 import { qk } from "@/lib/api/query-keys";
 import type { ReportDecisionType, StaffUserRef, UserActionType, UserRole } from "@/lib/api/types";
@@ -258,23 +260,22 @@ export function ModerationActionForm({
   );
 }
 
-/** Admins only: change a member's role after confirming their own password (server re-checks). */
+/** Admins only: change a member's role after a fresh passkey check (staff service and database
+ * both re-check). */
 export function RoleForm({ user }: { user: StaffUserRef }) {
   const id = useId();
   const queryClient = useQueryClient();
   const [role, setRole] = useState<UserRole>(user.role ?? "user");
   const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
   const change = useMutation({
     mutationFn: async () => {
-      await unwrap(api.POST("/api/v1/auth/reauth", { body: { password } }));
+      await stepUpWithPasskey();
       return unwrap(
         api.PATCH("/api/v1/admin/users/{user_id}/role", { params: { path: { user_id: user.id } }, body: { role } }),
       );
     },
     onSuccess: (updated) => {
       setOpen(false);
-      setPassword("");
       toast.success(`${updated.display_name ?? "The member"} is now ${ROLE_LABELS[updated.role ?? "user"]?.toLowerCase()}.`);
       void queryClient.invalidateQueries({ queryKey: qk.admin.all });
     },
@@ -315,7 +316,7 @@ export function RoleForm({ user }: { user: StaffUserRef }) {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (password) change.mutate();
+              change.mutate();
             }}
             className="space-y-4"
           >
@@ -323,26 +324,18 @@ export function RoleForm({ user }: { user: StaffUserRef }) {
               <DialogTitle>
                 Make {user.display_name ?? "this member"} {ROLE_LABELS[role]?.toLowerCase()}?
               </DialogTitle>
-              <DialogDescription>Confirm with your password. Role changes are recorded in the audit log.</DialogDescription>
+              <DialogDescription>Confirm with your passkey. Role changes are recorded in the audit log.</DialogDescription>
             </DialogHeader>
-            <Field>
-              <FieldLabel htmlFor={`${id}-password`}>Your password</FieldLabel>
-              <Input
-                id={`${id}-password`}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </Field>
-            <FormError message={change.isError ? errorMessage(change.error) : undefined} />
+            <FormError
+              message={change.isError && !isPasskeyCancelled(change.error) ? errorMessage(change.error) : undefined}
+            />
             <DialogFooter>
               <Button type="button" variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={change.isPending || !password}>
-                {change.isPending ? <Spinner /> : null}
-                Change role
+              <Button type="submit" disabled={change.isPending}>
+                {change.isPending ? <Spinner /> : <KeyRound />}
+                Use passkey and change role
               </Button>
             </DialogFooter>
           </form>

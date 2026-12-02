@@ -18,6 +18,7 @@ from app.models.university import Course
 from app.models.user import User
 from tests.conftest import ClientFactory
 from tests.factories import (
+    arranged_by_owner,
     create_course,
     create_interest,
     create_major,
@@ -342,7 +343,8 @@ async def test_unknown_or_inactive_university_is_rejected(
     db: AsyncSession, make_client: ClientFactory
 ) -> None:
     inactive = await create_university(db)
-    inactive.is_active = False
+    async with arranged_by_owner(db):  # directory data (stage C)
+        inactive.is_active = False
     await db.flush()
     client = await make_client(await create_user(db, onboarded=False))
     for university_id in (uuid.uuid4(), inactive.id):

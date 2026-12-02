@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -36,6 +36,7 @@ from app.services import questions as qa_service
 from tests.conftest import ClientFactory
 from tests.factories import (
     DEFAULT_PASSWORD,
+    arranged_by_owner,
     create_course,
     create_discoverable_user,
     create_membership,
@@ -186,7 +187,8 @@ async def test_ask_validates_and_persists_with_the_session_author(
         == "invalid_university"
     )
     utd_inactive = await create_university(db)
-    utd_inactive.is_active = False
+    async with arranged_by_owner(db):  # directory data (stage C)
+        utd_inactive.is_active = False
     await db.flush()
     assert (await ask(client, utd_inactive, expect=400))["error"]["code"] == "invalid_university"
     foreign_course = await create_course(db, other_university)
@@ -743,7 +745,7 @@ async def test_moderation_permissions_on_posts(
         await (await make_client(member)).post(
             f"{ADMIN}/content/question/{member_q['id']}/actions", json=body
         )
-    ).status_code == 403
+    ).status_code == 401  # stage C: no staff session
     assert (
         await mod.post(f"{ADMIN}/content/question/{uuid.uuid4()}/actions", json=body)
     ).status_code == 404
@@ -948,6 +950,8 @@ async def committed_answer(engine: AsyncEngine) -> AsyncIterator[dict[str, Any]]
         async with AsyncSession(engine) as cleanup:
             await cleanup.execute(delete(Question).where(Question.id == question.id))
             await cleanup.execute(delete(User).where(User.id.in_([u.id for u in users])))
+            # Institutions are directory data: removed as the owner (stage C).
+            await cleanup.execute(text("SET LOCAL ROLE unibridge_owner"))
             await cleanup.execute(delete(University).where(University.id == university.id))
             await cleanup.commit()
 

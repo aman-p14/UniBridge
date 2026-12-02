@@ -30,7 +30,8 @@ export const test = base.extend<{ guard: Guard }>({
   guard: [
     async ({ page }, use) => {
       // Signed-out visitors' `/auth/me` check answers 401 by design (useMe treats it as "nobody").
-      const allowed: RegExp[] = [/\/api\/v1\/auth\/me$/];
+      // Stage C: likewise the staff gate's `/staff/me` before a passkey sign-in.
+      const allowed: RegExp[] = [/\/api\/v1\/auth\/me$/, /\/api\/v1\/staff\/me$/];
       const problems: string[] = [];
       watchHydration(page);
       page.on("console", (message) => {

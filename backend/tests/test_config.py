@@ -26,6 +26,8 @@ SECURE: dict[str, Any] = {
     # Fictional test-only keys (D4e): 32 bytes of 0x01 and a 40-character secret.
     "email_encryption_keys": "v1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
     "email_suppression_keys": "v1:" + "t" * 40,
+    # The test environment sets the staff signing key; the public service must not hold it.
+    "staff_attestation_keys": None,
 }
 
 

@@ -34,8 +34,9 @@ from app.models.university import University
 from app.models.user import User
 from app.services import domains, ipeds
 from tests.conftest import ClientFactory
-from tests.factories import DEFAULT_PASSWORD, create_membership, create_university, create_user
+from tests.factories import arranged_by_owner, create_membership, create_university, create_user
 from tests.helpers_universities import API, only_verification_email
+from tests.staff import step_up as staff_step_up
 from tests.test_d2_trust import legacy
 from tests.test_d3_ipeds import FIXTURE
 from tests.test_discovery import ids
@@ -62,7 +63,8 @@ async def make_world(db: AsyncSession) -> World:
     member = await create_user(db, email="member.person@college.edu")
     university = await create_university(db, domains=())
     group = InstitutionGroup(name="Example District", kind=InstitutionGroupKind.ORGANIZATION)
-    db.add(group)
+    async with arranged_by_owner(db):  # directory data (stage C)
+        db.add(group)
     await db.flush()
     domain = await domains.discover_domain(
         db, "college.edu", source=EmailDomainSource.STAFF, university_id=university.id, actor=admin
@@ -74,10 +76,9 @@ async def make_world(db: AsyncSession) -> World:
 
 
 async def stepped_up(make_client: ClientFactory, user: User) -> httpx.AsyncClient:
+    """A staff client with a fresh passkey step-up (stage C: the real ceremony)."""
     client = await make_client(user)
-    response = await client.post(f"{API}/auth/reauth", json={"password": DEFAULT_PASSWORD})
-    assert response.status_code == 204
-    return client
+    return await staff_step_up(client, user)
 
 
 def evidence_body(world: World) -> dict[str, Any]:
@@ -181,6 +182,9 @@ async def test_every_endpoint_enforces_its_role(
     response = await client.request(method, f"{API}{fill(path, world)}", json=fill(body, world))
     if caller == "anonymous":
         assert response.status_code in (401, 403), response.text
+    elif caller == "member":
+        # Stage C: members have no staff session; the staff service answers 401.
+        assert response.status_code == 401, response.text
     elif RANK[caller] < RANK[least]:
         assert response.status_code == 403, response.text
         if least == "step-up" and caller == "admin":
@@ -396,8 +400,21 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     m15 = _migration("m15", "20261201_0015_staff_authority.py")
     assert m15.ACTOR_FUNCTION == staff_models.ACTOR_FUNCTION
     assert m15.OLD_ACTOR_FUNCTION == m11.ACTOR_FUNCTION
-    assert m15.FUNCTIONS == staff_models.FUNCTIONS
+    # Stage C's 0016 replaced two of 0015's functions and added the passkey ceremonies; it
+    # installs exactly the models' versions and restores 0015's on downgrade.
+    m16 = _migration("m16", "20261201_0016_staff_passkeys.py")
+    replaced = {m16.OLD_BEGIN_FUNCTION, m16.OLD_USER_GUARD_FUNCTION}
+    assert replaced <= set(m15.FUNCTIONS)
+    assert m16.BEGIN_FUNCTION == staff_models.STAFF_BEGIN_FUNCTION
+    assert m16.USER_GUARD_FUNCTION == staff_models.USER_GUARD_FUNCTION
+    assert [f for f in m15.FUNCTIONS if f not in replaced] == [
+        f
+        for f in staff_models.FUNCTIONS
+        if f not in (staff_models.STAFF_BEGIN_FUNCTION, staff_models.USER_GUARD_FUNCTION)
+    ]
+    assert m16.FUNCTIONS == staff_models.STAGE_C_FUNCTIONS
     assert m15.TRIGGERS == staff_models.TRIGGERS
+    assert m16.TRIGGERS == staff_models.STAGE_C_TRIGGERS
     assert m15.APPEND_ONLY_FUNCTION == safety_models.APPEND_ONLY_FUNCTION
     # D4c's 0012 replaced the domain transition function; it must restore 0011's on downgrade.
     m12 = _migration("m12", "20261128_0012_member_verification.py")
@@ -771,7 +788,8 @@ async def test_staff_search_includes_drafts_and_the_public_search_does_not(
         is_active=False,
         publication_status=PublicationStatus.DRAFT,
     )
-    db.add(draft)
+    async with arranged_by_owner(db):  # an imported draft (stage C: directory data)
+        db.add(draft)
     await db.commit()
     staff = await make_client(world.moderator)
     found = (await staff.get(f"{API}/admin/institutions", params={"q": "Draft Example"})).json()
@@ -798,4 +816,4 @@ async def test_staff_search_includes_drafts_and_the_public_search_does_not(
     assert (await member.get(f"{API}/universities", params={"q": "Draft Example"})).json()[
         "total"
     ] == 0
-    assert (await member.get(f"{API}/admin/institutions")).status_code == 403
+    assert (await member.get(f"{API}/admin/institutions")).status_code == 401  # no staff session

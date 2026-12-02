@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 
-import { apiJson, apiSend, createMember, grantRole, PASSWORD, readEmail, requestDomain } from "./support/app";
+import { apiJson, apiSend, createMember, ageStaffStepUp, grantStaff, PASSWORD, readEmail, requestDomain } from "./support/app";
 import { expect, test } from "./support/fixtures";
 
 /**
@@ -32,7 +32,7 @@ async function staffMember(browser: Browser, tag: string, name: string, role: "m
   const context = await browser.newContext();
   const page = await context.newPage();
   const member = await createMember(page, { tag, name });
-  grantRole(member.email, role);
+  await grantStaff(page, member.email, role);
   return { context, page, ...member };
 }
 
@@ -147,31 +147,25 @@ test("an administrator approves after step-up and revokes against a current impa
   await addEvidence(ad, "Student IT documentation", "The domain in general", `https://it.${domain}/email`);
   await addEvidence(ad, "Institutional confirmation", college, `ticket E2E-${id}`);
 
-  // Step-up: the first decision of a session asks for the password. Wrong password, then cancel:
-  // nothing changes. The credential never appears in the page's storage.
+  // Step-up (stage C): once the sign-in's passkey check is older than five minutes, the first
+  // decision asks for the passkey again. Cancel: nothing changes, and no password is asked for.
   guard.allow(/\/api\/v1\/admin\/email-domains\/[^/]+\/approve$/); // the 403 reauth_required that opens the dialog
-  guard.allow(/\/api\/v1\/auth\/reauth$/); // the wrong password, on purpose
+  ageStaffStepUp(admin.email);
   await ad.getByRole("button", { name: "Approve", exact: true }).click();
   await ad.getByRole("alertdialog", { name: `Approve ${domain}?` }).getByRole("button", { name: "Approve" }).click();
   const stepUp = ad.getByRole("dialog", { name: "Confirm it's you" });
   await expect(stepUp).toBeVisible();
-  await expect(stepUp.getByLabel("Your password")).toBeFocused();
-  await stepUp.getByLabel("Your password").fill("not-the-password-1");
-  await stepUp.getByRole("button", { name: "Confirm" }).click();
-  await expect(stepUp.getByRole("alert")).toBeVisible();
-  await expect(stepUp.getByLabel("Your password")).toHaveValue("");
+  await expect(stepUp.getByLabel(/password/i)).toHaveCount(0);
   await stepUp.getByRole("button", { name: "Cancel" }).click();
   await expect(stepUp).toBeHidden();
   await expect(ad.getByText("Pending review").first()).toBeVisible();
-  const stored = await ad.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
-  expect(stored).not.toContain("not-the-password-1");
+  const stored = await ad.evaluate(() => JSON.stringify({ ...sessionStorage }));
   expect(stored).not.toContain(PASSWORD);
 
-  // Then the right password: the decision is retried once and completes.
+  // Then the passkey: the decision is retried once and completes.
   await ad.getByRole("button", { name: "Approve", exact: true }).click();
   await ad.getByRole("alertdialog", { name: `Approve ${domain}?` }).getByRole("button", { name: "Approve" }).click();
-  await stepUp.getByLabel("Your password").fill(PASSWORD);
-  await stepUp.getByRole("button", { name: "Confirm" }).click();
+  await stepUp.getByRole("button", { name: "Use passkey" }).click();
   await expect(ad.getByText(`Approved ${domain}.`, { exact: false })).toBeVisible();
   await expect(ad.getByRole("heading", { name: domain, level: 2 }).locator("..")).toContainText("Approved");
 
@@ -239,7 +233,7 @@ test("an administrator approves after step-up and revokes against a current impa
 
 test("the domain list adapts from 320px to desktop and explains outages and rate limits", async ({ page, guard }) => {
   const member = await createMember(page, { tag: "domain-list", name: "Taylor Brook" });
-  grantRole(member.email, "admin");
+  await grantStaff(page, member.email, "admin");
   const id = run();
   const domain = `e2e-${id}.example.net`;
   expect((await apiSend(page, "POST", "/admin/email-domains", { domain })).status).toBe(201);
@@ -301,6 +295,7 @@ test("members can't open the staff domain screens or their API", async ({ page, 
   await page.goto("/admin/domains");
   await expect(page.getByText(ACCESS_DENIED)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Email domains" })).toHaveCount(0);
-  expect((await apiJson(page, "/admin/email-domains")).status).toBe(403);
-  expect((await apiJson(page, "/admin/institutions?q=fictional")).status).toBe(403);
+  // Stage C: a member has no staff session; the staff service answers 401.
+  expect((await apiJson(page, "/admin/email-domains")).status).toBe(401);
+  expect((await apiJson(page, "/admin/institutions?q=fictional")).status).toBe(401);
 });

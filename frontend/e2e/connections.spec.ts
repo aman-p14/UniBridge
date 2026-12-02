@@ -13,7 +13,7 @@ function watch(page: Page): string[] {
     if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
   });
   page.on("response", (r) => {
-    if (r.status() >= 400 && !/\/api\/v1\/auth\/me$/.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`);
+    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`);
   });
   return errors;
 }

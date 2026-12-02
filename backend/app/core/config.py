@@ -155,6 +155,24 @@ class Settings(BaseSettings):
     trusted_reporter_min_account_age_days: int = 7
     people_search_max_offset: int = 500
 
+    # --- Staff service (security plan, stage C) ------------------------------------------------
+    # Which service this process is: the public API (and worker) or the staff service. Staff
+    # routes exist only in the staff service, which authenticates staff with passkeys.
+    service: Literal["public", "staff"] = "public"
+    # WebAuthn relying party: the registrable domain the staff pages are served from, and the
+    # exact origins allowed (scheme://host[:port]).
+    staff_rp_id: str = "localhost"
+    staff_rp_name: str = "UniBridge staff"
+    staff_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"]
+    )
+    # "v2:<base64url, 32+ bytes>,v1:<...>": attests verified passkey checks to the database (the
+    # first signs; every listed one must also be installed in the database by the migration
+    # identity: python -m app.scripts.staff_access keys). Required by a deployed staff service.
+    staff_attestation_keys: str | None = None
+    staff_session_hours: int = 8
+    staff_csrf_header_name: str = "X-Staff-CSRF-Token"
+
     # --- Data retention (docs/architecture.md §12; app/services/retention.py) ---------------
     # Off = dry run: the worker only logs how many rows are due. Enable only after reviewing a
     # dry run (`python -m app.scripts.retention`) against the real database.
@@ -169,7 +187,7 @@ class Settings(BaseSettings):
     match_weight_journey: int = 20
     recommendations_require_verified: bool = True
 
-    @field_validator("cors_origins", "allowed_hosts", mode="before")
+    @field_validator("cors_origins", "allowed_hosts", "staff_origins", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):
@@ -197,6 +215,12 @@ class Settings(BaseSettings):
                 problems.append("EMAIL_FROM must be an address at your sending domain")
             # D4e: the delivery keys and webhook credentials are required, never derived.
             problems += _email_secret_problems(self)
+            if self.service == "staff":
+                problems += _staff_problems(self)
+            elif self.staff_attestation_keys:
+                # Stage C: the signing key that makes passkey results acceptable to the
+                # database lives only in the staff service.
+                problems.append("STAFF_ATTESTATION_KEYS belongs only to the staff service")
             if "*" in self.allowed_hosts:
                 problems.append("ALLOWED_HOSTS must list the API hostnames in production")
             if not self.proxy_shared_secret or len(self.proxy_shared_secret) < 32:
@@ -252,6 +276,14 @@ class Settings(BaseSettings):
         return "__Host-ub_csrf" if self.secure_cookies else "ub_csrf"
 
     @property
+    def staff_session_cookie_name(self) -> str:
+        return "__Host-ub_staff" if self.secure_cookies else "ub_staff"
+
+    @property
+    def staff_csrf_cookie_name(self) -> str:
+        return "__Host-ub_staff_csrf" if self.secure_cookies else "ub_staff_csrf"
+
+    @property
     def retain_sent_email_bodies(self) -> bool:
         if self.is_deployed:
             return False
@@ -274,6 +306,27 @@ def get_settings() -> Settings:
     if os.environ.get("ENVIRONMENT") == Environment.TEST.value:
         return Settings(_env_file=None)
     return Settings()
+
+
+def _staff_problems(settings: Settings) -> list[str]:
+    """A deployed staff service (stage C). Messages name the setting, never its value."""
+    from app.services.staff_auth import parse_attestation_keys
+
+    problems: list[str] = []
+    try:
+        if not parse_attestation_keys(settings.staff_attestation_keys):
+            problems.append("STAFF_ATTESTATION_KEYS is required by the staff service")
+    except ValueError as exc:
+        problems.append(f"STAFF_ATTESTATION_KEYS is malformed: {exc}")
+    if not settings.staff_origins or any(
+        not origin.startswith("https://") for origin in settings.staff_origins
+    ):
+        problems.append("STAFF_ORIGINS must list the https:// origins of the staff pages")
+    if settings.staff_rp_id in ("localhost", "") or "/" in settings.staff_rp_id:
+        problems.append("STAFF_RP_ID must be the staff pages' registrable domain")
+    if settings.database_role is not None:
+        problems.append("DATABASE_ROLE is for shared-login development only")
+    return problems
 
 
 def _email_secret_problems(settings: Settings) -> list[str]:

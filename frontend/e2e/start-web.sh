@@ -13,7 +13,9 @@ if [[ "${E2E_SKIP_BUILD:-0}" != "1" ]]; then
   npx next build
 fi
 
-API_PROXY_TARGET="http://127.0.0.1:9" API_INTERNAL_URL="http://127.0.0.1:9" \
+STAFF_API="http://localhost:${E2E_STAFF_API_PORT:-8003}"
+
+API_PROXY_TARGET="http://127.0.0.1:9" STAFF_API_PROXY_TARGET="http://127.0.0.1:9" API_INTERNAL_URL="http://127.0.0.1:9" \
   npx next start --port "$((WEB_PORT + 1))" &
 
-API_PROXY_TARGET="$API" API_INTERNAL_URL="$API" exec npx next start --port "$WEB_PORT"
+API_PROXY_TARGET="$API" STAFF_API_PROXY_TARGET="$STAFF_API" API_INTERNAL_URL="$API" exec npx next start --port "$WEB_PORT"

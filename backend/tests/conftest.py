@@ -42,6 +42,10 @@ os.environ.update(
         "CORS_ORIGINS": "http://localhost:3000",
         # Security plan, stage A: the suite runs with the public runtime role's privileges.
         "DATABASE_ROLE": "unibridge_app",
+        # Stage C: fictional, test-only staff passkey settings.
+        "STAFF_ATTESTATION_KEYS": "v1:dGVzdC1vbmx5LXN0YWZmLWF0dGVzdGF0aW9uLWtleTAx",
+        "STAFF_RP_ID": "localhost",
+        "STAFF_ORIGINS": "http://localhost:3000",
     }
 )
 
@@ -62,11 +66,13 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 import app.models  # noqa: E402
 from app.core import rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
+from app.core.enums import UserRole  # noqa: E402
 from app.db import privileges  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db, has_uncommitted_writes  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.services.sessions import create_session  # noqa: E402
+from app.services.staff_auth import install_attestation_keys  # noqa: E402
 from tests.db_roles import DATABASE_SQL, ensure_test_roles, split_sql  # noqa: E402
 
 TEST_DATABASE_URL = _TEST_DB_URL
@@ -98,6 +104,7 @@ async def build_schema(target: AsyncEngine) -> None:
         for statement in split_sql(DATABASE_SQL):
             await conn.exec_driver_sql(statement)
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
         await conn.execute(text("SET LOCAL ROLE unibridge_owner"))
         await conn.run_sync(Base.metadata.create_all)
         tables = list(
@@ -115,6 +122,9 @@ async def build_schema(target: AsyncEngine) -> None:
                 "ON CONFLICT (id) DO UPDATE SET deployed = false"
             )
         )
+        # Stage C: the staff service's attestation key, installed as the migration identity
+        # installs it (the test settings hold the same key).
+        await install_attestation_keys(conn)
 
 
 @pytest.fixture(scope="session")
@@ -152,7 +162,13 @@ def _session(conn: AsyncConnection) -> AsyncSession:
 def _rate_limits_in_test_transaction(connection: AsyncConnection) -> Iterator[None]:
     """Rate-limit counters commit in their own session; in tests bind it to the per-test
     transaction (as a SAVEPOINT) so counters roll back with everything else."""
-    rate_limit.session_factory = lambda: _session(connection)
+
+    def counter_session() -> AsyncSession:
+        session = _session(connection)
+        session.sync_session.info["keep_role"] = True  # don't reset the request's role
+        return session
+
+    rate_limit.session_factory = counter_session
     try:
         yield
     finally:
@@ -190,8 +206,48 @@ async def app(connection: AsyncConnection) -> AsyncIterator[FastAPI]:
 
 
 @pytest.fixture
-async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE_URL) as c:
+async def staff_app(connection: AsyncConnection) -> AsyncIterator[FastAPI]:
+    """The staff service (stage C), on the same test transaction."""
+    from app.staff_main import create_staff_app
+
+    staff = create_staff_app()
+
+    async def override_get_db() -> AsyncIterator[AsyncSession]:
+        async with _session(connection) as session:
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
+            assert not has_uncommitted_writes(session), "route wrote without db.commit()"
+        # In production the staff service has its own connections; here it shares the test's,
+        # so hand it back as the public runtime role.
+        await connection.execute(text("SET LOCAL ROLE unibridge_app"))
+
+    staff.dependency_overrides[get_db] = override_get_db
+    yield staff
+
+
+STAFF_PREFIXES = ("/api/v1/admin", "/api/v1/staff")
+
+
+class RoutingTransport(httpx.AsyncBaseTransport):
+    """Like the Next.js proxy: staff paths go to the staff service, everything else to the
+    public API. (Cookie isolation is tested separately against the proxy rules.)"""
+
+    def __init__(self, public: FastAPI, staff: FastAPI) -> None:
+        self.public = httpx.ASGITransport(app=public)
+        self.staff = httpx.ASGITransport(app=staff)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        target = self.staff if request.url.path.startswith(STAFF_PREFIXES) else self.public
+        return await target.handle_async_request(request)
+
+
+@pytest.fixture
+async def client(app: FastAPI, staff_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = RoutingTransport(app, staff_app)
+    async with httpx.AsyncClient(transport=transport, base_url=BASE_URL) as c:
         yield c
 
 
@@ -199,19 +255,27 @@ ClientFactory = Callable[..., Awaitable[httpx.AsyncClient]]
 
 
 @pytest.fixture
-async def make_client(app: FastAPI, db: AsyncSession) -> AsyncIterator[ClientFactory]:
-    """``await make_client(user)``: client signed in as ``user``; no argument: anonymous."""
+async def make_client(
+    app: FastAPI, staff_app: FastAPI, db: AsyncSession
+) -> AsyncIterator[ClientFactory]:
+    """``await make_client(user)``: client signed in as ``user``; no argument: anonymous. A staff
+    member also gets a staff session (a software passkey, enrolled; no step-up yet: use
+    ``tests.staff.step_up``)."""
     settings = get_settings()
     created: list[httpx.AsyncClient] = []
 
-    async def _make(user: User | None = None) -> httpx.AsyncClient:
-        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE_URL)
+    async def _make(user: User | None = None, *, staff_session: bool = True) -> httpx.AsyncClient:
+        c = httpx.AsyncClient(transport=RoutingTransport(app, staff_app), base_url=BASE_URL)
         if user is not None:
             issued = await create_session(db, user, "pytest")
             await db.commit()
             c.cookies.set(settings.session_cookie_name, issued.token)
             c.cookies.set(settings.csrf_cookie_name, issued.session.csrf_token)
             c.headers[settings.csrf_header_name] = issued.session.csrf_token
+            if staff_session and user.role in (UserRole.ADMIN, UserRole.MODERATOR):
+                from tests.staff import open_staff_session
+
+                await open_staff_session(db, c, user)
         created.append(c)
         return c
 

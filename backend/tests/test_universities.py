@@ -24,6 +24,7 @@ from app.models.saved import SavedUniversity
 from app.models.university import University
 from tests.factories import (
     add_courses,
+    arranged_by_owner,
     create_course,
     create_discoverable_user,
     create_major,
@@ -111,7 +112,8 @@ async def test_inactive_universities_are_not_listed(
 ) -> None:
     await create_utd(db)
     hidden = await create_university(db, name="Dormant Dallas University")
-    hidden.is_active = False
+    async with arranged_by_owner(db):  # withdrawn by an administrator
+        hidden.is_active = False
     await db.commit()
 
     assert names(await search(client, q="dallas")) == [UTD_NAME]
@@ -413,7 +415,8 @@ async def test_save_and_unsave_are_idempotent(db: AsyncSession, make_client: Cli
     uni = await create_utd(db)
     later_inactive = await create_university(db, name="Fading University")
     inactive = await create_university(db, name="Closed University")
-    inactive.is_active = False
+    async with arranged_by_owner(db):  # withdrawn by an administrator
+        inactive.is_active = False
     user = await create_user(db)
     client = await make_client(user)
 
@@ -422,7 +425,8 @@ async def test_save_and_unsave_are_idempotent(db: AsyncSession, make_client: Cli
     assert (await client.post(f"{API}/universities/{later_inactive.id}/save")).status_code == 204
     assert await saved_count(db, user.id) == 2
 
-    later_inactive.is_active = False
+    async with arranged_by_owner(db):  # withdrawn by an administrator
+        later_inactive.is_active = False
     await db.commit()
     response = await client.get(f"{API}/saved/universities")
     assert response.status_code == 200

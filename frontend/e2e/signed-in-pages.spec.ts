@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { apiJson, apiSend, createMember, grantRole, UT_DALLAS } from "./support/app";
+import { apiJson, apiSend, createMember, grantRole, grantStaff, UT_DALLAS } from "./support/app";
 import { expect, test } from "./support/fixtures";
 
 /** Interactive elements without an accessible name (simplified accessible-name computation). */
@@ -101,7 +101,7 @@ test("every signed-in page loads cleanly at desktop, tablet and phone widths", a
 test("staff pages load cleanly at desktop, tablet and phone widths", async ({ page }) => {
   test.setTimeout(180_000);
   const { email } = await createMember(page, { tag: "staffsweep", goal: /Already attending university/, universities: [UT_DALLAS] });
-  grantRole(email, "moderator");
+  await grantStaff(page, email, "moderator");
   // Something to look at: a report about a demo student (filed by this disposable account).
   const search = await apiJson<{ items: { user: { id: string; display_name: string } }[] }>(page, "/students/search?q=Jordan");
   const jordan = search.body.items.find((c) => c.user.display_name === "Jordan (Demo)");
