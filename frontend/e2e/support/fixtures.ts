@@ -26,6 +26,13 @@ const FIREFOX_ADVISORIES = [
   "preloaded with link preload was not used within a few seconds",
 ];
 
+/**
+ * WebKit reports a route prefetch cancelled by navigation (Next.js `?_rsc=` requests) as an
+ * uncaught "... due to access control checks". Nothing failed: a prefetch that really fails still
+ * fails the test through the HTTP response check below.
+ */
+const WEBKIT_CANCELLED_PREFETCH = /_rsc=\S* due to access control checks/;
+
 export const test = base.extend<{ guard: Guard }>({
   guard: [
     async ({ page }, use) => {
@@ -42,7 +49,10 @@ export const test = base.extend<{ guard: Guard }>({
         if (FIREFOX_ADVISORIES.some((advisory) => text.includes(advisory))) return;
         problems.push(withUrl(page, `console.${message.type()}: ${text.slice(0, 300)}`));
       });
-      page.on("pageerror", (error) => problems.push(withUrl(page, `uncaught: ${error.message.slice(0, 300)}`)));
+      page.on("pageerror", (error) => {
+        if (WEBKIT_CANCELLED_PREFETCH.test(error.message)) return;
+        problems.push(withUrl(page, `uncaught: ${error.message.slice(0, 300)}`));
+      });
       page.on("response", (response) => {
         const url = response.url();
         if (response.status() >= 400 && !allowed.some((pattern) => pattern.test(url))) {

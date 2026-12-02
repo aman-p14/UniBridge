@@ -66,6 +66,16 @@ function installSoftPasskey() {
   const clientData = (type: string, challenge: ArrayBuffer | ArrayBufferView) =>
     enc.encode(JSON.stringify({ type, challenge: b64u(bytes(challenge)), origin: location.origin, crossOrigin: false }));
 
+  // Linux WebKit (Playwright's) ships without WebAuthn: provide the objects the library checks.
+  if (!navigator.credentials) {
+    Object.defineProperty(navigator, "credentials", { value: {}, configurable: true });
+  }
+  if (typeof window.PublicKeyCredential !== "function") {
+    const stub = function PublicKeyCredential() {} as unknown as Record<string, unknown>;
+    stub.isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+    stub.isConditionalMediationAvailable = async () => false;
+    Object.defineProperty(window, "PublicKeyCredential", { value: stub, configurable: true });
+  }
   const credentials = navigator.credentials as CredentialsContainer & Record<string, unknown>;
   credentials.create = async (options?: CredentialCreationOptions) => {
     const publicKey = options!.publicKey!;

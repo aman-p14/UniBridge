@@ -307,7 +307,8 @@ test("Journey D: a reported answer is hidden by a moderator, disappears publicly
   await moderator.page.getByRole("textbox", { name: "Reason (staff only)" }).fill("Restored; no further action");
   await moderator.page.getByRole("button", { name: "Review decision" }).click();
   await moderator.page.getByRole("alertdialog").getByRole("button", { name: "Resolve" }).click();
-  await expect(moderator.page.getByText("Restored; no further action")).toBeVisible();
+  // The reason shows in the decision summary and in the report's history.
+  await expect(moderator.page.getByText("Restored; no further action").first()).toBeVisible();
 
   // Both steps are in the append-only audit log (admins only), attributed to the moderator.
   const admin = await member(browser, "qa-admin", "Ada QA");
