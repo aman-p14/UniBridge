@@ -143,6 +143,23 @@ async def add_domain(
     """A domain and its association with ``university`` (both approved by default). Test domains
     are marked ``demo_seed`` fixtures: the database lets only those be approved without evidence.
     Reuses a live record of the same name, so a shared domain can serve several institutions."""
+    async with arranged_by_owner(db):  # stage D3: members only propose domains and links
+        return await _add_domain(
+            db, university, domain, allow_subdomains, status, association, scope, group_id, source
+        )
+
+
+async def _add_domain(
+    db: AsyncSession,
+    university: University,
+    domain: str,
+    allow_subdomains: bool,
+    status: EmailDomainStatus,
+    association: DomainAssociationStatus,
+    scope: DomainAssociationScope,
+    group_id: Any,
+    source: EmailDomainSource,
+) -> EmailDomain:
     now = datetime.now(UTC)
     record = await db.scalar(
         select(EmailDomain).where(

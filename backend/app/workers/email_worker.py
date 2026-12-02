@@ -6,6 +6,10 @@ Run standalone (recommended in production):
 
 or in-process with the API (development default, ``RUN_EMAIL_WORKER=true``).
 
+Delivery runs as the mailer role (security plan, stage D1: ``MAILER_DATABASE_URL``), the only
+role that receives a verification code, and only for the address it was issued to; the worker
+fills it into the queued email just before sending. Maintenance runs as the public role.
+
 Delivery is at-least-once: rows are claimed with ``FOR UPDATE SKIP LOCKED`` and a lease
 (``locked_until``). A crashed worker's rows are reclaimed when the lease expires. Any number of
 workers can run in parallel.
@@ -18,19 +22,22 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import envelope
 from app.core.config import get_settings
 from app.core.enums import EmailStatus, SuppressionReason
+from app.core.exceptions import AppError
 from app.core.logging import configure_logging
-from app.db.session import get_sessionmaker
+from app.db.session import get_mailer_sessionmaker, get_sessionmaker
 from app.models.notification import EmailOutbox
 from app.models.ops import RateLimitBucket
 from app.models.user import AuthToken, UserSession
 from app.services import email as email_service
 from app.services import email_delivery, email_suppression, email_transport
+from app.services.identity import normalize_institutional_email
 
 logger = logging.getLogger("app.email_worker")
 
@@ -62,7 +69,7 @@ async def _deliver(email: email_transport.OutgoingEmail) -> None:
 
 async def claim_batch() -> list[uuid.UUID]:
     """Claim due rows (pending, or 'sending' whose lease expired) and return their ids."""
-    async with get_sessionmaker()() as db:
+    async with get_mailer_sessionmaker()() as db:
         due = (
             select(EmailOutbox.id)
             .where(
@@ -114,7 +121,7 @@ async def _finish(row: EmailOutbox, status: EmailStatus, failure_class: str | No
 async def process_row(email_id: uuid.UUID) -> None:
     """Deliver one claimed row. The row stays locked while it's sent, so another worker can't
     reclaim it mid-send (its claim skips locked rows); delivery stays at-least-once."""
-    async with get_sessionmaker()() as db:
+    async with get_mailer_sessionmaker()() as db:
         row = await db.get(EmailOutbox, email_id, with_for_update={"skip_locked": True})
         if row is None or row.status is not EmailStatus.SENDING:
             return
@@ -152,6 +159,15 @@ async def deliver_row(db: AsyncSession, row: EmailOutbox) -> None:
     if await email_suppression.is_suppressed(db, address, now):
         await _finish(row, EmailStatus.SUPPRESSED, "recipient_suppressed")
         return
+    if row.verification_request_id is not None:
+        released = await release_proof(db, row.verification_request_id, address)
+        if released is None:
+            await _finish(row, EmailStatus.CANCELLED, "verification_refused")
+            return
+        subject, body_text, body_html = (
+            _fill(value, *released) for value in (subject, body_text, body_html)
+        )
+        subject, body_text = subject or "", body_text or ""
     message = email_transport.OutgoingEmail(
         outbox_id=str(row.id),
         attempt=row.attempts,
@@ -169,6 +185,11 @@ async def deliver_row(db: AsyncSession, row: EmailOutbox) -> None:
     if result.outcome is email_transport.Outcome.SENT:
         row.last_error = None
         await _finish(row, EmailStatus.SENT, None)
+        if row.verification_request_id is not None and row.body_text is not None:
+            # Local development keeps sent bodies (the dev outbox); refused when deployed.
+            row.subject = email_service.seal_field(row.id, "subject", subject)
+            row.body_text = email_service.seal_field(row.id, "body_text", body_text)
+            row.body_html = email_service.seal_field(row.id, "body_html", body_html)
     elif result.outcome is email_transport.Outcome.PERMANENT:
         row.last_error = result.summary
         logger.error("email_failed", extra={"email_id": str(row.id), "reason": result.summary})
@@ -196,6 +217,37 @@ async def deliver_row(db: AsyncSession, row: EmailOutbox) -> None:
             row.locked_until = None
 
 
+async def release_proof(
+    db: AsyncSession, request_id: uuid.UUID, address: str
+) -> tuple[str, str] | None:
+    """The code and link token, released by the database only for the address the request was
+    issued to (and only to the mailer role). None if it refuses."""
+    try:
+        identity = normalize_institutional_email(address).identity_hash
+        async with db.begin_nested():
+            row = (
+                await db.execute(
+                    text(
+                        "SELECT code, token FROM unibridge_verification_release("
+                        ":request, :recipient, :identity)"
+                    ),
+                    {"request": request_id, "recipient": address, "identity": identity},
+                )
+            ).one()
+    except (DBAPIError, AppError):
+        logger.error("verification_release_refused", extra={"verification_id": str(request_id)})
+        return None
+    return row.code, row.token
+
+
+def _fill(value: str | None, code: str, token: str) -> str | None:
+    if value is None:
+        return None
+    return value.replace(email_service.VERIFICATION_CODE_SLOT, code).replace(
+        email_service.VERIFICATION_TOKEN_SLOT, token
+    )
+
+
 async def process_batch() -> int:
     """Claim and deliver one batch. Returns the number of rows processed."""
     ids = await claim_batch()
@@ -218,6 +270,8 @@ async def run_maintenance() -> None:
             )
         )
         await db.execute(delete(AuthToken).where(AuthToken.expires_at < now - timedelta(days=1)))
+        # Stage D1: attempt counters of verifications that can no longer be redeemed.
+        await db.execute(text("SELECT unibridge_verification_sweep()"))
         await db.execute(
             delete(EmailOutbox).where(
                 EmailOutbox.status.in_(FINAL_STATES),

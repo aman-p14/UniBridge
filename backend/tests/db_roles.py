@@ -20,7 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
 ROLES_SQL = (Path(__file__).resolve().parents[1] / "db" / "roles.sql").read_text()
 DATABASE_SQL = (Path(__file__).resolve().parents[1] / "db" / "database.sql").read_text()
-RUNTIME_ROLES = ("unibridge_app", "unibridge_staff", "unibridge_maintenance", "unibridge_migrator")
+RUNTIME_ROLES = (
+    "unibridge_app",
+    "unibridge_staff",
+    "unibridge_mailer",
+    "unibridge_maintenance",
+    "unibridge_migrator",
+)
 ALL_ROLES = ("unibridge_owner", *RUNTIME_ROLES)
 TEST_PASSWORD = "{role}-local-test-only"
 

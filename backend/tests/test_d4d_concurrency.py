@@ -41,7 +41,7 @@ class World:
     university_id: uuid.UUID
     domain_id: uuid.UUID
     membership_id: uuid.UUID
-    pending: verification.PendingVerification
+    proof: verification.Proof
 
 
 def session(engine: AsyncEngine) -> AsyncSession:
@@ -85,9 +85,18 @@ async def make_world(engine: AsyncEngine, tag: str) -> World:
             select(VerificationRequest).where(VerificationRequest.membership_id == membership.id)
         )
         assert request is not None
-        pending = verification._pending(request)
+        # Stage D1: the code the member received (derived from the owner-only proof).
+        await db.execute(text("SET LOCAL ROLE unibridge_owner"))
+        code = await db.scalar(
+            text(
+                "SELECT unibridge_verification_code(secret) FROM verification_proofs "
+                "WHERE request_id = :r"
+            ),
+            {"r": request.id},
+        )
+        proof = verification.Proof(verification_id=request.id, code=code)
         await db.commit()
-        return World(admin, member, uni.id, domain.id, membership.id, pending)
+        return World(admin, member, uni.id, domain.id, membership.id, proof)
 
 
 async def wait_until_blocked(engine: AsyncEngine) -> bool:
@@ -144,7 +153,7 @@ async def membership_state(
 
 
 def confirm(world: World) -> Step:
-    return lambda db: verification.complete_verification(db, world.member, world.pending)
+    return lambda db: verification.complete_verification(db, world.member, world.proof)
 
 
 def pause(world: World) -> Step:
@@ -265,7 +274,7 @@ async def restorable(engine: AsyncEngine, tag: str) -> tuple[World, uuid.UUID, u
     """A trusted claim, its domain revoked (claim suspended), then reconsidered and approved."""
     world = await make_world(engine, tag)
     async with session(engine) as db:
-        await verification.complete_verification(db, world.member, world.pending)
+        await verification.complete_verification(db, world.member, world.proof)
         await db.commit()
         domain = await db.get(EmailDomain, world.domain_id)
         assert domain is not None

@@ -27,6 +27,7 @@ from app.models import domains as domain_models
 from app.models import membership as membership_models
 from app.models import safety as safety_models
 from app.models import staff as staff_models
+from app.models import verification_proof as proof_models
 from app.models.directory import InstitutionGroup
 from app.models.domains import DomainRequest, EmailDomain, EmailDomainEvent
 from app.models.safety import AuditLog
@@ -264,8 +265,17 @@ async def test_evidence_with_an_address_or_for_another_domain_is_refused(
 
 
 async def refused(db: AsyncSession, sql: str, params: dict[str, Any], role: str | None) -> str:
+    """The trigger's refusal, for the staff credential without a session. (The public role is
+    refused before any trigger runs: stage D3 leaves it INSERT only on domains and links.)"""
+    with pytest.raises(DBAPIError):
+        async with db.begin_nested():
+            await db.execute(text(sql), params)
     with pytest.raises(DBAPIError) as caught:
         async with db.begin_nested():
+            # No session: forget the staff contexts this test's setup opened.
+            await db.execute(text("SET LOCAL ROLE unibridge_owner"))
+            await db.execute(text("DELETE FROM staff_action_contexts"))
+            await db.execute(text("SET LOCAL ROLE unibridge_staff"))
             if role is not None:
                 await db.execute(
                     text("SELECT set_config('unibridge.actor_role', :r, true)"), {"r": role}
@@ -290,7 +300,8 @@ async def test_the_database_refuses_trust_decisions_without_an_admin_acting_role
     )
     actual_role = role
     if role == "seed-on-deployed":
-        await db.execute(text("SET LOCAL unibridge.deployed = 'on'"))
+        async with arranged_by_owner(db):  # stage D2: the owner-written marker
+            await db.execute(text("UPDATE unibridge_deployment SET deployed = true"))
         actual_role = "seed"
     message = await refused(
         db,
@@ -348,7 +359,9 @@ async def test_new_history_records_start_trusted_by_code_flow_or_pending(db: Asy
         {"id": world.record_id},
         "admin",
     )
-    assert "starts trusted (code flow) or pending" in message
+    # Stage D1: at runtime only a redeemed code-flow verification can be recorded at all (the
+    # staff credential, without a session, is stopped even earlier by actor binding).
+    assert "authenticated staff actor" in message or "only a redeemed" in message
 
 
 async def test_subdomain_policy_is_fixed_outside_review(
@@ -407,26 +420,52 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     assert replaced <= set(m15.FUNCTIONS)
     assert m16.BEGIN_FUNCTION == staff_models.STAFF_BEGIN_FUNCTION
     assert m16.USER_GUARD_FUNCTION == staff_models.USER_GUARD_FUNCTION
-    assert [f for f in m15.FUNCTIONS if f not in replaced] == [
+    current = (
+        staff_models.STAFF_BEGIN_FUNCTION,
+        staff_models.USER_GUARD_FUNCTION,
+        staff_models.MEMBERSHIP_TRUST_FUNCTION,
+    )
+    m17_replaced = _migration("m17r", "20261202_0017_protected_verification.py")
+    assert [
         f
-        for f in staff_models.FUNCTIONS
-        if f not in (staff_models.STAFF_BEGIN_FUNCTION, staff_models.USER_GUARD_FUNCTION)
+        for f in m15.FUNCTIONS
+        if f not in replaced and f != m17_replaced.OLD_MEMBERSHIP_TRUST_FUNCTION
+    ] == [f for f in staff_models.FUNCTIONS if f not in current]
+    # Stage D's 0017 replaced 0015's membership trust check (and its trigger) and 0016's
+    # university guard; it installs the models' versions and restores the old ones on downgrade.
+    m17 = _migration("m17", "20261202_0017_protected_verification.py")
+    stage_c = [f for f in m16.FUNCTIONS if f != m17.OLD_UNIVERSITY_GUARD_FUNCTION]
+    assert m17.OLD_UNIVERSITY_GUARD_FUNCTION in m16.FUNCTIONS
+    assert stage_c == [
+        f for f in staff_models.STAGE_C_FUNCTIONS if f != staff_models.UNIVERSITY_GUARD_FUNCTION
     ]
-    assert m16.FUNCTIONS == staff_models.STAGE_C_FUNCTIONS
-    assert m15.TRIGGERS == staff_models.TRIGGERS
+    assert m17.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
+    assert m17.OLD_MEMBERSHIP_TRUST_FUNCTION in m15.FUNCTIONS
+    assert m17.MEMBERSHIP_TRUST_FUNCTION == staff_models.MEMBERSHIP_TRUST_FUNCTION
+    assert m17.OLD_MEMBERSHIP_TRUST_TRIGGER in m15.TRIGGERS
+    assert m17.MEMBERSHIP_TRUST_TRIGGER in staff_models.TRIGGERS
+    assert [t for t in m15.TRIGGERS if t != m17.OLD_MEMBERSHIP_TRUST_TRIGGER] == [
+        t for t in staff_models.TRIGGERS if t != m17.MEMBERSHIP_TRUST_TRIGGER
+    ]
     assert m16.TRIGGERS == staff_models.STAGE_C_TRIGGERS
+    assert (*staff_models.STAGE_D_FUNCTIONS, *proof_models.FUNCTIONS) == m17.FUNCTIONS
+    assert (*staff_models.STAGE_D_TRIGGERS, *proof_models.TRIGGERS) == m17.TRIGGERS
     assert m15.APPEND_ONLY_FUNCTION == safety_models.APPEND_ONLY_FUNCTION
     # D4c's 0012 replaced the domain transition function; it must restore 0011's on downgrade.
+    # Stage D's 0017 replaced it again (and 0011's association check): the deployment marker.
     m12 = _migration("m12", "20261128_0012_member_verification.py")
-    assert m12.DOMAIN_TRANSITION_0012 == domain_models.DOMAIN_TRANSITION_FUNCTION
     assert m12.DOMAIN_TRANSITION_0011 == m11.DOMAIN_TRANSITION_0011
-    assert m11.ASSOCIATION_CHECK_0011 == domain_models.ASSOCIATION_CHECK_FUNCTION
+    assert m17.OLD_DOMAIN_TRANSITION_FUNCTION == m12.DOMAIN_TRANSITION_0012
+    assert m17.DOMAIN_TRANSITION_FUNCTION == domain_models.DOMAIN_TRANSITION_FUNCTION
+    assert m17.OLD_ASSOCIATION_CHECK_FUNCTION == m11.ASSOCIATION_CHECK_0011
+    assert m17.ASSOCIATION_CHECK_FUNCTION == domain_models.ASSOCIATION_CHECK_FUNCTION
     # D4d's 0013 replaced the verification state function; it must restore 0011's on downgrade.
     m13 = _migration("m13", "20261129_0013_verification_lifecycle.py")
     assert m13.VERIFICATION_STATE_0013 == membership_models.VERIFICATION_STATE_FUNCTION
     assert m13.VERIFICATION_STATE_0011 == m11.VERIFICATION_STATE_FUNCTION
     assert m13.MEMBERSHIP_CLOCK_FUNCTION == membership_models.MEMBERSHIP_CLOCK_FUNCTION
-    assert m13.TEST_CLOCK_FUNCTION == membership_models.TEST_CLOCK_FUNCTION
+    assert m17.OLD_TEST_CLOCK_FUNCTION == m13.TEST_CLOCK_FUNCTION
+    assert m17.TEST_CLOCK_FUNCTION == membership_models.TEST_CLOCK_FUNCTION
 
 
 # --- Lifecycle through the API, audit and request ids ------------------------------------------

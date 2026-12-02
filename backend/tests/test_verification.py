@@ -22,10 +22,17 @@ from app.models.user import User
 from app.services import staff_context
 from app.services.email import mask_email
 from app.services.identity import normalize_institutional_email
-from tests.factories import create_membership, create_university, create_user, set_status
+from tests.factories import (
+    arranged_by_owner,
+    create_membership,
+    create_university,
+    create_user,
+    set_status,
+)
 from tests.helpers_universities import (
     API,
     ClientFactory,
+    attempts_used,
     create_utd,
     only_verification_email,
     reload_membership,
@@ -91,7 +98,8 @@ async def test_code_verification_success(db: AsyncSession, make_client: ClientFa
     _, code = await only_verification_email(db, "netid123@utdallas.edu")
     pending = await request_row(db, started["verification_id"])
     assert pending.email_domain == "utdallas.edu"
-    assert pending.code_hash != code and len(pending.token_hash) == 64
+    # Stage D1: nothing the public role can read holds the code, token or attempts.
+    assert not {"code_hash", "token_hash", "attempts"} & set(VerificationRequest.__table__.c.keys())
 
     response = await confirm(client, verification_id=started["verification_id"], code=code)
     assert response.status_code == 200, response.text
@@ -108,7 +116,8 @@ async def test_code_verification_success(db: AsyncSession, make_client: ClientFa
         normalize_institutional_email("netid123@utdallas.edu").identity_hash
     )
     pending = await request_row(db, started["verification_id"])
-    assert pending.verified_at is not None and pending.attempts == 1
+    assert pending.verified_at is not None
+    assert await attempts_used(db, started["verification_id"]) is None  # counter removed
 
     notification = await db.scalar(select(Notification).where(Notification.user_id == user.id))
     assert notification is not None
@@ -216,13 +225,13 @@ async def test_wrong_codes_count_and_exhaust_attempts(
         error = response.json()["error"]
         assert error["code"] == "invalid_code"
         assert error["details"] == {"attempts_remaining": 5 - attempt}
-        # The attempt was committed even though the request failed.
-        assert (await request_row(db, verification_id)).attempts == attempt
+        # The attempt counts even though the request failed (and was rolled back).
+        assert await attempts_used(db, verification_id) == attempt
 
     response = await confirm(client, verification_id=verification_id, code=code)
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "too_many_attempts"
-    assert (await request_row(db, verification_id)).attempts == 5
+    assert await attempts_used(db, verification_id) == 6  # refused, still counted
     row = await reload_membership(db, membership.id)
     assert row is not None and row.verified_at is None
 
@@ -257,7 +266,7 @@ async def test_another_users_verification_is_not_found(
     response = await confirm(intruder, verification_id=started["verification_id"], code=code)
     assert response.status_code == 404
     assert (await confirm(intruder, token=token)).status_code == 404
-    assert (await request_row(db, started["verification_id"])).attempts == 0
+    assert await attempts_used(db, started["verification_id"]) == 0
     # Still usable by its owner.
     response = await confirm(owner, verification_id=started["verification_id"], code=code)
     assert response.status_code == 200
@@ -293,11 +302,12 @@ async def test_expired_requests_are_rejected(db: AsyncSession, make_client: Clie
     _, membership, client = await member(db, make_client, utd)
     started = (await start(client, membership, "late@utdallas.edu")).json()
     token, code = await only_verification_email(db, "late@utdallas.edu")
-    await db.execute(
-        update(VerificationRequest)
-        .where(VerificationRequest.id == uuid.UUID(started["verification_id"]))
-        .values(expires_at=datetime.now(UTC) - timedelta(days=1))
-    )
+    async with arranged_by_owner(db):  # requests are read-only to the public role
+        await db.execute(
+            update(VerificationRequest)
+            .where(VerificationRequest.id == uuid.UUID(started["verification_id"]))
+            .values(expires_at=datetime.now(UTC) - timedelta(days=1))
+        )
     await db.commit()
 
     response = await confirm(client, verification_id=started["verification_id"], code=code)

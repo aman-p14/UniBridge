@@ -251,8 +251,9 @@ async def legacy(
         state_reason=VerificationStateReason.LEGACY_UNREVIEWED,
         source=VerificationRecordSource.LEGACY_BACKFILL,
     )
-    db.add(record)
-    await db.flush()
+    async with arranged_by_owner(db):  # a migration's backfill (stage D1: owner-only)
+        db.add(record)
+        await db.flush()
     membership.verified_at = verified_at
     membership.verification_expires_at = expires_at
     membership.verification_method = VerificationMethod.INSTITUTIONAL_EMAIL

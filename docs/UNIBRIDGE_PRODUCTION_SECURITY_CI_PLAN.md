@@ -239,7 +239,7 @@ Stages, with a review after A and B:
   adversarial suite.
 - **E.** CI, rotation, migration, backup and rollback procedures.
 
-### Stages A and B: implemented (2026-12-01, uncommitted, for review)
+### Stages A and B: implemented (2026-12-01, commit df306d6)
 
 **Roles.** `backend/db/roles.sql` runs once per cluster and contains no passwords:
 
@@ -438,7 +438,7 @@ Open privilege-boundary risks, to close before public launch:
 5. **Launch gate.** It doesn't yet check that a deployed connection *is* a runtime role
    (stage D or E).
 
-### Stage C: staff service and passkeys (2026-12-02, uncommitted, for review)
+### Stage C: staff service and passkeys (2026-12-02, commit fb7901e)
 
 **Two services.**
 
@@ -582,7 +582,7 @@ identity, and each one is recorded in `staff_auth_events`.
 
 The IPEDS import opens a staff action, so on a deployed database it needs a passkey session.
 
-**Public verification risk: A vs B (analysis only; nothing implemented).**
+**Public verification risk: A vs B.** Option B was approved and implemented in stage D1 (below).
 
 The risk: with the public credential alone, someone could mark a member verified for an approved
 domain without the emailed code, because the database never sees the code.
@@ -665,3 +665,169 @@ domain without the emailed code, because the database never sees the code.
 8. **Still pending from earlier stages:**
    - forgeable `unibridge.deployed` for the test clock and demo rules (stage D);
    - the launch gate's runtime-role check (stage D or E).
+
+### Stage D: protected verification and hardening (2026-12-02, uncommitted, for review)
+
+Migration 0017 (`20261202_0017_protected_verification.py`) covers D1 to D3. It needs the new
+`unibridge_mailer` role (`db/roles.sql`) with CONNECT (`db/database.sql`), and refuses to run
+without them.
+
+**D1. Protected member verification (option B).** The public service never sees a code or a
+link token. Everything below is in `app/models/verification_proof.py`.
+
+- **Issue.** `unibridge_verification_issue` is a definer function the public role may call.
+  - It creates the request and a proof row. The proof is a random 32-byte secret in
+    `verification_proofs`, which no runtime role can read. The code and token are derived from
+    it, and the function returns only the request id and its expiry.
+  - It checks that the membership belongs to the member, and that the address's domain is
+    approved and linked to that institution. An exact match is required unless the domain allows
+    subdomains, and demo fixtures never count when deployed.
+  - It refuses while verification is paused.
+  - It binds the address as an HMAC under the secret.
+  - It enforces limits the caller can't reset, because requests are read-only to every runtime
+    role: 10 codes per membership per hour, and 10 per address per day.
+- **Deliver.** The email is queued with placeholders. `unibridge_verification_release` is
+  callable only by `unibridge_mailer` (the email worker). It returns the code and token only if
+  three things all match the issued request:
+  - the recipient the worker is about to send to;
+  - that recipient's domain;
+  - the recipient's identity hash, which the worker computes from the address itself.
+
+  Otherwise it returns nothing. The worker fills in the placeholders just before sending, and
+  never stores the code (local development's retained bodies excepted).
+- **Redeem.** `unibridge_verification_redeem_code` and `_redeem_token` (public role) check the
+  proof, mark the request used, and record a redemption that lasts only for the current
+  transaction. The new `membership_verifications_redeemed` trigger then allows a runtime role to
+  insert a record only if it is:
+  - a trusted code-flow record;
+  - for exactly that member, membership, institution, domain, domain record, scope and group,
+    and address hash;
+  - recorded with the membership's own relationship;
+  - consuming the redemption, which is single use.
+
+  Everything else is the owner's: pending-review and legacy records. The membership trust check
+  now also binds the cached address, domain and scope to the current record.
+- **Attempts.** Each request gets an attempt counter: a sequence in the owner-only
+  `unibridge_private` schema, consumed with `nextval`. A sequence isn't rolled back, so a guess
+  counts even when the caller rolls its transaction back. This closes the "guess, roll back,
+  retry" attack a stolen credential could otherwise run.
+  - The database caps attempts at 5 and expiry at 60 minutes. The application's settings may
+    only be lower.
+  - Maintenance removes counters for requests that can no longer be redeemed.
+- **Row locks.** The public role keeps no UPDATE on domains and links (see D3). Confirmation's
+  shared locks against a concurrent revocation are therefore taken by two lock-only definer
+  functions.
+- **Migration effects.** Codes issued before 0017 can't be checked any more and are
+  superseded. The request table loses `code_hash`, `token_hash` and `attempts`.
+
+**Guarantees, and their limits:**
+
+- A stolen `unibridge_app` credential running arbitrary SQL can't do any of the following:
+  - create or upgrade a trusted verification;
+  - read or derive a code or token;
+  - read or reset attempts;
+  - extend, reuse or redeem someone else's code;
+  - send a code to any other mailbox;
+  - squat another address on a membership.
+- The mailer credential alone can't redeem anything. It can release a code only by presenting
+  the exact address, which it can't read without the email encryption keys.
+- **What remains.** Whoever controls the running worker sees codes as it sends them; this is
+  inherent to any delivery path. That process holds the mailer and app credentials and the
+  keys, so it could intercept a code for an address it doesn't own. Keep the worker its own
+  service with its own secrets.
+
+**D2. Deployment state.** The `unibridge.deployed` setting is gone: removed from the
+application, the triggers, the launch gate and the tests. Only the owner-written
+`unibridge_deployment` marker counts, and a missing marker means deployed.
+
+- **Test clock.** It needs three things:
+  - the transaction-local `unibridge.test_clock = 'on'`;
+  - the marker saying not deployed;
+  - a database named like a test database.
+- **Demo domains.** Fixtures and their evidence exemption follow the marker too. Before this
+  change, a stolen public credential could set the old setting to 'off' and plant an approved
+  demo domain in a deployed database.
+
+**D3. Directory and domains.**
+
+- **Public role:** only inserts (proposes) domains and links, and only suggests universities.
+- **Staff credential:** any directory write needs an administrator's session, enforced by
+  `unibridge_directory_guard` on groups, majors, university majors and import runs and changes,
+  and by `universities_guard`. Publishing, activating or deleting a university also needs a
+  fresh step-up.
+- **Directory and domain tables:** the public role has no UPDATE or DELETE on either.
+
+**D4. Launch gate.** `python -m app.scripts.check_production_data`, through
+`app/services/launch_gate.py`, now also checks:
+
+- **The connection:** a runtime login, not a superuser, the owner or the migrator.
+- **Runtime roles:** no elevated attributes and no memberships.
+- **Privileges:** every runtime table privilege exactly as `app/db/privileges.py` lists it.
+- **Secrets:** owner-only secrets unreadable, and the counter schema unusable by any runtime
+  role. No runtime role can create objects.
+- **Functions:** every function owned by `unibridge_owner`, definer functions with a fixed
+  `search_path`, and EXECUTE exactly as registered (never PUBLIC).
+- **Triggers:** the security triggers present and enabled.
+- **Deployment state:** the marker says deployed, the database isn't named like a test database,
+  and the clock is off.
+- **Staff isolation:** no staff route in the public API.
+- **Existing checks:** demo data and email keys, as before.
+
+**Deployment requirements (new):**
+
+1. Run `db/roles.sql` on the cluster (adds `unibridge_mailer`) and `db/database.sql` per
+   database, then migrate to 0017.
+2. Set a password for `unibridge_mailer` from the secret store.
+3. Run the email worker as its own service: `SERVICE=worker`, with `DATABASE_URL` as
+   `unibridge_app` (maintenance) and `MAILER_DATABASE_URL` as `unibridge_mailer` (delivery). The
+   worker needs `SECRET_KEY` and the email keys.
+4. Configure the public API with `RUN_EMAIL_WORKER=false`. Deployed settings refuse:
+   - the mailer URL anywhere but the worker;
+   - the staff signing key outside the staff service;
+   - `DATABASE_ROLE` in any service.
+5. Run the launch gate with each runtime credential.
+
+**Tests run (stage D):**
+
+- **Backend:** 1233 passed and 1 skipped on PostgreSQL 18.6; 1234 passed on 16.16.
+  - `tests/test_stage_d_attacks.py` (41 tests) logs in as the real `unibridge_app`,
+    `unibridge_staff` and `unibridge_mailer` roles against a migrated database marked deployed.
+    It covers:
+    - forged completion, forged and consumed redemptions;
+    - reading proofs, codes and counters;
+    - release only to the bound address;
+    - rolled-back and single-statement brute force;
+    - reuse, expiry and pause;
+    - issuance binding and limits;
+    - forged settings, a planted demo domain and a refused downgrade;
+    - directory publication and edits;
+    - trigger, function, role and audit tampering;
+    - two concurrent confirmations of one code;
+    - the launch gate, clean and with eight kinds of tampering.
+
+    The skipped test grants a runtime role membership of another role, which needs CREATEROLE
+    on the test login. The local cluster doesn't have it; the PostgreSQL 16 container does.
+  - `tests/test_d4d_test_clock_security.py` was rewritten for the marker.
+  - `tests/test_d4d_concurrency.py` now runs confirmation against pause, domain revocation,
+    link revocation and retirement through the protected redemption.
+- **Frontend:** lint, tsc and vitest (322) passed; also next build, Chrome E2E (99 of 100 passed; one home-page load timed out during a concurrent backend run, and passed on rerun) and
+  Firefox and phone (50 passed).
+
+**Remaining risks after stage D:**
+
+1. **Running worker compromise.** Its process sees codes and holds both credentials and the
+   email keys, so it can bypass mailbox proof for addresses at approved domains. Keep it
+   isolated.
+2. **A stolen public credential** remains powerful inside the public service's scope: deleting
+   accounts, member content, and spamming codes within the database limits. It can also burn a
+   victim's attempts on a pending code if it knows the request and user ids; the victim then
+   requests a new code.
+3. **Staff risks from stage C** are unchanged: service compromise, stolen live session cookies,
+   enrollment links, and the operator CLI.
+4. **Directory edits by an administrator's session** don't need a fresh step-up, except for
+   publishing, activating or deleting a university.
+5. **Attempt counters are sequences** (catalog entries), bounded by the issuance limits and
+   swept by maintenance.
+6. **The launch gate reads catalog state only.** Network access (`pg_hba`, TLS) and the secret
+   store are outside it: stage E.
+

@@ -50,6 +50,7 @@ from app.models.staff import (
 from app.models.university import Course, Major, University, UniversityMajor
 from app.models.user import AuthToken, User, UserActivityDay, UserPreferences, UserSession
 from app.models.verification_controls import VerificationControlEvent
+from app.models.verification_proof import VerificationProof, VerificationRedemption
 
 __all__ = [
     "Answer",
@@ -110,5 +111,7 @@ __all__ = [
     "UserSession",
     "UserSkill",
     "VerificationControlEvent",
+    "VerificationProof",
+    "VerificationRedemption",
     "VerificationRequest",
 ]

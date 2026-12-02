@@ -148,8 +148,10 @@ async def test_a_legacy_record_cant_carry_a_relationship(db: AsyncSession) -> No
     user = await create_user(db)
     uni = await create_university(db, domains=())
     _, record = await legacy(db, user, uni)
+    # Legacy records are the owner's to write (stage D1); the rule binds the owner too.
     with pytest.raises(DBAPIError, match="only a code-flow verification records a relationship"):
         async with db.begin_nested():
+            await db.execute(text("SET LOCAL ROLE unibridge_owner"))
             await db.execute(
                 text(
                     "INSERT INTO membership_verifications (id, user_id, membership_id, "

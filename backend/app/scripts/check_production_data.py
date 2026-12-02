@@ -1,6 +1,9 @@
 """Launch gate: fail if the database holds demo or fictional data, or if an authorization setting
 the database triggers rely on has a persistent default (D4a), or if queued email or suppressions
-depend on a key that's no longer configured (D4e).
+depend on a key that's no longer configured (D4e), or if the database's security boundary isn't
+what the application relies on (security plan, stage D4: the connection's role, runtime
+privileges, protected functions and their grants, owner-only secrets, the security triggers, no
+deployed test clock, and staff routes only in the staff service).
 
     python -m app.scripts.check_production_data
 
@@ -14,8 +17,10 @@ from __future__ import annotations
 import asyncio
 import sys
 
+from app.core.config import get_settings
 from app.db.session import get_engine, get_sessionmaker
 from app.services.email_maintenance import email_key_findings
+from app.services.launch_gate import security_boundary_findings, staff_isolation_findings
 from app.services.production_data import demo_data_findings, security_setting_findings
 
 
@@ -24,6 +29,8 @@ async def main() -> int:
         async with get_sessionmaker()() as db:
             findings = (
                 await security_setting_findings(db)
+                + await security_boundary_findings(db, deployed=get_settings().is_deployed)
+                + staff_isolation_findings()
                 + await demo_data_findings(db)
                 + await email_key_findings(db)  # D4e: retired keys still in use
             )

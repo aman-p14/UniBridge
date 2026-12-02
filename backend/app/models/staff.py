@@ -536,9 +536,15 @@ BEGIN
     IF v_state IS NULL THEN
         RETURN NULL;
     END IF;
+    -- Stage D1: what the membership claims (domain, address, scope) is the record's too.
     IF NOT EXISTS (
         SELECT 1 FROM public.membership_verifications v
+        JOIN public.university_memberships m ON m.id = NEW.id
         WHERE v.id = v_current AND v.membership_id = NEW.id AND v.state::text = v_state
+          AND (v_state <> 'trusted'
+               OR (m.verified_email_hash IS NOT DISTINCT FROM v.email_hash
+                   AND m.verified_domain IS NOT DISTINCT FROM v.domain
+                   AND m.verification_scope::text IS NOT DISTINCT FROM v.scope::text))
     ) THEN
         RAISE EXCEPTION USING
             MESSAGE = 'a membership''s verification state must match its current verification '
@@ -914,6 +920,12 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
+    -- Stage D3: the staff credential alone changes nothing; an administrator's session does.
+    IF NOT EXISTS (SELECT 1 FROM public.unibridge_staff_actor() a WHERE a.role = 'admin') THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator changes institution records',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
     IF (TG_OP = 'DELETE')
             OR (TG_OP = 'INSERT' AND (NEW.is_active OR NEW.publication_status = 'published'))
             OR (TG_OP = 'UPDATE' AND (NEW.is_active IS DISTINCT FROM OLD.is_active
@@ -930,6 +942,41 @@ BEGIN
 END;
 $$
 """
+
+# Stage D3: groups, majors and imports are authoritative directory data: written only by the
+# staff service in an administrator's session (removing them needs a fresh step-up too).
+DIRECTORY_GUARD_FUNCTION = """
+CREATE OR REPLACE FUNCTION public.unibridge_directory_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_mailer',
+                            'unibridge_maintenance') THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+    IF current_user <> 'unibridge_staff'
+            OR NOT EXISTS (SELECT 1 FROM public.unibridge_staff_actor() a
+                           WHERE a.role = 'admin') THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator changes the institution directory',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$$
+"""
+DIRECTORY_GUARDED_TABLES = (
+    "institution_groups",
+    "majors",
+    "university_majors",
+    "directory_import_runs",
+    "directory_import_changes",
+)
+STAGE_D_FUNCTIONS: tuple[str, ...] = (DIRECTORY_GUARD_FUNCTION,)
+STAGE_D_TRIGGERS: tuple[str, ...] = tuple(
+    f"CREATE TRIGGER {table}_guard BEFORE INSERT OR UPDATE OR DELETE ON {table} "
+    "FOR EACH ROW EXECUTE FUNCTION unibridge_directory_guard()"
+    for table in DIRECTORY_GUARDED_TABLES
+)
 
 STAGE_C_FUNCTIONS: tuple[str, ...] = (
     MAC_OK_FUNCTION,
@@ -969,7 +1016,8 @@ TRIGGERS: tuple[str, ...] = (
     "CREATE TRIGGER users_guard BEFORE INSERT OR UPDATE ON users "
     "FOR EACH ROW EXECUTE FUNCTION unibridge_user_guard()",
     "CREATE CONSTRAINT TRIGGER university_memberships_trust_check "
-    "AFTER INSERT OR UPDATE OF verification_state, current_verification_id "
+    "AFTER INSERT OR UPDATE OF verification_state, current_verification_id, verified_email_hash, "
+    "verified_domain, verification_scope "
     "ON university_memberships DEFERRABLE INITIALLY DEFERRED "
     "FOR EACH ROW EXECUTE FUNCTION unibridge_membership_trust_check()",
     "CREATE TRIGGER membership_verifications_code_flow BEFORE INSERT "
@@ -999,7 +1047,15 @@ DEFINER_FUNCTIONS: tuple[str, ...] = (
 
 def _create_staff_rules(target: sa.MetaData, connection: sa.Connection, **_: object) -> None:
     """``create_all`` (test database): the functions need every table, so they come last."""
-    for statement in (*FUNCTIONS, ACTOR_FUNCTION, *STAGE_C_FUNCTIONS, *TRIGGERS, *STAGE_C_TRIGGERS):
+    for statement in (
+        *FUNCTIONS,
+        ACTOR_FUNCTION,
+        *STAGE_C_FUNCTIONS,
+        *STAGE_D_FUNCTIONS,
+        *TRIGGERS,
+        *STAGE_C_TRIGGERS,
+        *STAGE_D_TRIGGERS,
+    ):
         connection.exec_driver_sql(statement)
 
 

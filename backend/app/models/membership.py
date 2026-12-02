@@ -240,10 +240,11 @@ class MembershipVerification(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 
 class VerificationRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
-    """A pending institutional-email verification (link token + 6-digit code, both hashed).
+    """A pending institutional-email verification. Read-only to every runtime role: requests,
+    their link token and code (``verification_proofs``) and attempts are created and checked
+    by the database (``app.models.verification_proof``, security plan stage D1).
 
-    A new request supersedes earlier pending ones for the same membership. Code attempts are
-    consumed with an atomic guarded UPDATE before comparison.
+    A new request supersedes earlier pending ones for the same membership.
     """
 
     __tablename__ = "verification_requests"
@@ -264,9 +265,6 @@ class VerificationRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     membership_id: Mapped[uuid.UUID]
     email_domain: Mapped[str] = mapped_column(sa.String(253))
     email_hash: Mapped[str] = mapped_column(sa.String(64))
-    token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
-    code_hash: Mapped[str] = mapped_column(sa.String(64))
-    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
     expires_at: Mapped[datetime]
     verified_at: Mapped[datetime | None]
     superseded_at: Mapped[datetime | None]
@@ -333,18 +331,20 @@ $$ LANGUAGE plpgsql
 # anything missing or malformed means "no" (fail closed):
 # - ``unibridge.test_clock`` is exactly 'on' (set per transaction by the test harness only; no
 #   application code sets it);
-# - ``unibridge.deployed`` is exactly 'off' (deployed connections carry 'on'; a connection with no
-#   marker doesn't qualify);
-# - the database is a disposable test database by name (``*_test``, ``*_test_*``, ``*_e2e``). A
-#   connection can't change which database it's on, so this holds even against a role that forges
-#   both settings; deployed databases must not use such names (the launch gate checks).
-# The two settings alone are NOT a security boundary: any role that can run SQL can set them.
+# - the owner-written deployment marker (``unibridge_deployment``) says *not deployed*. A missing
+#   marker means deployed, and no runtime role can write it (stage D2: no session setting,
+#   connection option or forged value decides this any more);
+# - the database is a disposable test database by name (``*_test``, ``*_test_*``, ``*_e2e``).
+# plpgsql, so the marker function (created with the staff rules) is resolved when it runs.
 TEST_CLOCK_FUNCTION = """
-CREATE OR REPLACE FUNCTION unibridge_test_clock_allowed() RETURNS boolean AS $$
-    SELECT coalesce(current_setting('unibridge.test_clock', true), '') = 'on'
-        AND coalesce(current_setting('unibridge.deployed', true), '') = 'off'
+CREATE OR REPLACE FUNCTION unibridge_test_clock_allowed() RETURNS boolean
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    RETURN coalesce(current_setting('unibridge.test_clock', true), '') = 'on'
+        AND NOT public.unibridge_is_deployed()
         AND current_database() ~ '_(test|e2e)($|_)';
-$$ LANGUAGE sql STABLE
+END;
+$$
 """
 MEMBERSHIP_CLOCK_FUNCTION = """
 CREATE OR REPLACE FUNCTION unibridge_membership_verification_clock() RETURNS trigger AS $$

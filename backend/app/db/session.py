@@ -55,7 +55,11 @@ def _run_as_database_role(
     """Shared-login development and tests: every transaction (and savepoint) starts as the
     configured runtime role, so code is exercised with that role's privileges. Deployed
     processes log in as their role and leave DATABASE_ROLE unset."""
-    role = get_settings().database_role
+    configured = get_settings().database_role
+    # A session made for another runtime role (the email worker's mailer sessions) switches to
+    # that role instead, in the same shared-login environments only.
+    role = session.info.get("database_role") if configured is not None else None
+    role = role or configured
     # The session's outermost transaction only: a savepoint inside a staff operation must keep
     # the role that operation switched to. Sessions that share another session's connection
     # (the test harness's rate-limit counters) opt out.
@@ -80,19 +84,36 @@ def get_engine() -> AsyncEngine:
         # Never put bound values (message bodies, emails, token hashes) into error strings or
         # SQL echo logs: a logged database error must not leak user content.
         hide_parameters=True,
-        connect_args=deployed_connect_args(settings.is_deployed),
     )
-
-
-def deployed_connect_args(deployed: bool) -> dict[str, object]:
-    """Staging and production mark every connection ``unibridge.deployed = 'on'``; the database
-    then refuses demo-fixture domains outright (trigger in ``app.models.domains``)."""
-    return {"server_settings": {"unibridge.deployed": "on"}} if deployed else {}
 
 
 @lru_cache
 def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), expire_on_commit=False)
+
+
+MAILER_ROLE = "unibridge_mailer"
+
+
+@lru_cache
+def get_mailer_sessionmaker() -> async_sessionmaker[AsyncSession]:
+    """Email delivery's sessions (security plan, stage D1): the mailer role is the only one that
+    receives verification codes. Deployed, the worker logs in with ``MAILER_DATABASE_URL``;
+    shared-login development and tests switch to the role per transaction."""
+    settings = get_settings()
+    if settings.mailer_database_url:
+        engine = create_async_engine(
+            settings.mailer_database_url,
+            pool_size=2,
+            max_overflow=2,
+            pool_pre_ping=True,
+            echo=settings.db_echo,
+            hide_parameters=True,
+        )
+        return async_sessionmaker(engine, expire_on_commit=False)
+    return async_sessionmaker(
+        get_engine(), expire_on_commit=False, info={"database_role": MAILER_ROLE}
+    )
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:

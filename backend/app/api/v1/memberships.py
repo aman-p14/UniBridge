@@ -113,14 +113,13 @@ async def confirm_verification(
     # D4c-2: refuse while verification is paused, before a code attempt is spent.
     await verification_controls.assert_open(db)
     if payload.token is not None:
-        pending = await verification_service.claim_by_token(db, user.id, payload.token)
+        proof = verification_service.Proof(token=payload.token)
     else:
         assert payload.verification_id is not None and payload.code is not None
-        pending = await verification_service.consume_code_attempt(
-            db, user.id, payload.verification_id
+        # Stage D1: the database counts the attempt durably, even if this request fails.
+        proof = verification_service.Proof(
+            verification_id=payload.verification_id, code=payload.code
         )
-        await db.commit()  # the attempt counts even if the code turns out to be wrong
-        verification_service.check_code(pending, payload.code)
-    membership = await verification_service.complete_verification(db, user, pending)
+    membership = await verification_service.complete_verification(db, user, proof)
     await db.commit()
     return membership

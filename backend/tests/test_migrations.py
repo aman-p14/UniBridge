@@ -126,6 +126,7 @@ async def prepare_database(engine: AsyncEngine) -> None:
     """An empty schema set up as db/database.sql does (owner, no PUBLIC access)."""
     async with engine.begin() as conn:
         await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("DROP SCHEMA IF EXISTS unibridge_private CASCADE"))
         await conn.execute(text("CREATE SCHEMA public"))
         for statement in split_sql(DATABASE_SQL):
             await conn.exec_driver_sql(statement)
