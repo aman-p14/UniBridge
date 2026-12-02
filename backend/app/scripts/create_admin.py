@@ -5,7 +5,7 @@
     python -m app.scripts.create_admin --email someone@example.com --role user  # revoke
     python -m app.scripts.create_admin --list                                   # current staff
 
-Rules (docs/architecture.md D32):
+Rules (design notes D32):
 * Works only on an **existing** account (register in the app first) whose email is verified.
   It never creates accounts, sets passwords or prints credentials or tokens.
 * Runs as the **migration identity** (``MIGRATION_DATABASE_URL``, switching to

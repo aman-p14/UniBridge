@@ -1,6 +1,6 @@
 """Direct messages between connected members.
 
-Policy (docs/architecture.md D41-D46):
+Policy (design notes D41-D46):
 
 * **One conversation per pair**, created when a request is accepted (or on first open) and kept
   across removal and reconnection: reconnecting reopens the same thread with its history.

@@ -1,7 +1,7 @@
 """Public university Q&A: questions, answers, helpful votes, accepted answers, saved questions,
 and a member's public contributions.
 
-Policy (docs/architecture.md D47-D52):
+Policy (design notes D47-D52):
 
 * **Reading is public.** Anyone can read visible questions and answers; hidden, removed or
   deleted posts answer 404 like a missing one (authors still see their own hidden or removed

@@ -1,6 +1,6 @@
 """member verification experience: outcome notifications, request outcomes, verification switch
 
-D4c (UNIBRIDGE_D4C_MEMBER_VERIFICATION_PLAN.md, D4c-2/D4c-5, D4-11):
+D4c (design notes, D4c-2/D4c-5, D4-11):
 
 * ``notifications.type`` gains ``domain_request_decided``, ``verification_suspended``,
   ``verification_restored`` and ``verification_cleared`` (the CHECK constraint is widened).

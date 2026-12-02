@@ -1,7 +1,7 @@
 """staff domain review: database-enforced administrator decisions, subdomain policy,
 rediscovery of import-dismissed candidates
 
-D4a (UNIBRIDGE_D4_EMAIL_VERIFICATION_PLAN.md, D4-2/4/10):
+D4a (design notes, D4-2/4/10):
 
 * ``unibridge_actor_may_decide_trust()``: the acting role the service layer sets per transaction
   (``unibridge.actor_role``; ``seed`` counts only on a non-deployed connection). The triggers now

@@ -1,6 +1,6 @@
 """protected member verification, owner-controlled deployment, directory guards
 
-Security plan, stage D (docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md):
+Security plan, stage D (README.md, Security design):
 
 * D1. Member email verification is issued, delivered and checked by the database. Each request
   gets an owner-only proof (``verification_proofs``): a random secret the link token and code are

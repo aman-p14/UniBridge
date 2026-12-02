@@ -12,7 +12,7 @@ import uvicorn
 
 # Idle keep-alive connections must outlive the Next.js proxy's (about 5 s). With uvicorn's default
 # of 5 s both sides race to close an idle connection, and a proxied request occasionally fails
-# with ECONNRESET ("Something went wrong on our side"). See UNIBRIDGE_LOCAL_SETUP.md §7.
+# with ECONNRESET ("Something went wrong on our side"). See README.md (Running it locally).
 KEEP_ALIVE_SECONDS = 75
 
 

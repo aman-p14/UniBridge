@@ -1,6 +1,6 @@
 """staff authority in the database: roles, grants, staff grants and sessions, trust contexts
 
-Security plan, stages A and B (docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md):
+Security plan, stages A and B (README.md, Security design):
 
 * Ownership: every object belongs to ``unibridge_owner`` (objects created earlier by a login are
   handed over). Runtime roles (``unibridge_app``, ``unibridge_staff``, ``unibridge_maintenance``)
@@ -240,7 +240,7 @@ def _require_roles(conn: sa.Connection) -> None:
         raise RuntimeError(
             "Migration 0015 needs the UniBridge database roles. As the cluster administrator run "
             "backend/db/roles.sql, then backend/db/database.sql on this database, then migrate "
-            "again as unibridge_migrator (see docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md)."
+            "again as unibridge_migrator (see README.md, Security design)."
         )
 
 

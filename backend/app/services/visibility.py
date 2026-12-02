@@ -1,6 +1,6 @@
 """Profile visibility and relationship lookups: the single source of truth for privacy rules.
 
-Rules (docs/architecture.md, D12):
+Rules (design notes, D12):
 * You can always see yourself.
 * Blocks (either direction) hide users from each other completely.
 * Suspended accounts and moderator-hidden profiles are hidden from members (staff use admin

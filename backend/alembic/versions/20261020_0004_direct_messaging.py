@@ -1,7 +1,7 @@
 """direct messaging guarantees
 
 Direct messaging's tables exist since 0001; this adds the database-level guarantees the
-messaging API relies on (docs/architecture.md D41-D46):
+messaging API relies on (design notes D41-D46):
 
 * ``conversations``: ``direct_key`` must name two *different* members in canonical order
   (no self-conversation, no second spelling of a pair); ``last_message_seq >= 0``.

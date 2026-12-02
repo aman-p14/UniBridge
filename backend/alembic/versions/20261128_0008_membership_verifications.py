@@ -1,6 +1,6 @@
 """membership verifications: history, current-claim trust state, request scoping
 
-D2 (UNIBRIDGE_D2_SCHEMA_PROPOSAL.md §7, PD-4/13/15, D2-3/4):
+D2 (design notes §7, PD-4/13/15, D2-3/4):
 
 * ``membership_verifications``: every verification event (history). The membership row stays
   the single current claim; ``current_verification_id`` points at its record.

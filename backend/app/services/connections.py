@@ -1,6 +1,6 @@
 """Connection requests and connections: send, respond (accept/decline/cancel), list, remove.
 
-Rules (docs/architecture.md D14, D28, D29):
+Rules (design notes D14, D28, D29):
 * Who may ask whom is decided by ``connection_rules.evaluate_requests``, shared with search
   cards and profiles, so buttons and the API always agree.
 * Transitions are single guarded UPDATEs (``WHERE status = 'pending' AND <role>``): double

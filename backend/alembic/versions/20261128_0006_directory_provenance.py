@@ -1,6 +1,6 @@
 """directory provenance: institution groups, import runs, UNITID, publication state
 
-D2 (UNIBRIDGE_D2_SCHEMA_PROPOSAL.md §1-2):
+D2 (design notes §1-2):
 
 * ``directory_import_runs`` / ``directory_import_changes``: every staff-run import of an official
   release, with the previous values of every row it changed (reversible). One applied run per

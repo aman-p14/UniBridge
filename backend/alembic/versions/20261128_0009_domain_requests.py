@@ -1,6 +1,6 @@
 """domain requests: members report a missing institutional email domain
 
-D2 (UNIBRIDGE_D2_SCHEMA_PROPOSAL.md §6): "my school uses this domain". Stores the domain only,
+D2 (design notes §6): "my school uses this domain". Stores the domain only,
 never the member's address or free text; one open request per member, institution and domain.
 Erased with the account. A request only ever creates a ``discovered`` candidate.
 

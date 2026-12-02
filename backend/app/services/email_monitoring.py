@@ -3,8 +3,8 @@
 Everything here is counts, ages and rates: no addresses, subjects, codes or provider text. The
 worker's maintenance pass logs ``email_alert`` (warning, one per firing rule) for the log-based
 alerting to page on, and ``email_delivery_snapshot`` (info) for dashboards; staff see the same
-snapshot at ``GET /api/v1/admin/email-delivery``. Thresholds are starting points, documented in
-UNIBRIDGE_EMAIL_OPERATIONS_RUNBOOK.md with what to do when each fires.
+snapshot at ``GET /api/v1/admin/email-delivery``. Thresholds are starting
+points; tune them once real traffic exists.
 """
 
 from __future__ import annotations

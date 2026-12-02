@@ -1,6 +1,6 @@
 """university q&a: accepted answers, helpful votes, categories, search
 
-The Q&A tables exist since 0001; this adds what the Q&A API relies on (docs/architecture.md
+The Q&A tables exist since 0001; this adds what the Q&A API relies on (design notes
 D47-D52):
 
 * ``answers.is_helpful`` / ``helpful_marked_at`` are renamed ``is_accepted`` / ``accepted_at``

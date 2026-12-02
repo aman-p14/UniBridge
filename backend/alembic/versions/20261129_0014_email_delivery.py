@@ -1,6 +1,6 @@
 """email delivery: encrypted recipients, delivery deadlines and states, suppressions, provider events
 
-D4e (UNIBRIDGE_D4E_EMAIL_DELIVERY_PLAN.md):
+D4e (design notes):
 
 * ``email_outbox.to_email`` holds an authenticated-encryption envelope (TEXT), like the content.
   New columns: ``deliver_by``, ``verification_request_id`` (checked before every attempt),

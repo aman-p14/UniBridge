@@ -1,6 +1,6 @@
 """Moderation: the report queue, review, decisions, account sanctions, roles and history.
 
-Permissions (docs/architecture.md D32), enforced here and not just in the UI:
+Permissions (design notes D32), enforced here and not just in the UI:
 
 * Moderators and admins review reports, add notes, dismiss or resolve them, warn members and
   restrict or suspend them for up to ``moderator_max_suspension_days`` (admins: up to

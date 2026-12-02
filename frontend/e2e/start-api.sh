@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../backend"
 PY=.venv/bin/python
 if [[ ! -x "$PY" ]]; then
-  echo "backend/.venv is missing: see UNIBRIDGE_LOCAL_SETUP.md" >&2
+  echo "backend/.venv is missing: see README.md" >&2
   exit 1
 fi
 

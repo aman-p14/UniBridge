@@ -22,7 +22,7 @@ privileges on them at all; the staff role can read grants and sessions but write
 through the definer functions (stage C adds passkey credentials the same way).
 
 What this can't stop: whoever holds the *staff* database credential can call the staff
-functions the staff service calls. See ``docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md``.
+functions the staff service calls. See the README (Security design).
 
 Not deployed vs deployed: ``unibridge_deployment`` (owner-written, default **deployed**, so a
 database fails closed) replaces the forgeable ``unibridge.deployed`` setting for trust

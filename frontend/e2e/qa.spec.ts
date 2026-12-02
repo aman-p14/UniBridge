@@ -5,7 +5,7 @@ import { expect, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
- * University Q&A end to end (docs: UNIBRIDGE_QA_IMPLEMENTATION_REPORT.md): A asking from a
+ * University Q&A end to end: A asking from a
  * university page, B answering + notifications + acceptance, C helpful votes, D reporting and
  * moderation with an audit trail, E security. Journey F (regression) is the rest of the suite.
  * Every account and post is disposable and lives in the E2E database only.

@@ -1,6 +1,6 @@
 """Member safety tools: blocking and reporting.
 
-Blocking (docs/architecture.md D28). One row (``user_blocks``) records who blocked whom, but the
+Blocking (design notes D28). One row (``user_blocks``) records who blocked whom, but the
 effect is symmetric: while either member blocks the other, neither can see the other's profile,
 find them in search or recommendations, send or accept a connection request, or receive
 notifications about the other (``visibility``, ``blocks``, ``connection_rules``, ``notifications``

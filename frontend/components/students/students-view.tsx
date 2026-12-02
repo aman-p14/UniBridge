@@ -38,7 +38,7 @@ import { ACADEMIC_YEAR_LABELS, label, RELATIONSHIP_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
-const MAX_OFFSET = 500; // people endpoints cap the offset (docs/api.md)
+const MAX_OFFSET = 500; // people endpoints cap the offset (API limit)
 const ANY = "any";
 
 /** The filters most searches need stay visible; the rest open under "More filters". */

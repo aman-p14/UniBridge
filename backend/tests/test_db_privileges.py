@@ -5,7 +5,7 @@ the test cluster's local passwords), never as the harness, against a freshly mig
 marked *deployed*, as staging and production are. Each runs in its own transaction and commits,
 so deferred checks fire too. Run on PostgreSQL 16 and 18.
 
-Threat model (docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md):
+Threat model (README.md, Security design):
 
 * a compromised **public** credential can do anything the public service may do, and nothing
   staff, owner or migration-level: no staff accounts, sessions or credentials, no trust

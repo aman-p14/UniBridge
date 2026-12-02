@@ -5,7 +5,7 @@ recomputes the same components for the returned page from plain, privacy-filtere
 turns them into ``match_reasons`` and a ``match_explanation``. A parity test
 (``tests/test_matching.py``) keeps both implementations in step.
 
-Score (weights bound from settings, docs/architecture.md section 5)::
+Score (weights bound from settings, design notes section 5)::
 
     w_major     * major_match                 (candidate public major in the viewer's majors)
   + w_courses   * min(1, shared_courses / 2)  (candidate completed/current courses visible to

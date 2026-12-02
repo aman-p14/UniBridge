@@ -4,7 +4,7 @@ associations, historical-trust restoration and suspension (D2).
 Backend service functions only; staff screens and their API come in D4. Every state change writes
 an append-only ``email_domain_events`` row and an ``audit_logs`` entry.
 
-Rules (UNIBRIDGE_PRODUCTION_DATA_AND_VERIFICATION_PLAN.md §3, PD-2/3/4/13/14/15, D2-3/6/8):
+Rules (design notes §3, PD-2/3/4/13/14/15, D2-3/6/8):
 
 * A member verifies through a domain only if the domain **and** its association with the
   member's institution are ``approved`` (``accepted_domain``).

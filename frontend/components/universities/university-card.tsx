@@ -12,7 +12,7 @@ export function formatLocation(u: { city?: string | null; state?: string | null;
 
 /**
  * Abbreviations confirmed by the project's own records, by slug. "UTA" and "UTD" are how
- * docs/data-model.md names these universities (UTA also matches uta.edu); "TAMU" and "TTU" are
+ * the seed data names these universities (UTA also matches uta.edu); "TAMU" and "TTU" are
  * their verification email domains (tamu.edu, ttu.edu). Add one only once it's confirmed:
  * generated initials ("TA&M", or "UTA" for both UT Austin and UT Arlington) read as mistakes to
  * the people who know these schools.

@@ -12,7 +12,7 @@ import type { ConversationDetail, MessageOut } from "@/lib/api/types";
 export const MESSAGE_MAX_LENGTH = 4000;
 
 /*
- * Delivery is REST + polling (docs/architecture.md D8, D43): messages are stored before the
+ * Delivery is REST + polling (design notes D8, D43): messages are stored before the
  * API answers, every client catches up from the last `seq` it has, and pages merge by `seq`, so
  * a retry, a reconnect or an overlapping poll can never show a message twice. Polling pauses
  * while the tab is hidden (React Query's `refetchIntervalInBackground: false`) and catches up

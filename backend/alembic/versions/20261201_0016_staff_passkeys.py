@@ -1,6 +1,6 @@
 """staff passkeys: credentials, challenges, enrollments, attested sessions; narrower directory
 
-Security plan, stage C (docs/UNIBRIDGE_PRODUCTION_SECURITY_CI_PLAN.md):
+Security plan, stage C (README.md, Security design):
 
 * ``staff_credentials`` (passkey public keys), ``staff_challenges`` (database-generated, single
   use, five minutes), ``staff_enrollments`` (one-time, CLI-issued), ``staff_auth_events``

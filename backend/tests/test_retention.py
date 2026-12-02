@@ -1,4 +1,4 @@
-"""Data retention (docs/architecture.md §12, app/services/retention.py): report evidence 12 months
+"""Data retention (design notes §12, app/services/retention.py): report evidence 12 months
 after closing, deleted Q&A text after 30 days; dry run unless enabled; ids-only audit trail."""
 
 from __future__ import annotations

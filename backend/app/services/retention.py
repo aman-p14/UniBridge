@@ -1,5 +1,5 @@
 """Data-retention jobs run by the worker (see ``app.workers.maintenance``) and by
-``python -m app.scripts.retention``. Policy: ``docs/architecture.md`` §12.
+``python -m app.scripts.retention``. Policy: the design notes §12.
 
 * **Report evidence** (the staff-only snapshot) is deleted 12 months after the report was
   closed. Kept while the same member has another open or in-review report (the closest thing to

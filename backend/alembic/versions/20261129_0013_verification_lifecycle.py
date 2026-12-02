@@ -1,6 +1,6 @@
 """verification lifecycle: relationship at verification, alumni policy rules, expiry notices
 
-D4d (UNIBRIDGE_D4D_VERIFICATION_LIFECYCLE_PLAN.md, D4d-1/2/7):
+D4d (design notes, D4d-1/2/7):
 
 * ``membership_verifications.relationship_at_verification`` and
   ``university_memberships.verification_relationship``: the relationship recorded when a code-flow

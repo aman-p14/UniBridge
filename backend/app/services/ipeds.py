@@ -1,7 +1,7 @@
 """IPEDS directory importer (D3): read, validate, plan, apply, roll back, validate and publish.
 
 Source: NCES IPEDS "Institutional Characteristics — Directory information" (HD<year>). Rules
-(UNIBRIDGE_D3_IPEDS_IMPORT_PLAN.md):
+(design notes):
 
 * The file is validated completely before anything is written: size, encoding, columns, record
   count, UNITID uniqueness, data types and every categorical code against the data dictionary.

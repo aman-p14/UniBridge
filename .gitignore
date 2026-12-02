@@ -64,4 +64,4 @@ pgdata/
 /data/
 /datasets/
 *.zip
-!backend/tests/fixtures/**
+!backend/tests/fixtures/**/*.csv

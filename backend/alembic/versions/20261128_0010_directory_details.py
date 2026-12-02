@@ -1,7 +1,7 @@
 """directory details: former names, official HBCU/tribal indicators, IPEDS organizations,
 candidate dismissal
 
-D3 (UNIBRIDGE_D3_IPEDS_IMPORT_PLAN.md, D3-2/5/6/7):
+D3 (design notes, D3-2/5/6/7):
 
 * ``universities.former_names``: earlier official names after a rename (the slug and URL never
   change), included in ``search_vector``.

@@ -1,6 +1,6 @@
 """email domains: review lifecycle, institution associations, evidence, events
 
-D2 (UNIBRIDGE_D2_SCHEMA_PROPOSAL.md §3-5, PD-2/3/13/14/15, D2-2/5/8):
+D2 (design notes §3-5, PD-2/3/13/14/15, D2-2/5/8):
 
 * ``email_domains``: discovered → pending_review → approved | rejected (re-openable);
   approved → retired | revoked. Transitions are enforced by a trigger; one live record per

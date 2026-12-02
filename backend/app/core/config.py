@@ -177,14 +177,14 @@ class Settings(BaseSettings):
     staff_session_hours: int = 8
     staff_csrf_header_name: str = "X-Staff-CSRF-Token"
 
-    # --- Data retention (docs/architecture.md §12; app/services/retention.py) ---------------
+    # --- Data retention (design notes §12; app/services/retention.py) ---------------
     # Off = dry run: the worker only logs how many rows are due. Enable only after reviewing a
     # dry run (`python -m app.scripts.retention`) against the real database.
     retention_purge_enabled: bool = False
     report_evidence_retention_days: int = Field(default=365, ge=30)
     deleted_post_retention_days: int = Field(default=30, ge=1)
 
-    # --- Matching (weights are configurable, see docs/architecture.md §5) -------------------
+    # --- Matching (weights are configurable, see design notes §5) -------------------
     match_weight_major: int = 30
     match_weight_courses: int = 30
     match_weight_interests: int = 20

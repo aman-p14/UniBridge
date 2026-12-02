@@ -7,7 +7,7 @@ import { expect, test } from "./support/fixtures";
 import { watchHydration, withUrl } from "./support/diagnostics";
 
 /**
- * Direct messaging between two fresh accounts per journey (docs: UNIBRIDGE_MESSAGING_IMPLEMENTATION_REPORT.md):
+ * Direct messaging between two fresh accounts per journey:
  * A first conversation, B removed connection, C block, D reporting, E network reliability,
  * F unauthorized access. Every account is disposable and lives in the E2E database only.
  */

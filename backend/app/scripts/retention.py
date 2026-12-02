@@ -1,4 +1,4 @@
-"""Data retention from a trusted shell (policy: docs/architecture.md §12).
+"""Data retention from a trusted shell (policy: design notes §12).
 
     python -m app.scripts.retention            # dry run: how many rows are due, changes nothing
     python -m app.scripts.retention --apply    # purge them (asks for confirmation unless --yes)

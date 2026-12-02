@@ -1,4 +1,4 @@
-"""Production refuses insecure configuration at startup (docs/architecture.md D39)."""
+"""Production refuses insecure configuration at startup (design notes D39)."""
 
 from __future__ import annotations
 
