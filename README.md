@@ -1,32 +1,58 @@
 # UniBridge
 
+[![CI](https://github.com/aman-p14/UniBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/aman-p14/UniBridge/actions/workflows/ci.yml)
+
 **Discover your university. Find your people.**
 
-UniBridge is a web app for prospective students, current students and alumni. You can explore
-universities, ask and answer questions about them, and connect with people at the schools you
-care about. Membership is tied to a university affiliation. Students and alumni verify it
-through their institutional email, so a "verified UT Dallas student" badge means something.
+UniBridge is a full-stack web app that connects prospective students with the students and
+alumni of the universities they're considering:
 
-Status: feature-complete for a private beta and running locally. Nothing is deployed yet.
+- **Prospective students** explore a university directory, read and ask questions about a
+  school, and find current students willing to help.
+- **Enrolled students and alumni** build a profile around their courses, major and interests,
+  connect with each other and answer questions from people applying.
+- **Trust is built in.** A member can verify an affiliation through a one-time code sent to an
+  academic email address. It only counts at a domain staff have reviewed with evidence. The
+  badge says exactly what was checked ("Verified utdallas.edu email"), and PostgreSQL itself
+  enforces who can grant or change that trust.
+
+Built with **FastAPI**, **PostgreSQL**, **Next.js** and **TypeScript**.
+
+> **Status:** implemented and tested locally, with continuous integration on every push. It is
+> not deployed and has no real users yet; the screenshots below use fictional demo accounts.
+
+<table>
+  <tr>
+    <td width="33%"><img src=".github/screenshots/home.webp" alt="Home page: search and a directory of universities"></td>
+    <td width="33%"><img src=".github/screenshots/student-profile.webp" alt="A student profile with a verified university email badge, courses and connection actions"></td>
+    <td width="33%"><img src=".github/screenshots/university-qa.webp" alt="A question about a university with an accepted answer from a current student"></td>
+  </tr>
+  <tr>
+    <td align="center">University discovery</td>
+    <td align="center">Profiles and verified affiliations</td>
+    <td align="center">Student-answered Q&amp;A</td>
+  </tr>
+</table>
 
 ## Features
 
-- **University directory**: search and browse schools, programs and courses. Real data comes
-  from IPEDS imports, and demo data is always labeled as demo.
-- **Profiles and affiliations**: enrolled, admitted, prospective, transfer or alumni, with
-  majors, courses, interests and skills.
-- **Email verification of affiliations**: a one-time code or link sent to a university address
-  at a domain that staff have reviewed and approved.
-- **Matching and discovery**: recommendations based on shared courses, interests and academic
-  journey.
+- **University directory**: search and browse schools, majors and courses. The importer loads
+  the official IPEDS institution data, and demo data is always labeled as demo in the UI.
+- **Profiles and affiliations**: prospective, applied, admitted, enrolled or alumni (with
+  transfer students marked), plus major, courses, interests and skills.
+- **Academic-email verification**: a one-time code or link sent to a university address, only at
+  a domain whose link to that institution staff have approved. Verification can be paused or
+  revoked, and expires on a schedule (alumni keep a labeled past verification).
+- **Matching and discovery**: student recommendations weighted by shared major, courses,
+  interests and academic journey.
 - **Connections and direct messaging**:
   - only connected members can message each other;
   - blocking, reporting and account restrictions apply everywhere.
-- **University Q&A**: questions, answers, votes and saved items, moderated like the rest of the
-  site.
-- **Staff tools** (moderators and administrators):
+- **University Q&A**: questions, answers, accepted answers, helpful votes and saved items,
+  moderated like the rest of the site.
+- **Staff tools** (moderators and administrators, signed in with passkeys):
   - reports and moderation actions;
-  - review of email domains with evidence;
+  - email-domain review with evidence;
   - verification controls;
   - directory imports.
 
@@ -38,7 +64,7 @@ Status: feature-complete for a private beta and running locally. Nothing is depl
 | Backend | Python 3.12+, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic v2 |
 | Database | PostgreSQL 16 or newer (tested on 16 and 18) |
 | Auth | Session cookies with CSRF protection; WebAuthn passkeys for staff |
-| Tests | pytest, Vitest + Testing Library, Playwright (Chromium, Firefox, mobile) |
+| Tests | pytest, Vitest + Testing Library, Playwright (Chromium, Firefox, WebKit, phone emulation) |
 | CI | GitHub Actions: lint, type check, unit and integration tests, build, dependency audit |
 
 ## How it fits together
@@ -198,9 +224,10 @@ import tests use 29 rows copied unchanged from the public NCES directory file
 tests check that a migrated database matches the models exactly, including grants, function
 bodies and triggers. Everything runs on PostgreSQL 16 in CI.
 
-## Deploying
+## Production deployment (planned, not done)
 
-UniBridge isn't deployed yet. A deployment runs four processes:
+Everything above runs locally and in CI. Nothing is hosted yet. The intended deployment runs
+four processes:
 
 - the public API (`SERVICE=public`, `RUN_EMAIL_WORKER=false`);
 - the staff API (`SERVICE=staff`, with its own credential and signing key);
@@ -210,3 +237,8 @@ UniBridge isn't deployed yet. A deployment runs four processes:
 
 In production, settings validation refuses to start a process with insecure or misplaced
 configuration. Run the launch gate against each database credential before going live.
+
+## License
+
+Copyright © 2026 Aman Patel. All rights reserved. The source is public for review only; no
+license is granted to use, copy, modify or distribute it.

@@ -37,7 +37,7 @@ export function Hero() {
             <UniversitySearch placeholder="University, city or state" />
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="size-2 shrink-0 rounded-full bg-coral" aria-hidden="true" />
-              Now in pilot with students in Texas
+              Discover universities. Build meaningful campus connections.
             </p>
           </div>
         </div>
