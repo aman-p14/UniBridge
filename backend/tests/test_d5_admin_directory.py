@@ -8,6 +8,7 @@ guards are checked directly too, as the restricted roles. Accounts and membershi
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import uuid
@@ -743,3 +744,129 @@ async def test_only_the_import_uploads_get_a_larger_body_limit(
         headers={"content-type": "application/json"},
     )
     assert too_big.status_code == 413
+
+
+# --- Background job reliability ---------------------------------------------------------------
+
+
+async def test_a_restart_mid_import_rolls_it_back_and_the_import_can_be_retried(
+    db: AsyncSession, make_client: ClientFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The staff service stops while a job is inside its transaction (the work has written
+    everything and not committed): shutdown cancels it, nothing commits, the job reads as
+    interrupted, and the same dry run applies afterwards."""
+    from app.api.v1 import admin_directory
+    from app.services import directory_jobs
+
+    admin, _, _ = await staff_world(db)
+    client = await step_up(await make_client(admin), admin)
+    reviewed = (await dry_run(client)).json()["id"]
+    written = asyncio.Event()
+    original = admin_directory._apply_work
+
+    def slow_work(*args: Any) -> Any:
+        work = original(*args)
+
+        async def run(session: AsyncSession, actor: User) -> dict[str, Any]:
+            result = await work(session, actor)
+            written.set()
+            await asyncio.sleep(60)  # still inside the job's transaction
+            return result
+
+        return run
+
+    monkeypatch.setattr(admin_directory, "_apply_work", slow_work)
+    started = await apply(client, reviewed)
+    assert started.status_code == 202, started.text
+    await asyncio.wait_for(written.wait(), timeout=30)
+    await directory_jobs.shutdown(grace=0)  # the service stops
+    await db.execute(text("SET LOCAL ROLE unibridge_app"))
+
+    assert await db.scalar(select(func.count()).where(University.ipeds_unitid.is_not(None))) == 0
+    assert await db.scalar(select(func.count()).select_from(EmailDomain)) == 0
+    async with arranged_by_owner(db):
+        assert await db.scalar(select(DirectoryImportJob.status)) == "running"
+        await db.execute(
+            text("UPDATE directory_import_jobs SET started_at = now() - interval '5 minutes'")
+        )
+    await db.commit()
+    reported = (await client.get(f"{API}/admin/directory/jobs/{started.json()['id']}")).json()
+    assert reported["status"] == "interrupted"
+
+    monkeypatch.setattr(admin_directory, "_apply_work", original)
+    done = await job(client, db, await apply(client, reviewed))
+    assert done["status"] == "succeeded", done
+    assert await db.scalar(select(func.count()).where(University.ipeds_unitid.is_not(None))) == (
+        IN_SCOPE
+    )
+
+
+async def test_the_database_runs_one_import_job_at_a_time(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    admin, _, _ = await staff_world(db)
+    client = await step_up(await make_client(admin), admin)
+    reviewed = (await dry_run(client)).json()["id"]
+    async with arranged_by_owner(db):
+        insert = text(
+            "INSERT INTO directory_import_jobs (kind, run_id, status, requested_by_id) "
+            "VALUES ('apply', :run, 'running', :by)"
+        )
+        await db.execute(insert, {"run": reviewed, "by": admin.id})
+        with pytest.raises(DBAPIError, match="uq_directory_import_jobs_running"):
+            async with db.begin_nested():
+                await db.execute(insert, {"run": reviewed, "by": admin.id})
+
+
+async def test_a_publication_happens_once(db: AsyncSession, make_client: ClientFactory) -> None:
+    admin, _, _ = await staff_world(db)
+    client = await step_up(await make_client(admin), admin)
+    run_id = await imported(client, db)
+    await review_all(client, run_id)
+    assert (await validate(client, run_id)).status_code == 200
+    token = (await preview(client, run_id))["preview_token"]
+    assert (await publish(client, run_id, token)).json() == {"published": IN_SCOPE}
+    # The same confirmation again: the preview is stale (nothing is published twice).
+    assert code(await publish(client, run_id, token)) == "publication_preview_stale"
+    assert await audited(db, "directory_import.published") == 1
+
+
+async def test_the_database_itself_requires_the_review_before_validation_and_publication(
+    db: AsyncSession, make_client: ClientFactory
+) -> None:
+    """A stepped-up administrator's session writing SQL directly, bypassing the service checks."""
+    admin, _, _ = await staff_world(db)
+    client = await step_up(await make_client(admin), admin)
+    run_id = await imported(client, db)
+    await fresh_request(db)
+
+    async def as_admin(sql: str, **params: Any) -> None:
+        async with db.begin_nested():
+            previous = await staff_context.begin(db, admin)  # a fresh development step-up
+            await db.execute(text(sql), params)
+            await staff_context.restore(db, previous)
+
+    validate_sql = (
+        "UPDATE universities SET source_validated_at = now(), source_release = 'HD2023 (final)' "
+        "WHERE import_run_id = :run"
+    )
+    with pytest.raises(DBAPIError, match="every sampled institution has a reviewer decision"):
+        await as_admin(validate_sql, run=run_id)
+    await db.execute(text("SET LOCAL ROLE unibridge_app"))
+
+    # With the review complete (Mesa held), validation passes in the database too ...
+    await review_all(client, run_id, hold={MESA: "Disputed website"})
+    await fresh_request(db)
+    await as_admin(validate_sql, run=run_id)
+    # ... but releasing Mesa's hold doesn't make it publishable: its decision is still "hold".
+    mesa = await by_unitid(db, MESA)
+    await as_admin(
+        "UPDATE universities SET publication_hold_reason = NULL WHERE id = :id", id=mesa.id
+    )
+    with pytest.raises(DBAPIError, match="decided to hold this institution"):
+        await as_admin(
+            "UPDATE universities SET publication_status = 'published', published_at = now(), "
+            "is_active = true WHERE id = :id",
+            id=mesa.id,
+        )
+    await db.execute(text("SET LOCAL ROLE unibridge_app"))

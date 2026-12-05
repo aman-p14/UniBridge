@@ -443,7 +443,10 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     # version and restores 0017's on downgrade.
     m18 = _migration("m18", "20261205_0018_publication_holds.py")
     assert m18.OLD_UNIVERSITY_GUARD_FUNCTION == m17.UNIVERSITY_GUARD_FUNCTION
-    assert m18.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
+    # 0020 replaced it again (review-enforced validation), restoring 0018's on downgrade.
+    m20 = _migration("m20", "20261205_0020_review_enforced_validation.py")
+    assert m20.OLD_UNIVERSITY_GUARD_FUNCTION == m18.UNIVERSITY_GUARD_FUNCTION
+    assert m20.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
     assert m17.OLD_MEMBERSHIP_TRUST_FUNCTION in m15.FUNCTIONS
     assert m17.MEMBERSHIP_TRUST_FUNCTION == staff_models.MEMBERSHIP_TRUST_FUNCTION
     assert m17.OLD_MEMBERSHIP_TRUST_TRIGGER in m15.TRIGGERS

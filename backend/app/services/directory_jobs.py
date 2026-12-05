@@ -130,6 +130,19 @@ async def wait_all() -> None:
         await asyncio.gather(*list(_TASKS), return_exceptions=True)
 
 
+async def shutdown(*, grace: float) -> None:
+    """Stopping the service: wait up to ``grace`` seconds, then cancel what still runs. A
+    cancelled job's transaction rolls back (nothing of it commits); it reads as interrupted."""
+    if not _TASKS:
+        return
+    _done, pending = await asyncio.wait(list(_TASKS), timeout=grace)
+    for task in pending:
+        task.cancel()
+    if pending:
+        logger.warning("directory_import_jobs_cancelled_at_shutdown", extra={"jobs": len(pending)})
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 async def _begin(db: AsyncSession, actor_id: uuid.UUID) -> User:
     await staff_auth.as_staff_role(db)
     actor = await db.get(User, actor_id)

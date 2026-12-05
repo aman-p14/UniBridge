@@ -903,6 +903,8 @@ $$
 UNIVERSITY_GUARD_FUNCTION = """
 CREATE OR REPLACE FUNCTION public.unibridge_university_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_sample jsonb;
 BEGIN
     IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_maintenance') THEN
         RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -939,6 +941,42 @@ BEGIN
                     || 'holds or removes an institution',
                 ERRCODE = 'insufficient_privilege';
         END IF;
+    END IF;
+    -- D5 review: an imported record's source counts as validated only once every institution in
+    -- its import's validation sample has a reviewer decision and every one decided as held is
+    -- still held; and an institution whose latest decision is "hold" is never published.
+    IF TG_OP = 'UPDATE' AND NEW.data_source = 'official' AND NEW.import_run_id IS NOT NULL
+            AND NEW.source_validated_at IS NOT NULL
+            AND NEW.source_validated_at IS DISTINCT FROM OLD.source_validated_at THEN
+        SELECT r.counts -> 'validation_sample' INTO v_sample
+          FROM public.directory_import_runs r WHERE r.id = NEW.import_run_id;
+        IF v_sample IS NULL OR pg_catalog.jsonb_typeof(v_sample) <> 'array'
+                OR pg_catalog.jsonb_array_length(v_sample) = 0
+                OR EXISTS (
+                    SELECT 1 FROM pg_catalog.jsonb_array_elements(v_sample) s
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM public.directory_review_decisions d
+                        WHERE d.run_id = NEW.import_run_id
+                          AND d.unitid = (s ->> 'unitid')::integer))
+                OR EXISTS (
+                    SELECT 1 FROM public.directory_review_decisions d
+                    JOIN public.universities u ON u.ipeds_unitid = d.unitid
+                    WHERE d.run_id = NEW.import_run_id AND d.decision = 'hold'
+                      AND u.publication_hold_reason IS NULL) THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'an import is validated only after every sampled institution has a '
+                    || 'reviewer decision and every held one is still held',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    IF TG_OP <> 'DELETE' AND NEW.publication_status = 'published' AND NEW.ipeds_unitid IS NOT NULL
+            AND (TG_OP = 'INSERT' OR OLD.publication_status <> 'published')
+            AND (SELECT d.decision FROM public.directory_review_decisions d
+                 WHERE d.unitid = NEW.ipeds_unitid
+                 ORDER BY d.decided_at DESC LIMIT 1) = 'hold' THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'a reviewer decided to hold this institution; record a new decision first',
+            ERRCODE = 'insufficient_privilege';
     END IF;
     -- A hold names who placed it (the authenticated administrator) and when; nobody edits that.
     IF TG_OP <> 'DELETE' THEN
