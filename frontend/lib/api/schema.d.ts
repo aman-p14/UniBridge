@@ -469,8 +469,10 @@ export interface paths {
         };
         /**
          * Search universities
-         * @description Active universities. ``q`` matches partial names and short names ("dal" finds
-         *     Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``.
+         * @description Active universities. ``q`` matches partial names, short names and aliases ("dal" finds
+         *     Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``. ``state``
+         *     takes a postal code or a name. ``level`` and ``control`` match official (IPEDS) attributes
+         *     only, so records without them are left out when either is set.
          */
         get: operations["search_universities_api_v1_universities_get"];
         put?: never;
@@ -3207,6 +3209,54 @@ export interface components {
             /** Database */
             database?: string | null;
         };
+        /**
+         * InstitutionControl
+         * @enum {string}
+         */
+        InstitutionControl: "public" | "private_nonprofit" | "private_for_profit";
+        /**
+         * InstitutionGroupKind
+         * @description A multi-institution or multi-campus organization: never listed as an institution.
+         *
+         *     ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
+         *     ``system`` and ``district`` are set by staff (D3-2: never assumed).
+         * @enum {string}
+         */
+        InstitutionGroupKind: "organization" | "system" | "district";
+        /**
+         * InstitutionGroupRef
+         * @description The multi-institution system or organization an institution reports with (IPEDS). The
+         *     group is not the institution: its name says nothing about this campus.
+         */
+        InstitutionGroupRef: {
+            /** Name */
+            name: string;
+            kind: components["schemas"]["InstitutionGroupKind"];
+        };
+        /**
+         * InstitutionLevel
+         * @enum {string}
+         */
+        InstitutionLevel: "four_year" | "two_year" | "less_than_two_year";
+        /**
+         * InstitutionSource
+         * @description Where an official record comes from, and when a person last checked it against an
+         *     independent official source (College Navigator).
+         */
+        InstitutionSource: {
+            /** Provider */
+            provider: string;
+            /** Release */
+            release?: string | null;
+            /** Unitid */
+            unitid: number;
+            /** Imported At */
+            imported_at?: string | null;
+            /** Validated At */
+            validated_at?: string | null;
+            /** Profile Url */
+            profile_url: string;
+        };
         /** IntendedMajorSelection */
         IntendedMajorSelection: {
             /** Major Ids */
@@ -3649,6 +3699,11 @@ export interface components {
             /** Email Answers */
             email_answers?: boolean | null;
         };
+        /**
+         * OperatingStatus
+         * @enum {string}
+         */
+        OperatingStatus: "open" | "closed" | "merged";
         /**
          * OwnProfile
          * @description The owner's full view of their profile (``GET /profiles/me``).
@@ -4468,6 +4523,10 @@ export interface components {
              * @default false
              */
             is_saved: boolean;
+            institution_level?: components["schemas"]["InstitutionLevel"] | null;
+            control?: components["schemas"]["InstitutionControl"] | null;
+            /** @default open */
+            operating_status: components["schemas"]["OperatingStatus"];
         };
         /** UniversityCounts */
         UniversityCounts: {
@@ -4519,6 +4578,24 @@ export interface components {
              */
             is_saved: boolean;
             my_membership?: components["schemas"]["MembershipOut"] | null;
+            institution_level?: components["schemas"]["InstitutionLevel"] | null;
+            control?: components["schemas"]["InstitutionControl"] | null;
+            /** @default open */
+            operating_status: components["schemas"]["OperatingStatus"];
+            /** Closed On */
+            closed_on?: string | null;
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
+             * Designations
+             * @default []
+             */
+            designations: string[];
+            group?: components["schemas"]["InstitutionGroupRef"] | null;
+            source?: components["schemas"]["InstitutionSource"] | null;
         };
         /** UniversityRef */
         UniversityRef: {
@@ -5236,15 +5313,6 @@ export interface components {
             /** Preview Token */
             preview_token: string;
         };
-        /**
-         * InstitutionGroupKind
-         * @description A multi-institution or multi-campus organization: never listed as an institution.
-         *
-         *     ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
-         *     ``system`` and ``district`` are set by staff (D3-2: never assumed).
-         * @enum {string}
-         */
-        InstitutionGroupKind: "organization" | "system" | "district";
         /** InstitutionGroupOut */
         InstitutionGroupOut: {
             /**
@@ -5337,11 +5405,6 @@ export interface components {
             /** Recent Actions */
             recent_actions: components["schemas"]["ModerationActionOut"][];
         };
-        /**
-         * OperatingStatus
-         * @enum {string}
-         */
-        OperatingStatus: "open" | "closed" | "merged";
         /** Page[AuditLogOut] */
         Page_AuditLogOut_: {
             /** Items */
@@ -6892,6 +6955,10 @@ export interface operations {
                 /** @description Hide universities I saved (requires sign-in) */
                 exclude_saved?: boolean;
                 sort?: "relevance" | "name" | "contributors";
+                /** @description Highest level offered (official data) */
+                level?: components["schemas"]["InstitutionLevel"] | null;
+                /** @description Public or private (official data) */
+                control?: components["schemas"]["InstitutionControl"] | null;
                 /** @description Page size */
                 limit?: number;
                 /** @description Items to skip */

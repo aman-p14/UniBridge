@@ -3,6 +3,23 @@ import { expect, test } from "./support/fixtures";
 
 test.describe.configure({ mode: "serial" });
 
+test("the directory takes a state's name or code, and filters by official level and control", async ({ page }) => {
+  await page.goto("/universities?state=Texas");
+  await expect(page.getByRole("link", { name: /The University of Texas at Dallas/ })).toBeVisible();
+  // Level and control are official (IPEDS) attributes; the demo records have none, so the honest
+  // answer for a filter on them here is an empty result.
+  await page.getByLabel("Level").click();
+  await page.getByRole("option", { name: "2-year", exact: true }).click();
+  await expect(page).toHaveURL(/level=two_year/);
+  await expect(page.getByText("No universities match your search")).toBeVisible();
+  await page.getByLabel("Control").click();
+  await page.getByRole("option", { name: "Public", exact: true }).click();
+  await expect(page).toHaveURL(/control=public/);
+  await page.getByLabel("Level").click();
+  await page.getByRole("option", { name: "Any level" }).click();
+  await expect(page).not.toHaveURL(/level=/);
+});
+
 test("Journey A: a prospective student explores, signs up from a university page and lands back on it", async ({ page }) => {
   // 1-6. Discover and explore a university while signed out.
   await page.goto("/");

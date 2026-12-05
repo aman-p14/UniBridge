@@ -7,6 +7,7 @@ import { GridSkeleton } from "@/components/shared/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UniversityFilters, UniversityResults } from "@/components/universities/university-directory";
 import { safeServerData, serverApi } from "@/lib/api/server";
+import { isInstitutionControl, isInstitutionLevel } from "@/lib/institutions";
 
 export const metadata: Metadata = {
   title: "Explore universities",
@@ -31,9 +32,13 @@ function directoryQuery(params: SearchParams) {
   const offset = Number.parseInt(first(params.offset) ?? "0", 10);
   const sort = first(params.sort);
   const majorId = first(params.major_id);
+  const level = first(params.level);
+  const control = first(params.control);
   return {
     q: first(params.q)?.slice(0, 100),
     state: first(params.state)?.slice(0, 100),
+    level: isInstitutionLevel(level) ? level : undefined,
+    control: isInstitutionControl(control) ? control : undefined,
     major_id: majorId && UUID.test(majorId) ? majorId : undefined,
     has_contributors: first(params.has_contributors) === "true" || undefined,
     sort: sort && SORTS.has(sort) ? (sort as "relevance" | "name" | "contributors") : undefined,

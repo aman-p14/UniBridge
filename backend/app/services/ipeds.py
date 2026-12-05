@@ -692,15 +692,56 @@ def _readopt(current: University, record: Record, rolled_back: set[uuid.UUID]) -
     )
 
 
-def _validation_sample(in_scope: list[Record], seed: str) -> list[Record]:
-    """50 institutions, at least 15 of them community colleges (public 2-year), chosen
-    deterministically from the file's checksum, for checking against College Navigator."""
+SAMPLE_SIZE = 50
+# D5: the strata every validation sample covers (minimum counts), so the 50-institution check
+# against College Navigator always includes the cases most likely to be wrong, then random others.
+SAMPLE_STRATA: tuple[tuple[str, int], ...] = (
+    ("community college (public 2-year)", 15),
+    ("member of a multi-institution system", 6),
+    ("website shared with another institution (campus)", 4),
+    ("private for-profit", 4),
+    ("HBCU", 3),
+    ("tribal college", 2),
+    ("U.S. territory", 2),
+    ("listed with an alias", 2),
+)
+
+
+def _stratum(record: Record, shared_hosts: set[str]) -> list[str]:
+    host = website_host(record.website)
+    return [
+        label
+        for label, matches in (
+            ("community college (public 2-year)", record.sector == "4"),
+            ("member of a multi-institution system", record.system_type == "1"),
+            ("website shared with another institution (campus)", host in shared_hosts),
+            ("private for-profit", record.control is InstitutionControl.PRIVATE_FOR_PROFIT),
+            ("HBCU", record.hbcu is OfficialIndicator.YES),
+            ("tribal college", record.tribal is OfficialIndicator.YES),
+            ("U.S. territory", record.state in {"AS", "GU", "MP", "PR", "VI"}),
+            ("listed with an alias", bool(record.aliases)),
+        )
+        if matches
+    ]
+
+
+def _validation_sample(in_scope: list[Record], seed: str) -> list[tuple[Record, str]]:
+    """50 institutions for checking against College Navigator, chosen deterministically from the
+    file's checksum: the minimum of each stratum (SAMPLE_STRATA), then random others. Each comes
+    with the reason it was picked."""
     rng = random.Random(seed)  # noqa: S311 - reproducible sampling, not security
-    community = [r for r in in_scope if r.sector == "4"]
-    others = [r for r in in_scope if r.sector != "4"]
-    picked = rng.sample(community, min(15, len(community)))
-    picked += rng.sample(others, min(50 - len(picked), len(others)))
-    return sorted(picked, key=lambda r: r.unitid)
+    hosts = Counter(website_host(r.website) for r in in_scope if r.website)
+    shared = {h for h, n in hosts.items() if h and n > 1}
+    picked: dict[int, tuple[Record, str]] = {}
+    for label, minimum in SAMPLE_STRATA:
+        have = sum(1 for r, _ in picked.values() if label in _stratum(r, shared))
+        pool = [r for r in in_scope if r.unitid not in picked and label in _stratum(r, shared)]
+        for record in rng.sample(pool, min(max(0, minimum - have), len(pool))):
+            picked[record.unitid] = (record, label)
+    rest = [r for r in in_scope if r.unitid not in picked]
+    for record in rng.sample(rest, min(SAMPLE_SIZE - len(picked), len(rest))):
+        picked[record.unitid] = (record, "random")
+    return sorted(picked.values(), key=lambda pair: pair[0].unitid)
 
 
 def _report(plan: Plan) -> dict[str, Any]:
@@ -814,8 +855,12 @@ def _report(plan: Plan) -> dict[str, Any]:
                 "state": r.state,
                 "sector": SECTOR_LABELS.get(r.sector, r.sector),
                 "website": r.website,
+                "aliases": r.aliases,
+                "status": "open",  # closed institutions are never in scope
+                "system": r.system_name if r.system_type == "1" else None,
+                "picked_as": why,
             }
-            for r in sample
+            for r, why in sample
         ],
     }
 

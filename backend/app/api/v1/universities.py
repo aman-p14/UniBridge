@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 from app.api.dependencies import CurrentUser, DbSession, OptionalUser, VerifiedUser
 from app.api.v1.catalog import SearchQuery, clean_query
 from app.core import rate_limit
+from app.core.enums import InstitutionControl, InstitutionLevel
 from app.schemas.catalog import CourseCard
 from app.schemas.common import Page
 from app.schemas.universities import UniversityCard, UniversityDetail, UniversitySuggestionCreate
@@ -38,9 +39,17 @@ async def search_universities(
         bool, Query(description="Hide universities I saved (requires sign-in)")
     ] = False,
     sort: UniversitySort = "relevance",
+    level: Annotated[
+        InstitutionLevel | None, Query(description="Highest level offered (official data)")
+    ] = None,
+    control: Annotated[
+        InstitutionControl | None, Query(description="Public or private (official data)")
+    ] = None,
 ) -> Page[UniversityCard]:
-    """Active universities. ``q`` matches partial names and short names ("dal" finds
-    Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``."""
+    """Active universities. ``q`` matches partial names, short names and aliases ("dal" finds
+    Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``. ``state``
+    takes a postal code or a name. ``level`` and ``control`` match official (IPEDS) attributes
+    only, so records without them are left out when either is set."""
     return await universities_service.search_universities(
         db,
         viewer_id=user.id if user else None,
@@ -52,6 +61,8 @@ async def search_universities(
         has_contributors=has_contributors,
         exclude_saved=exclude_saved,
         sort=sort,
+        level=level,
+        control=control,
     )
 
 

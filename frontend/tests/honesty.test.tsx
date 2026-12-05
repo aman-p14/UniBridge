@@ -271,6 +271,14 @@ function universityDetail(overrides: Partial<UniversityDetail> = {}): University
     counts: { verified_contributors: 0, questions: 0, courses: 0 },
     is_saved: false,
     my_membership: null,
+    institution_level: null,
+    control: null,
+    operating_status: "open",
+    closed_on: null,
+    aliases: [],
+    designations: [],
+    group: null,
+    source: null,
     ...overrides,
   } as UniversityDetail;
 }
@@ -456,6 +464,68 @@ describe("university pages tell the truth about what's there", () => {
     expect(await screen.findByText("Members add the courses they took.")).toBeInTheDocument();
     expect(screen.getByText("From a published official source.")).toBeInTheDocument(); // majors
     expect(screen.queryByText(/university's catalog|official university sources/)).toBeNull();
+  });
+});
+
+describe("official institution facts (D5)", () => {
+  it("names the type, source and system, and says the page is about this institution only", async () => {
+    mockUniversityLists();
+    wrapAs(
+      null,
+      <UniversityDetailView
+        university={universityDetail({
+          data_source: "official",
+          name: "Fictional Valley Community College",
+          short_name: null,
+          institution_level: "two_year",
+          control: "public",
+          aliases: ["FVCC"],
+          designations: ["tribal"],
+          group: { name: "Fictional Community College District", kind: "organization" },
+          source: {
+            provider: "IPEDS (NCES)",
+            release: "HD2024",
+            unitid: 999902,
+            imported_at: "2026-12-01T00:00:00Z",
+            validated_at: "2026-12-02T00:00:00Z",
+            profile_url: "https://nces.ed.gov/collegenavigator/?id=999902",
+          },
+        })}
+      />,
+    );
+    const facts = (await screen.findByRole("heading", { name: "Institution facts" })).closest("div[data-slot=card]") as HTMLElement;
+    const scoped = within(facts ?? document.body);
+    expect(scoped.getByText("Public, 2-year")).toBeInTheDocument();
+    expect(scoped.getByText("FVCC")).toBeInTheDocument();
+    expect(scoped.getByText("Tribal college or university")).toBeInTheDocument();
+    expect(scoped.getByText("Fictional Community College District")).toBeInTheDocument();
+    expect(scoped.getByText(/about Fictional Valley Community College only, not the whole organization/)).toBeInTheDocument();
+    expect(scoped.getByText(/IPEDS \(NCES\), HD2024 · ID 999902/)).toBeInTheDocument();
+    expect(scoped.getByText(/^Release reviewed by UniBridge staff on Dec 2, 2026: a sample/)).toBeInTheDocument();
+    expect(scoped.getByRole("link", { name: /College Navigator profile/ })).toHaveAttribute(
+      "href",
+      "https://nces.ed.gov/collegenavigator/?id=999902",
+    );
+    expect(screen.queryByText(/has closed/)).toBeNull();
+  });
+
+  it("shows no facts for a demo record, and tells visitors when an institution has closed", async () => {
+    mockUniversityLists();
+    const { unmount } = wrapAs(null, <UniversityDetailView university={universityDetail()} />);
+    await screen.findByText(/Members add the courses they took\./);
+    expect(screen.queryByRole("heading", { name: "Institution facts" })).toBeNull();
+    unmount();
+
+    mockUniversityLists();
+    wrapAs(
+      null,
+      <UniversityDetailView
+        university={universityDetail({ institution_level: "four_year", control: "private_nonprofit", operating_status: "closed", closed_on: "2025-06-30" })}
+      />,
+    );
+    expect(await screen.findByText("This institution has closed")).toBeInTheDocument();
+    expect(screen.getByText("Closed (Jun 30, 2025)")).toBeInTheDocument();
+    expect(screen.getByText("Private non-profit, 4-year")).toBeInTheDocument();
   });
 });
 
