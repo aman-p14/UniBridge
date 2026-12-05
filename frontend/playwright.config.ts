@@ -3,7 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * End-to-end suite (`npm run e2e`). Starts its own servers on separate ports, so it never
  * touches the development database or a dev server you have running:
- *   * API  on E2E_API_PORT (8001) with database "unibridge_e2e" (see e2e/start-api.sh);
+ *   * API  on E2E_API_PORT (8001) with database "unibridge_e2e", reset at the start of every run
+ *     (see e2e/start-api.sh);
  *   * web  on E2E_WEB_PORT (3100), a production build (see e2e/start-web.sh);
  *   * web  on E2E_WEB_PORT + 1, wired to a dead API, for failure tests.
  * Uses your installed Google Chrome by default; set E2E_BROWSER_CHANNEL=chromium after
@@ -13,6 +14,9 @@ const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
 const STAFF_API_PORT = Number(process.env.E2E_STAFF_API_PORT ?? 8003);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
 const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
+// Every run starts its own servers on a freshly reset E2E database (e2e/start-api.sh), so no run
+// sees what an earlier one left. E2E_REUSE_SERVERS=1 reuses running servers (and their data).
+const REUSE_SERVERS = process.env.E2E_REUSE_SERVERS === "1";
 const GLOBAL_STATE_SPECS = [/verification-switch\.spec\.ts/];
 const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
 
@@ -70,7 +74,7 @@ export default defineConfig({
       name: "api",
       command: "bash e2e/start-api.sh",
       url: `http://localhost:${API_PORT}/api/v1/health`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: REUSE_SERVERS,
       timeout: 120_000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       stdout: "pipe",
@@ -80,7 +84,7 @@ export default defineConfig({
       name: "staff-api",
       command: "bash e2e/start-staff-api.sh",
       url: `http://localhost:${STAFF_API_PORT}/health`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: REUSE_SERVERS,
       timeout: 180_000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       stdout: "pipe",
@@ -89,7 +93,7 @@ export default defineConfig({
       name: "web",
       command: "bash e2e/start-web.sh",
       url: `http://localhost:${WEB_PORT}/terms`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: REUSE_SERVERS,
       timeout: 300_000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
     },

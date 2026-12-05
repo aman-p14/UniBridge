@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # FastAPI instance for the Playwright suite (started by playwright.config.ts).
 #
-# Isolation: its own database (E2E_DATABASE_URL, default "unibridge_e2e"), created, migrated and
-# seeded on demand; never the development database. Differences from `uvicorn` with backend/.env:
+# Isolation: its own database (E2E_DATABASE_URL, default "unibridge_e2e"), dropped, recreated,
+# migrated and seeded at the start of every run (local *_e2e databases only; E2E_KEEP_DATABASE=1
+# keeps the existing one); never the development database. Differences from `uvicorn` with backend/.env:
 #   * ENABLE_DEV_ENDPOINTS=true so tests can read the emails the app sends (/api/v1/dev/outbox);
 #   * RATE_LIMIT_ENABLED=false because every test registers accounts from the same IP
 #     (rate limiting itself is covered by the backend test suite);
@@ -40,10 +41,20 @@ async def main() -> None:
     url = make_url(os.environ["DATABASE_URL"])
     if url.database in {"unibridge"}:
         raise SystemExit("Refusing to run the E2E suite against the development database.")
+    # Every run starts from an empty, freshly migrated and seeded database, so nothing an earlier
+    # run left (fictional institutions, domain requests, switch history) can affect this one.
+    # Destructive, so only for a local database named *_e2e; E2E_KEEP_DATABASE=1 keeps it.
+    reset = os.environ.get("E2E_KEEP_DATABASE") != "1"
+    if reset and ((url.host or "localhost") not in {"localhost", "127.0.0.1", "::1"} or not url.database.endswith("_e2e")):
+        raise SystemExit(f"Refusing to reset {url.host}/{url.database}: not a local *_e2e database.")
     admin = create_async_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
         async with admin.connect() as conn:
             exists = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": url.database})
+            if exists and reset:
+                await conn.execute(text(f'DROP DATABASE "{url.database}" WITH (FORCE)'))
+                exists = None
+                print(f"reset database {url.database}")
             if not exists:
                 await conn.execute(text(f'CREATE DATABASE "{url.database}"'))
                 print(f"created database {url.database}")
