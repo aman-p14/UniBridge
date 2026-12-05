@@ -145,6 +145,7 @@ jobs:
         working-directory: frontend
         run: npx playwright test --project=desktop --project=desktop-global-state
         env:
+          E2E_RUN_LABEL: chromium
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
           E2E_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e
@@ -155,6 +156,7 @@ jobs:
         working-directory: frontend
         run: npx playwright test --project=firefox --project=phone --project=webkit --project=iphone
         env:
+          E2E_RUN_LABEL: cross-browser
           E2E_CROSS_BROWSER: "1"
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
@@ -163,5 +165,8 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: frontend/playwright-report
+          # Reports and the failure traces (test-results) of both runs.
+          path: |
+            frontend/playwright-report
+            frontend/test-results
           retention-days: 7

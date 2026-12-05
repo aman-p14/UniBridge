@@ -17,13 +17,15 @@ const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
 // Every run starts its own servers on a freshly reset E2E database (e2e/start-api.sh), so no run
 // sees what an earlier one left. E2E_REUSE_SERVERS=1 reuses running servers (and their data).
 const REUSE_SERVERS = process.env.E2E_REUSE_SERVERS === "1";
-const GLOBAL_STATE_SPECS = [/verification-switch\.spec\.ts/];
+const RUN_LABEL = process.env.E2E_RUN_LABEL;
+const GLOBAL_STATE_SPECS =[/verification-switch\.spec\.ts/];
 const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
 
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
-  outputDir: "./test-results",
+  // CI runs Playwright twice; a per-run label keeps the first run's traces and report.
+  outputDir: RUN_LABEL ? `./test-results/${RUN_LABEL}` : "./test-results",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
@@ -31,7 +33,7 @@ export default defineConfig({
   // One retry in CI for transient network resets; Playwright still reports such tests as flaky.
   retries: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  reporter: [["list"], ["html", { open: "never", outputFolder: RUN_LABEL ? `playwright-report/${RUN_LABEL}` : "playwright-report" }]],
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: "retain-on-failure",
