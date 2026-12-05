@@ -35,7 +35,7 @@ from app.models.membership import UniversityMembership
 from app.models.university import University
 from app.models.user import User
 from app.scripts import import_ipeds
-from app.services import domains, ipeds
+from app.services import directory_review, domains, ipeds
 from app.services.production_data import demo_data_findings
 from tests.factories import arranged_by_owner, create_membership, create_university, create_user
 
@@ -89,8 +89,17 @@ async def by_unitid(db: AsyncSession, unitid: int) -> University:
     return university
 
 
+async def review_sample(db: AsyncSession, staff: User, run: DirectoryImportRun) -> None:
+    """A reviewer's decision for every sampled institution (fictional: all accepted)."""
+    for entry in directory_review.sample(run):
+        await directory_review.decide(
+            db, run, staff, unitid=entry["unitid"], decision="accept", note=None
+        )
+
+
 async def publish_run(db: AsyncSession, staff: User, run: DirectoryImportRun) -> None:
-    await ipeds.validate(db, run, staff, sample_name="sample.csv", sample_content=b"checked")
+    await review_sample(db, staff, run)
+    await ipeds.validate(db, run, staff)
     await ipeds.publish(db, run, staff)
 
 
@@ -513,11 +522,14 @@ async def test_reimport_after_rollback_reuses_the_same_records(db: AsyncSession)
 async def test_publication_is_a_separate_step_after_validation(db: AsyncSession) -> None:
     staff = await admin(db)
     run = await import_file(db, staff)
+    with pytest.raises(ConflictError, match="no reviewer decision"):
+        await ipeds.publish(db, run, staff)
+    with pytest.raises(ConflictError, match="no reviewer decision"):
+        await ipeds.validate(db, run, staff)  # a review is required, not asserted
+    await review_sample(db, staff, run)
     with pytest.raises(ConflictError, match="validate the run first"):
         await ipeds.publish(db, run, staff)
-    assert await ipeds.validate(db, run, staff, sample_name="s.csv", sample_content=b"ok") == len(
-        IN_SCOPE
-    )
+    assert await ipeds.validate(db, run, staff) == len(IN_SCOPE)
     assert await ipeds.publish(db, run, staff) == len(IN_SCOPE)
     assert set(await db.scalars(select(University.is_active))) == {True}
 

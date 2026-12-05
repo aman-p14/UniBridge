@@ -54,7 +54,7 @@ Built with **FastAPI**, **PostgreSQL**, **Next.js** and **TypeScript**.
   - reports and moderation actions;
   - email-domain review with evidence;
   - verification controls;
-  - directory imports.
+  - directory imports, review and publication.
 
 ## Stack
 
@@ -222,7 +222,7 @@ The backend suite builds a fresh schema and runs as the restricted application r
 import tests use 29 rows copied unchanged from the public NCES directory file
 (`backend/tests/fixtures/ipeds/hd2023.csv`). Migration
 tests check that a migrated database matches the models exactly, including grants, function
-bodies and triggers. Everything runs on PostgreSQL 16 in CI.
+bodies and triggers. CI runs the backend suite on PostgreSQL 16 and 18.
 
 ## Production deployment (planned, not done)
 

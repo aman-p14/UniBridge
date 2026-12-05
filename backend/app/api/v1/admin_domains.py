@@ -533,7 +533,7 @@ async def list_institution_groups(
     summary="Classify an organization",
 )
 async def classify_institution_group(
-    group_id: uuid.UUID, data: GroupKindUpdate, db: DbSession, admin: AdminUser
+    group_id: uuid.UUID, data: GroupKindUpdate, db: DbSession, admin: StepUpAdmin
 ) -> InstitutionGroupOut:
     await _write_limit(admin)
     out = await views.classify_group(db, admin, group_id, kind=data.kind, reason=data.reason)

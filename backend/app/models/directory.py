@@ -125,3 +125,74 @@ class DirectoryImportChange(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     # SQL NULL (not JSON null) for inserts: the CHECK depends on it.
     previous: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     current: Mapped[dict[str, Any]]
+
+
+class DirectoryReviewDecision(UUIDPrimaryKeyMixin, Base):
+    """A reviewer's decision about one institution in an applied import's validation sample (D5).
+
+    One row per institution and run. The database stamps ``reviewer_id`` and ``decided_at`` from
+    the authenticated administrator's staff session on every write (nobody records a decision in
+    someone else's name) and keeps the rows (``unibridge_directory_review_guard``).
+    """
+
+    __tablename__ = "directory_review_decisions"
+    __table_args__ = (
+        sa.UniqueConstraint("run_id", "unitid", name="uq_directory_review_decisions_run_unitid"),
+        sa.CheckConstraint("decision IN ('accept', 'hold')", name="decision_known"),
+        sa.CheckConstraint("decision <> 'hold' OR note IS NOT NULL", name="hold_has_note"),
+        sa.CheckConstraint("unitid > 0", name="unitid_positive"),
+    )
+
+    run_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("directory_import_runs.id"))
+    unitid: Mapped[int]
+    university_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("universities.id", ondelete="SET NULL")
+    )
+    source_release: Mapped[str] = mapped_column(sa.String(40))
+    decision: Mapped[str] = mapped_column(sa.String(10))
+    note: Mapped[str | None] = mapped_column(sa.String(1000))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+
+
+class DirectoryImportJob(UUIDPrimaryKeyMixin, Base):
+    """An apply or a rollback running in the staff service's background (D5).
+
+    The request checks authority and records the job; the work runs in one transaction that also
+    records the outcome, so an interrupted job leaves nothing half-applied. At most one job runs
+    at a time (partial unique index); the database stamps who requested it.
+    """
+
+    __tablename__ = "directory_import_jobs"
+    __table_args__ = (
+        sa.CheckConstraint("kind IN ('apply', 'rollback')", name="kind_known"),
+        sa.CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed', 'interrupted')", name="status_known"
+        ),
+        sa.CheckConstraint(
+            "status = 'running' OR finished_at IS NOT NULL", name="finished_has_date"
+        ),
+        sa.Index(
+            "uq_directory_import_jobs_running",
+            "status",
+            unique=True,
+            postgresql_where=sa.text("status = 'running'"),
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(sa.String(10))
+    run_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("directory_import_runs.id"))
+    result_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("directory_import_runs.id")
+    )
+    status: Mapped[str] = mapped_column(sa.String(12), default="running", server_default="running")
+    requested_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL")
+    )
+    started_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+    finished_at: Mapped[datetime | None]
+    error_code: Mapped[str | None] = mapped_column(sa.String(60))
+    error_message: Mapped[str | None] = mapped_column(sa.String(500))
+    result: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=sa.text("'{}'"))

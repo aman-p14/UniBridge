@@ -566,13 +566,17 @@ function ClassifyDialog({
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<InstitutionGroupKind>(group.kind);
   const [reason, setReason] = useState("");
+  const stepUp = useStepUp();
   const classify = useMutation({
+    // A classification decides how a shared domain may be scoped: it needs a fresh passkey check.
     mutationFn: () =>
-      unwrap(
-        api.PATCH("/api/v1/admin/institution-groups/{group_id}", {
-          params: { path: { group_id: group.id } },
-          body: { kind, reason: reason.trim() },
-        }),
+      stepUp.run(() =>
+        unwrap(
+          api.PATCH("/api/v1/admin/institution-groups/{group_id}", {
+            params: { path: { group_id: group.id } },
+            body: { kind, reason: reason.trim() },
+          }),
+        ),
       ),
     onSuccess: () => {
       toast.success(
@@ -597,7 +601,7 @@ function ClassifyDialog({
             domain or link.
           </DialogDescription>
         </DialogHeader>
-        {classify.error ? (
+        {classify.error && !isStepUpCancelled(classify.error) ? (
           <FormError message={actionErrorMessage(classify.error)} />
         ) : null}
         <Field>
@@ -648,6 +652,7 @@ function ClassifyDialog({
             {classify.isPending ? <Spinner /> : null} Save
           </Button>
         </DialogFooter>
+        {stepUp.dialog}
       </DialogContent>
     </Dialog>
   );

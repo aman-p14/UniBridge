@@ -23,11 +23,17 @@ env:
 
 jobs:
   backend:
+    name: backend (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # The supported PostgreSQL versions: the oldest and the newest.
+      matrix:
+        postgres: ["16", "18"]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: unibridge
           POSTGRES_PASSWORD: unibridge
@@ -39,8 +45,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -54,6 +60,21 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_test
 
+  # Every commit on every branch, for credentials (known false positives: .gitleaksignore).
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner --exit-code 1 --log-opts="--all"
+          --gitleaks-ignore-path /repo/.gitleaksignore
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -61,8 +82,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -93,8 +114,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U unibridge" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -105,7 +126,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -119,9 +140,10 @@ jobs:
         env:
           API_PROXY_TARGET: http://localhost:8001
           API_INTERNAL_URL: http://localhost:8001
+      # desktop-global-state (the verification switch) runs after the desktop project, alone.
       - name: Playwright (desktop Chromium)
         working-directory: frontend
-        run: npx playwright test --project=desktop
+        run: npx playwright test --project=desktop --project=desktop-global-state
         env:
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
@@ -137,7 +159,7 @@ jobs:
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
           E2E_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-report

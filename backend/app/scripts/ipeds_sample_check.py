@@ -9,8 +9,9 @@ Reads the run's 50-institution ``validation_sample`` from the report and looks e
 by UNITID: College Navigator profiles one request at a time, ``--delay`` seconds apart, or College
 Scorecard in one request (an api.data.gov key). Writes one CSV row per institution naming the
 reference: each field ``match``, ``differs`` or ``missing``, and the row's ``result``. It writes
-nothing to the database. A reviewer fills ``reviewer_decision`` (and ``notes``) for every row, then
-signs the sample off with ``import_ipeds validate --sample-report sample-check.csv``.
+nothing to the database. It is evidence for the reviewers, who record a decision for every
+sampled institution in the staff tools (Directory, the import's review); validation needs all of
+them. The CSV can be attached to the validation as evidence (its checksum is recorded).
 
 Exit status: 0 every row matched, 1 discrepancies or unavailable profiles to review, 2 usage.
 """

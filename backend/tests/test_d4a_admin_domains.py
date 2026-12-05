@@ -139,7 +139,7 @@ ENDPOINTS: list[tuple[str, str, Any, str]] = [
         "PATCH",
         "/admin/institution-groups/{g}",
         {"kind": "district", "reason": "Checked charter"},
-        "admin",
+        "step-up",
     ),
 ]
 RANK = {"member": 0, "moderator": 1, "admin": 2, "step-up": 3}
@@ -439,7 +439,11 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     assert stage_c == [
         f for f in staff_models.STAGE_C_FUNCTIONS if f != staff_models.UNIVERSITY_GUARD_FUNCTION
     ]
-    assert m17.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
+    # D5's 0018 replaced 0017's university guard (publication holds); it installs the models'
+    # version and restores 0017's on downgrade.
+    m18 = _migration("m18", "20261205_0018_publication_holds.py")
+    assert m18.OLD_UNIVERSITY_GUARD_FUNCTION == m17.UNIVERSITY_GUARD_FUNCTION
+    assert m18.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
     assert m17.OLD_MEMBERSHIP_TRUST_FUNCTION in m15.FUNCTIONS
     assert m17.MEMBERSHIP_TRUST_FUNCTION == staff_models.MEMBERSHIP_TRUST_FUNCTION
     assert m17.OLD_MEMBERSHIP_TRUST_TRIGGER in m15.TRIGGERS
@@ -646,6 +650,12 @@ async def test_group_classification_is_explicit_and_audited(
 ) -> None:
     world = await make_world(db)
     client = await make_client(world.admin)
+    denied = await client.patch(
+        f"{API}/admin/institution-groups/{world.group.id}",
+        json={"kind": "district", "reason": "Board charter"},
+    )
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "reauth_required"
+    await staff_step_up(client, world.admin)
     response = await client.patch(
         f"{API}/admin/institution-groups/{world.group.id}",
         json={"kind": "district", "reason": "Board charter"},

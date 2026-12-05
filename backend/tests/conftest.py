@@ -225,6 +225,11 @@ async def staff_app(connection: AsyncConnection) -> AsyncIterator[FastAPI]:
         await connection.execute(text("SET LOCAL ROLE unibridge_app"))
 
     staff.dependency_overrides[get_db] = override_get_db
+    # D5: background import jobs open their own sessions; here, on the test transaction (a test
+    # waits for them with tests.staff.finish_jobs before touching the database again).
+    from app.api.v1 import admin_directory
+
+    staff.dependency_overrides[admin_directory.job_sessions] = lambda: lambda: _session(connection)
     yield staff
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, AtSign, Flag, KeyRound, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
+import { Activity, AtSign, Building2, Flag, KeyRound, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -138,7 +138,11 @@ const NAV: SubNavItem[] = [
 ];
 
 export function AdminNav() {
-  return <SubNav label="Moderation" items={NAV} />;
+  const { data: me } = useMe();
+  // The directory is administrators' work (the staff service refuses moderators anyway).
+  const items: SubNavItem[] =
+    me?.role === "admin" ? [...NAV, { href: "/admin/directory", label: "Directory", icon: Building2, prefix: true }] : NAV;
+  return <SubNav label="Moderation" items={items} />;
 }
 
 const REPORT_STATUS_VARIANT: Record<string, "warning" | "info" | "success" | "muted"> = {

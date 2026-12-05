@@ -84,6 +84,17 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "OR (source_release IS NOT NULL AND source_validated_at IS NOT NULL)",
             name="official_published_is_validated",
         ),
+        # A record a reviewer placed on hold is never published or visible until the hold is
+        # released (D5 review: a disputed status, website or identity).
+        sa.CheckConstraint(
+            "publication_hold_reason IS NULL OR (publication_status <> 'published' "
+            "AND NOT is_active)",
+            name="held_is_unpublished",
+        ),
+        sa.CheckConstraint(
+            "(publication_hold_reason IS NULL) = (publication_hold_at IS NULL)",
+            name="hold_has_date",
+        ),
     )
 
     slug: Mapped[str] = mapped_column(sa.String(80), unique=True)
@@ -150,6 +161,12 @@ class University(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         sa.ForeignKey("users.id", ondelete="SET NULL")
     )
     source_release: Mapped[str | None] = mapped_column(sa.String(40))
+    # Publication hold (D5): why a reviewer stopped this record from being published.
+    publication_hold_reason: Mapped[str | None] = mapped_column(sa.String(1000))
+    publication_hold_at: Mapped[datetime | None]
+    publication_hold_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL")
+    )
     source_imported_at: Mapped[datetime | None]
     import_run_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("directory_import_runs.id", ondelete="SET NULL")
