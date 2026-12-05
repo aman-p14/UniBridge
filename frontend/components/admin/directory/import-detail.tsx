@@ -246,7 +246,7 @@ function DecisionBadge({ item }: { item: SampleDecisionOut }) {
 }
 
 /** One decision per sampled institution, recorded in the signed-in administrator's name. */
-function ReviewStep({ run, onDone }: { run: ImportRunDetail; onDone: () => void }) {
+function ReviewStep({ run }: { run: ImportRunDetail }) {
   const queryClient = useQueryClient();
   const stepUp = useStepUp();
   const [holding, setHolding] = useState<SampleDecisionOut | null>(null);
@@ -264,10 +264,11 @@ function ReviewStep({ run, onDone }: { run: ImportRunDetail; onDone: () => void 
           }),
         ),
       ),
-    onSuccess: () => {
+    // Stay pending until the refreshed review is in: otherwise the decided row's button is
+    // briefly enabled again with the old data, inviting a second click.
+    onSuccess: async () => {
       setHolding(null);
-      void queryClient.invalidateQueries({ queryKey: ["admin", "directory"] });
-      onDone();
+      await queryClient.invalidateQueries({ queryKey: ["admin", "directory"] });
     },
   });
   const visibleError = decide.error && !isStepUpCancelled(decide.error) ? decide.error : null;
@@ -434,7 +435,7 @@ export function ImportDetail({ runId }: { runId: string }) {
               </span>
             </AlertDescription>
           </Alert>
-          <ReviewStep run={run} onDone={refresh} />
+          <ReviewStep run={run} />
           <ConfirmedStep
             run={run}
             title="Validate the release"

@@ -116,11 +116,13 @@ test("an administrator previews, applies, holds and publishes a fictional releas
   const accept = ad
     .getByRole("button", { name: new RegExp(`^Accept E2E Directory Institute ${id} (?!07$)\\d{2}$`) })
     .and(ad.locator(":enabled"));
-  while ((await accept.count()) > 0) {
-    const before = await accept.count();
+  // One decision at a time, each confirmed by the review's own count (not by a button that is
+  // disabled only while the request is in flight).
+  for (let decided = 2; decided <= 17; decided += 1) {
     await accept.first().click();
-    await expect(accept).toHaveCount(before - 1);
+    await expect(ad.getByText(new RegExp(`(?<!\\d)${decided} of 17 decided`))).toBeVisible();
   }
+  await expect(accept).toHaveCount(0);
   await expect(ad.getByText(/17 of 17 decided · 16 accepted · 1 on hold/)).toBeVisible();
   await validate.getByLabel(/to confirm/).fill(RELEASE);
   await validate.getByRole("button", { name: "Validate" }).click();
