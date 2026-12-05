@@ -19,6 +19,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const API_TARGET = (process.env.API_PROXY_TARGET ?? "http://localhost:8000").replace(/\/$/, "");
 const STAFF_API_TARGET = (process.env.STAFF_API_PROXY_TARGET ?? "http://localhost:8002").replace(/\/$/, "");
 const PROXY_SECRET = process.env.API_PROXY_SECRET;
+const TRUSTED_PROXY_HOPS = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? "0", 10) || 0;
 
 const SESSION_COOKIES = ["ub_session", "__Host-ub_session"];
 const PUBLIC_COOKIES = new Set([...SESSION_COOKIES, "ub_csrf", "__Host-ub_csrf"]);
@@ -54,11 +55,19 @@ const PROTECTED_PREFIXES = [
   "/staff",
 ];
 
-function clientIp(request: NextRequest): string {
-  // On Vercel and most managed proxies the edge overwrites x-forwarded-for; take the first hop.
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
-  return request.headers.get("x-real-ip") ?? "127.0.0.1";
+/**
+ * The client address the rate limits key on. Without TRUSTED_PROXY_HOPS: the first
+ * x-forwarded-for entry, correct only where the edge overwrites the header (Vercel). With
+ * TRUSTED_PROXY_HOPS=n (n proxies in front of this server, each appending the address it saw):
+ * the n-th entry from the right, which a client can't forge by sending its own header.
+ */
+export function clientIp(forwardedFor: string | null, realIp: string | null, trustedHops = TRUSTED_PROXY_HOPS): string {
+  const hops = (forwardedFor ?? "")
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  if (trustedHops > 0) return hops[hops.length - trustedHops] ?? hops[0] ?? realIp ?? "127.0.0.1";
+  return hops[0] ?? realIp ?? "127.0.0.1";
 }
 
 function isProtected(pathname: string): boolean {
@@ -77,7 +86,7 @@ export function proxy(request: NextRequest) {
       if (key.startsWith("x-ub-")) headers.delete(key);
     }
     headers.delete("host");
-    headers.set("x-ub-client-ip", clientIp(request));
+    headers.set("x-ub-client-ip", clientIp(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip")));
     if (PROXY_SECRET) headers.set("x-ub-proxy-secret", PROXY_SECRET);
     const staff = isStaffApiPath(pathname);
     const cookies = cookiesFor(request.headers.get("cookie"), staff);

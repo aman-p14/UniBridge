@@ -84,3 +84,17 @@ def test_development_keeps_local_conveniences() -> None:
     assert config.dev_endpoints_enabled
     assert not config.secure_cookies
     assert config.session_cookie_name == "ub_session"
+
+
+def test_the_api_servers_never_take_the_peer_from_x_forwarded_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Hosts may set FORWARDED_ALLOW_IPS=* (Render's Python default); the client address comes
+    only from the proxy's X-UB-Client-IP with the shared secret."""
+    import app.__main__ as entry
+
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **kw: calls.append(kw))
+    entry.main([])
+    entry.main(["--service", "staff"])
+    assert [call["proxy_headers"] for call in calls] == [False, False]
