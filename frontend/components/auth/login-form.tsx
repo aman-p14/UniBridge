@@ -14,9 +14,9 @@ import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
-import { qk } from "@/lib/api/query-keys";
 import { safeNextPath } from "@/lib/format";
 import { applyApiErrors } from "@/lib/forms";
+import { sessionMutationKey, startSession } from "@/lib/session-ending";
 import { loginSchema, type LoginValues } from "@/lib/validation/auth";
 import { suspensionMessage } from "@/lib/suspension";
 
@@ -47,11 +47,11 @@ export function LoginForm() {
   });
 
   const login = useMutation({
+    mutationKey: sessionMutationKey("login"),
     mutationFn: (values: LoginValues) => unwrap(api.POST("/api/v1/auth/login", { body: values })),
     onSuccess: (signedIn) => {
-      // A different account may have been signed in before: drop every cached query.
-      queryClient.clear();
-      queryClient.setQueryData(qk.me, signedIn);
+      // A different account may have been signed in before: nothing of it reaches this one.
+      startSession(queryClient, signedIn);
       router.replace(destination(next));
     },
     onError: (error) => {

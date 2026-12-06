@@ -18,14 +18,18 @@ const channel = process.env.E2E_BROWSER_CHANNEL ?? "chrome";
 // sees what an earlier one left. E2E_REUSE_SERVERS=1 reuses running servers (and their data).
 const REUSE_SERVERS = process.env.E2E_REUSE_SERVERS === "1";
 const RUN_LABEL = process.env.E2E_RUN_LABEL;
+// Failure traces per project (and per run label in CI): Playwright empties only the folders of the
+// projects it runs, so a WebKit run can't wipe what an earlier Firefox run kept.
+const OUTPUT = RUN_LABEL ? `./test-results/${RUN_LABEL}` : "./test-results";
+const outputFor = (project: string) => `${OUTPUT}/${project}`;
 const GLOBAL_STATE_SPECS =[/verification-switch\.spec\.ts/];
-const CROSS_BROWSER_SPECS = [/platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
+const CROSS_BROWSER_SPECS = [/sign-out\.spec\.ts/, /platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
 
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
   // CI runs Playwright twice; a per-run label keeps the first run's traces and report.
-  outputDir: RUN_LABEL ? `./test-results/${RUN_LABEL}` : "./test-results",
+  outputDir: OUTPUT,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
@@ -42,6 +46,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      outputDir: outputFor("desktop"),
       testIgnore: GLOBAL_STATE_SPECS,
       use: { ...devices["Desktop Chrome"], channel: channel === "chromium" ? undefined : channel },
     },
@@ -49,6 +54,7 @@ export default defineConfig({
     // rest of the desktop suite, so they can't disturb tests running in parallel.
     {
       name: "desktop-global-state",
+      outputDir: outputFor("desktop-global-state"),
       testMatch: GLOBAL_STATE_SPECS,
       dependencies: ["desktop"],
       use: { ...devices["Desktop Chrome"], channel: channel === "chromium" ? undefined : channel },
@@ -60,14 +66,15 @@ export default defineConfig({
     // browser engines and viewport emulation, not real devices or the Safari app.
     ...(process.env.E2E_CROSS_BROWSER
       ? [
-          { name: "firefox", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Firefox"] } },
+          { name: "firefox", outputDir: outputFor("firefox"), testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Firefox"] } },
           {
             name: "phone",
+            outputDir: outputFor("phone"),
             testMatch: CROSS_BROWSER_SPECS,
             use: { ...devices["Pixel 7"], channel: channel === "chromium" ? undefined : channel },
           },
-          { name: "webkit", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Safari"] } },
-          { name: "iphone", testMatch: CROSS_BROWSER_SPECS, use: { ...devices["iPhone 13"] } },
+          { name: "webkit", outputDir: outputFor("webkit"), testMatch: CROSS_BROWSER_SPECS, use: { ...devices["Desktop Safari"] } },
+          { name: "iphone", outputDir: outputFor("iphone"), testMatch: CROSS_BROWSER_SPECS, use: { ...devices["iPhone 13"] } },
         ]
       : []),
   ],
