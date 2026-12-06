@@ -62,8 +62,10 @@ export function useLogout() {
   const signedOut = () => {
     // Every cached query and the unfinished onboarding answers belong to this account only.
     finishSessionEnd(queryClient);
+    // Only a navigation: no server component reads the session, so there is nothing to refresh.
+    // A refresh here fetched the home page a second time, overlapping the push, and nothing
+    // signals when that second load ends; leaving the page during it is reported as a failed load.
     router.push("/");
-    router.refresh();
   };
   return useMutation({
     mutationKey: LOGOUT_MUTATION_KEY,

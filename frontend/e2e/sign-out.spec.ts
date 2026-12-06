@@ -152,6 +152,31 @@ test("a change answered long after signing out changes nothing in this browser",
   await expect(page.getByLabel("Headline")).toHaveValue("Accepted while signed in");
 });
 
+test("signing out loads the home page once, so leaving right after interrupts nothing", async ({ page }) => {
+  // The sign-out's navigation fetches the home page once. A second, overlapping request (a refresh
+  // used to re-fetch the page being left) would still be streaming when the visitor moves on, and
+  // WebKit reports the cut-off load as an error; any such request is held open to make that certain.
+  let loggedOut = false;
+  const homeLoads: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith("/api/v1/auth/logout")) loggedOut = true;
+  });
+  await page.route(/\/\?_rsc=/, async (route) => {
+    const request = route.request();
+    if (loggedOut && !request.headers()["next-router-prefetch"]) {
+      homeLoads.push(request.url());
+      if (homeLoads.length > 1) await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    await route.continue().catch(() => {});
+  });
+  await createMember(page, { tag: "out-leave", name: "Gray Outleave" });
+  await signOut(page);
+  await page.goto("/profile"); // at once, as a visitor might
+  await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  await expect(page.getByText("Gray Outleave")).toHaveCount(0);
+  expect(homeLoads).toHaveLength(1);
+});
+
 test("if signing out fails, the member stays signed in and is told so", async ({ page, guard }) => {
   guard.allow(/\/api\/v1\/auth\/logout$/); // refused on purpose below
   await createMember(page, { tag: "out-fail", name: "Emery Outfail" });

@@ -127,8 +127,14 @@ export async function createMember(
     interests: options.interests,
     discoverable: options.discoverable,
   });
-  await page.waitForURL(/\/dashboard$/);
+  await dashboardLoaded(page);
   return { email, name };
+}
+
+/** The dashboard has arrived (its URL alone changes as the navigation starts; see `homePageLoaded`). */
+export async function dashboardLoaded(page: Page) {
+  await page.waitForURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: /^Welcome, / })).toBeVisible();
 }
 
 export async function signIn(page: Page, email: string, password = PASSWORD, next?: string) {
@@ -142,6 +148,18 @@ export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.waitForURL(`${WEB_URL}/`);
+  await homePageLoaded(page);
+}
+
+/**
+ * The home page has finished arriving. The address bar changes as a navigation starts, and the page
+ * streams its sections in after its heading, so neither the URL nor the heading means it is done:
+ * leaving earlier cuts the stream off (WebKit then logs the cancelled load as an error). Pages kept
+ * mounted but hidden by the router don't count.
+ */
+export async function homePageLoaded(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: /Discover Your University/ })).toBeVisible();
+  await expect(page.locator("main [data-slot='skeleton'], main [aria-busy='true']").filter({ visible: true })).toHaveCount(0);
 }
 
 /** GET through the web origin with the page's cookies (reads what the API actually stored). */

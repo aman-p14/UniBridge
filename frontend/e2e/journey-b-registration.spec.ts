@@ -2,6 +2,7 @@ import {
   API_URL,
   apiJson,
   completeOnboarding,
+  dashboardLoaded,
   emailLink,
   fillRegistration,
   PASSWORD,
@@ -55,7 +56,7 @@ test("Journey B: register, confirm by email, sign in, navigate, sign out", async
   // 7-9. Sign out and back in; the session survives navigation and hard reloads.
   await signOut(page);
   await signIn(page, email, PASSWORD);
-  await page.waitForURL(/\/dashboard$/);
+  await dashboardLoaded(page);
   for (const [route, heading] of [
     ["/students", "Students"],
     ["/profile", "My profile"],
@@ -70,7 +71,7 @@ test("Journey B: register, confirm by email, sign in, navigate, sign out", async
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   // Header link on desktop, "Home" tab on phones.
   await page.getByRole("link", { name: /^(Dashboard|Home)$/ }).filter({ visible: true }).first().click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await dashboardLoaded(page);
 
   // 10. After signing out, protected pages and API calls are refused.
   await signOut(page);
