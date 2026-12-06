@@ -161,12 +161,23 @@ jobs:
           E2E_SKIP_BUILD: "1"
           E2E_BROWSER_CHANNEL: chromium
           E2E_DATABASE_URL: postgresql+asyncpg://unibridge:unibridge@localhost:5432/unibridge_e2e
+      # A test that failed and then passed on retry (flaky) leaves its failed attempt's trace in
+      # test-results while the job stays green: upload then too. A clean run uploads nothing.
+      - name: Failed attempts recorded
+        id: attempts
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: |
+          if [ -n "$(find test-results -name trace.zip -print -quit 2>/dev/null)" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
+        if: ${{ failure() || steps.attempts.outputs.found == 'true' }}
         with:
           name: playwright-report
           # Reports and the failure traces (test-results) of both runs.
           path: |
             frontend/playwright-report
             frontend/test-results
+          if-no-files-found: ignore
           retention-days: 7
