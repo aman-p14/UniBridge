@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { API_URL, apiJson, apiSend, createMember, grantStaff, PASSWORD, UT_DALLAS } from "./support/app";
-import { expect, isCancelledPrefetch, test } from "./support/fixtures";
-import { watchHydration, withUrl } from "./support/diagnostics";
+import { type BrowserErrors, watchBrowserErrors } from "./support/browser-errors";
+import { expect, test } from "./support/fixtures";
 
 /**
  * Direct messaging between two fresh accounts per journey:
@@ -12,8 +12,11 @@ import { watchHydration, withUrl } from "./support/diagnostics";
  * F unauthorized access. Every account is disposable and lives in the E2E database only.
  */
 
-type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: string[] };
+type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: BrowserErrors };
 type Message = { id: string; seq: number; body: string; sender_id: string | null; is_mine: boolean };
+
+/** What a window reports while it is offline on purpose (Journey E). */
+const OFFLINE_ERRORS = /ERR_INTERNET_DISCONNECTED|Failed to fetch|NetworkError/;
 
 const suffix = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
@@ -21,20 +24,7 @@ const suffix = () => Date.now().toString(36) + Math.random().toString(36).slice(
 async function member(browser: Browser, tag: string, name: string, allowed: RegExp[] = []): Promise<Member> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const errors: string[] = [];
-  watchHydration(page);
-  page.on("pageerror", (error) => {
-    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
-  });
-  page.on("response", (r) => {
-    const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
-      errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
-    }
-  });
+  const errors = watchBrowserErrors(page, { allowed });
   const { email } = await createMember(page, { tag, name, universities: [UT_DALLAS] });
   const id = (await apiJson<{ id: string }>(page, "/auth/me")).body.id;
   return { context, page, id, email, name, errors };
@@ -156,7 +146,7 @@ test("Journey A: a first conversation between two new connections, live in both 
   await page.waitForURL(/\/messages$/);
   await expect(page.getByRole("link", { name: new RegExp(b.name) })).toBeVisible();
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -203,7 +193,7 @@ test("Journey B: after a connection is removed nobody can send, and the history 
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(b.name) })).toBeVisible();
   await expect(page.getByRole("link", { name: `Message ${b.name}` })).toHaveCount(0);
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -252,7 +242,7 @@ test("Journey C: a block stops messages both ways without revealing it, and unbl
   await expect(page.getByRole("note")).toContainText("You're no longer connected");
   expect((await history(page, conversationId)).length).toBe(1);
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -328,7 +318,7 @@ test("Journey D: reporting a message; staff review it in the moderation workflow
   expect(JSON.stringify(notices)).not.toContain(a.name);
 
   for (const other of [b, moderator, admin]) {
-    expect(other.errors, other.name).toEqual([]);
+    expect(other.errors.problems(), other.name).toEqual([]);
     await other.context.close();
   }
 });
@@ -342,7 +332,9 @@ test("Journey E: a session that drops off catches up without duplicates, and ret
   await b.page.goto(`/messages/${conversationId}`);
   await expect(b.page.getByRole("textbox", { name: `Message ${a.name}` })).toBeVisible();
 
-  // B's connection drops while A keeps writing.
+  // B's connection drops while A keeps writing. B's failed requests are expected while it is offline
+  // and until it has visibly reconnected, not before or after.
+  let backOnline = b.errors.tolerate(OFFLINE_ERRORS);
   await b.context.setOffline(true);
   for (const body of ["One", "Two", "Three"]) {
     expect((await sendInUi(page, b.name, body)).status()).toBe(201);
@@ -353,8 +345,10 @@ test("Journey E: a session that drops off catches up without duplicates, and ret
   await expect(thread(b.page, a.name).getByText("Three")).toBeVisible({ timeout: 15_000 });
   await expectBubbles(b.page, a.name, [`${a.name}: One`, `${a.name}: Two`, `${a.name}: Three`]);
   await expect(b.page.getByText("Can't reach UniBridge", { exact: false })).toHaveCount(0);
+  backOnline();
 
   // B sends while offline: not confirmed, the draft stays; pressing Send again stores it once.
+  backOnline = b.errors.tolerate(OFFLINE_ERRORS);
   await b.context.setOffline(true);
   const box = b.page.getByRole("textbox", { name: `Message ${a.name}` });
   await box.fill("Sent from a tunnel");
@@ -367,6 +361,7 @@ test("Journey E: a session that drops off catches up without duplicates, and ret
   await b.page.getByRole("button", { name: "Send message" }).click();
   expect((await stored).status()).toBe(201);
   await expect(box).toHaveValue("");
+  backOnline();
   await expect(thread(page, b.name).getByText("Sent from a tunnel")).toBeVisible({ timeout: 15_000 });
 
   // A retried request with the same client id returns the stored message instead of a copy.
@@ -383,7 +378,7 @@ test("Journey E: a session that drops off catches up without duplicates, and ret
   await expect(thread(page, b.name).getByText("Exactly once")).toBeVisible();
   await expect(thread(page, b.name).locator("li[data-seq]")).toHaveCount(5);
 
-  expect(b.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch|NetworkError/.test(e))).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -450,7 +445,7 @@ test("Journey E (server side): an API outage and a lost response mid-conversatio
     "You: Did this arrive?",
   ]);
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -524,7 +519,7 @@ test("Journey F: outsiders, forged ids and suspended members can't read or send,
   expect(JSON.stringify(emails)).not.toContain(secret);
 
   for (const other of [a, b, admin]) {
-    expect(other.errors, other.name).toEqual([]);
+    expect(other.errors.problems(), other.name).toEqual([]);
     await other.context.close();
   }
 });

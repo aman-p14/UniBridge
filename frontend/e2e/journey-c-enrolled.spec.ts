@@ -1,27 +1,13 @@
-import type { Page } from "@playwright/test";
 
 import { apiJson, createMember, readEmail, signOut, uniqueEmail } from "./support/app";
-import { expect, isCancelledPrefetch, test } from "./support/fixtures";
-import { watchHydration, withUrl } from "./support/diagnostics";
+import { watchBrowserErrors } from "./support/browser-errors";
+import { expect, test } from "./support/fixtures";
 
 const UTD_CS = {
   search: "dallas",
   name: /The University of Texas at Dallas/,
   major: { search: "computer sci", name: /Computer Science/ },
 };
-
-/** Collect uncaught errors on a second page (the `guard` fixture watches only `page`). */
-function watch(page: Page): string[] {
-  const errors: string[] = [];
-  watchHydration(page);
-  page.on("pageerror", (error) => {
-    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
-  });
-  return errors;
-}
 
 test("Journey C: an enrolled student builds a profile, discovers peers and gets verified", async ({ page, browser }) => {
   // The longest journey (two sign-ups, ~15 steps): 60 s ran out on a busy machine.
@@ -123,7 +109,7 @@ test("Journey C: an enrolled student builds a profile, discovers peers and gets 
   // A second student finds this one, sees the stored profile, and loses access when it's made private.
   const contextB = await browser.newContext();
   const pageB = await contextB.newPage();
-  const errorsB = watch(pageB);
+  const errorsB = watchBrowserErrors(pageB); // the `guard` fixture watches only `page`
   await createMember(pageB, { tag: "peer", name: "Bailey Peer", goal: /Already attending university/, universities: [UTD_CS] });
   await pageB.goto("/students?tab=search");
   await pageB.getByLabel("Search members").fill(name);
@@ -142,14 +128,19 @@ test("Journey C: an enrolled student builds a profile, discovers peers and gets 
   await page.goto("/settings/privacy");
   await page.getByRole("radio", { name: /Only my connections/ }).first().click();
   await expect.poll(async () => (await apiJson<{ profile_visibility: string }>(page, "/preferences")).body.profile_visibility).toBe("connections");
+  // The private profile answers 404 to B, on purpose: declared for exactly this profile.
+  const profileApi = `/api/v1/profiles/${new URL(profileUrl).pathname.split("/").pop()}`;
+  errorsB.allow(new RegExp(`${profileApi}$`));
+  const hidden = pageB.waitForResponse((response) => new URL(response.url()).pathname === profileApi);
   await pageB.goto(profileUrl);
+  expect((await hidden).status()).toBe(404);
   await expect(pageB.getByText("This profile isn't available")).toBeVisible();
   await page.getByRole("radio", { name: /All UniBridge members/ }).first().click();
   await expect.poll(async () => (await apiJson<{ profile_visibility: string }>(page, "/preferences")).body.profile_visibility).toBe("members");
   await pageB.reload();
   await expect(pageB.getByRole("heading", { level: 1, name: new RegExp(name) })).toBeVisible();
   // The 404 above was deliberate; nothing else may have failed on page B.
-  expect(errorsB).toEqual([]);
+  expect(errorsB.problems()).toEqual([]);
   await contextB.close();
 
   // 14. Sign out.

@@ -1,30 +1,14 @@
 import type { Browser, Page } from "@playwright/test";
 
 import { apiJson, createMember } from "./support/app";
-import { expect, isCancelledPrefetch, test } from "./support/fixtures";
-import { watchHydration, withUrl } from "./support/diagnostics";
-
-/** Collect uncaught errors on a second page (the `guard` fixture watches only `page`). */
-function watch(page: Page): string[] {
-  const errors: string[] = [];
-  watchHydration(page);
-  page.on("pageerror", (error) => {
-    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
-  });
-  page.on("response", (r) => {
-    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`);
-  });
-  return errors;
-}
+import { watchBrowserErrors } from "./support/browser-errors";
+import { expect, test } from "./support/fixtures";
 
 /** A second, fully isolated member (own browser context, cookies and storage). */
 async function secondMember(browser: Browser, tag: string, name: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const errors = watch(page);
+  const errors = watchBrowserErrors(page); // the `guard` fixture watches only `page`
   await createMember(page, { tag, name });
   const me = await apiJson<{ id: string }>(page, "/auth/me");
   return { context, page, errors, id: me.body.id };
@@ -118,7 +102,7 @@ test("Journey C 9-11: A finds B, sends a request, B accepts from the notificatio
   await expect(b.page.getByText("No connections yet")).toBeVisible();
   expect((await apiJson<Paged>(page, "/connections")).body.total).toBe(0);
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -175,6 +159,6 @@ test("cancel withdraws a request; declining is private; both persist and start c
     expect((await apiJson<Paged>(viewer, "/connections")).body.total).toBe(0);
   }
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });

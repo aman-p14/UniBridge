@@ -97,5 +97,33 @@ PY
 # to the staff role through development staff sessions (refused on deployed databases).
 export DATABASE_ROLE=unibridge_app
 "$PY" -m app.scripts.seed --demo
+# One standing administrator for the whole run, which no test changes. Tests make their own
+# disposable staff accounts and may demote them again; with this account present, the last-admin
+# rule (enforced as usual) never depends on which other tests happen to hold admin at that moment.
+# It never signs in: its password is random and never printed or stored.
+E2E_STANDING_ADMIN="e2e.standing-keeper@example.com"
+"$PY" - "$E2E_STANDING_ADMIN" <<'PY'
+import asyncio, secrets, sys
+
+from sqlalchemy.engine import make_url
+
+from app.core.config import get_settings
+from app.scripts.create_admin import owner_session
+from app.services.accounts import create_user_account, get_user_by_email
+
+async def main(email: str) -> None:
+    database = make_url(get_settings().database_url).database or ""
+    if not database.endswith("_e2e"):
+        raise SystemExit(f"Refusing to add an E2E account to {database!r}: not a *_e2e database.")
+    async with owner_session() as db:
+        if await get_user_by_email(db, email) is None:
+            await create_user_account(
+                db, email=email, password=secrets.token_urlsafe(32), display_name="Standing Keeper", email_verified=True
+            )
+            await db.commit()
+
+asyncio.run(main(sys.argv[1]))
+PY
+"$PY" -m app.scripts.create_admin --email "$E2E_STANDING_ADMIN" --role admin --yes >/dev/null
 # `python -m app` applies the keep-alive the Next proxy needs (see app/__main__.py).
 exec "$PY" -m app --host 127.0.0.1 --port "${E2E_API_PORT:-8001}"

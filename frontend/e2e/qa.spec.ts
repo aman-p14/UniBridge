@@ -1,8 +1,8 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { API_URL, apiJson, apiSend, createMember, grantRole, grantStaff, readEmail, UT_DALLAS, WEB_URL } from "./support/app";
-import { expect, isCancelledPrefetch, test } from "./support/fixtures";
-import { watchHydration, withUrl } from "./support/diagnostics";
+import { type BrowserErrors, watchBrowserErrors } from "./support/browser-errors";
+import { expect, test } from "./support/fixtures";
 
 /**
  * University Q&A end to end: A asking from a
@@ -11,7 +11,7 @@ import { watchHydration, withUrl } from "./support/diagnostics";
  * Every account and post is disposable and lives in the E2E database only.
  */
 
-type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: string[] };
+type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: BrowserErrors };
 type Question = { id: string; title: string };
 type Answer = { id: string; body: string };
 
@@ -19,22 +19,8 @@ const suffix = () => Date.now().toString(36) + Math.random().toString(36).slice(
 const PROSPECTIVE = /Exploring universities/;
 const ENROLLED = /Already attending university/;
 
-function track(page: Page, allowed: RegExp[]): string[] {
-  const errors: string[] = [];
-  watchHydration(page);
-  page.on("pageerror", (error) => {
-    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
-  });
-  page.on("response", (r) => {
-    const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
-      errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
-    }
-  });
-  return errors;
+function track(page: Page, allowed: RegExp[]): BrowserErrors {
+  return watchBrowserErrors(page, { allowed });
 }
 
 /** A fresh member in their own browser context. `allowed` = deliberate 4xx responses. */
@@ -82,9 +68,9 @@ async function answer(page: Page, questionId: string, body = `Heavy but manageab
   return { id: created.body!.id, body };
 }
 
-async function close(...members: Array<{ context: BrowserContext; errors: string[] }>) {
+async function close(...members: Array<{ context: BrowserContext; errors: BrowserErrors }>) {
   for (const m of members) {
-    expect(m.errors, "unexpected browser errors").toEqual([]);
+    expect(m.errors.problems(), "unexpected browser errors").toEqual([]);
     await m.context.close();
   }
 }

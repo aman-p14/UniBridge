@@ -216,6 +216,17 @@ export function grantRole(email: string, role: "moderator" | "admin" | "user") {
   );
 }
 
+/** Current staff in the E2E database, as `create_admin --list` prints them ("<role> <masked email>  <name>"). */
+export function staffList(): string[] {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to read the development database.");
+  const out = execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-m", "app.scripts.create_admin", "--list"], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    encoding: "utf8",
+  });
+  return out.split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
 /**
  * Record "my school uses this domain" requests through the real service
  * (`app.services.domains.request_domain`), against the E2E database only. Members get an API for
