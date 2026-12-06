@@ -108,3 +108,12 @@ async def step_up(client: httpx.AsyncClient, user: User) -> httpx.AsyncClient:
     )
     assert verified.status_code == 200, verified.text
     return client
+
+
+async def finish_jobs(db: AsyncSession) -> None:
+    """Wait for the background import jobs started by staff requests (D5); they share the test's
+    connection, so hand it back as the public runtime role afterwards."""
+    from app.services import directory_jobs
+
+    await directory_jobs.wait_all()
+    await db.execute(text("SET LOCAL ROLE unibridge_app"))

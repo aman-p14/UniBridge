@@ -19,7 +19,10 @@ from app.api.staff_dependencies import get_staff_auth_context
 from app.api.v1.router import staff_router
 from app.db.session import get_engine
 from app.main import build_app
+from app.services import directory_jobs
 from app.services.staff_context import current_staff_session
+
+SHUTDOWN_GRACE_SECONDS = 20.0
 
 
 @asynccontextmanager
@@ -27,6 +30,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        # A deploy or restart: let a running import job finish briefly, then cancel it (its
+        # transaction rolls back; the job then reads as interrupted and can be started again).
+        await directory_jobs.shutdown(grace=SHUTDOWN_GRACE_SECONDS)
         await get_engine().dispose()
 
 

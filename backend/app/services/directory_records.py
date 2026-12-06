@@ -190,6 +190,8 @@ def publication_blockers(university: University, *, deployed: bool) -> list[str]
     unvalidated = university.source_validated_at is None or not university.source_release
     if (university.data_source is DataSource.OFFICIAL or deployed) and unvalidated:
         blockers.append("the source hasn't been validated")
+    if university.publication_hold_reason:
+        blockers.append("a reviewer placed it on hold")
     return blockers
 
 
@@ -218,7 +220,9 @@ async def publish_university(db: AsyncSession, university: University, actor: Us
 
 
 @staff_action()
-async def withdraw_university(db: AsyncSession, university: University, actor: User) -> None:
+async def withdraw_university(
+    db: AsyncSession, university: University, actor: User, *, reason: str | None = None
+) -> None:
     """Hide a record without deleting it: affiliations stay attached."""
     _require_admin(actor)
     university.is_active = False
@@ -231,4 +235,68 @@ async def withdraw_university(db: AsyncSession, university: University, actor: U
         action="university.withdrawn",
         target_type="university",
         target_id=university.id,
+        details={"reason": reason.strip()[:HOLD_REASON_MAX]} if reason else None,
+    )
+
+
+# --- Publication holds (D5 review) --------------------------------------------------------------
+
+HOLD_REASON_MAX = 1000
+
+
+@staff_action()
+async def hold_university(
+    db: AsyncSession, university: University, actor: User, *, reason: str
+) -> None:
+    """Keep an unpublished record from being published until a reviewer releases it. The
+    database stamps who placed the hold and when from the staff session."""
+    _require_admin(actor)
+    reason = reason.strip()
+    if not reason:
+        raise BadRequestError("Say why this institution is on hold.", code="hold_reason_required")
+    if university.publication_status is PublicationStatus.PUBLISHED or university.is_active:
+        raise ConflictError(
+            "Withdraw this institution before placing it on hold.", code="hold_needs_withdrawal"
+        )
+    previous = university.publication_hold_reason
+    university.publication_hold_reason = reason[:HOLD_REASON_MAX]
+    university.publication_hold_at = datetime.now(UTC)
+    university.publication_hold_by_id = actor.id
+    await db.flush()
+    await db.refresh(university)
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        actor_role=actor.role.value,
+        action="university.held",
+        target_type="university",
+        target_id=university.id,
+        details={"reason": university.publication_hold_reason, "previous": previous},
+    )
+
+
+@staff_action()
+async def release_hold(
+    db: AsyncSession, university: University, actor: User, *, reason: str
+) -> None:
+    """Release a hold. The record stays unpublished: publishing is a separate decision."""
+    _require_admin(actor)
+    reason = reason.strip()
+    if not reason:
+        raise BadRequestError("Say why the hold is released.", code="hold_reason_required")
+    if not university.publication_hold_reason:
+        raise ConflictError("This institution isn't on hold.", code="not_on_hold")
+    held = university.publication_hold_reason
+    university.publication_hold_reason = None
+    university.publication_hold_at = None
+    university.publication_hold_by_id = None
+    await db.flush()
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        actor_role=actor.role.value,
+        action="university.hold_released",
+        target_type="university",
+        target_id=university.id,
+        details={"hold": held, "reason": reason[:HOLD_REASON_MAX]},
     )

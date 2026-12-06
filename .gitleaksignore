@@ -1,0 +1,3 @@
+# Fictional passwords in the auth tests (password-strength fixtures), not credentials.
+28e86a725dce23ee2de393cd6f13321cfcfbd8e2:backend/tests/helpers_auth.py:generic-api-key:22
+28e86a725dce23ee2de393cd6f13321cfcfbd8e2:backend/tests/test_auth_password.py:generic-api-key:134

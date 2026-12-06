@@ -42,6 +42,10 @@ def main(argv: list[str] | None = None) -> None:
         reload=args.reload,
         workers=None if args.reload else args.workers,
         timeout_keep_alive=KEEP_ALIVE_SECONDS,
+        # Only the Next.js proxy reaches the APIs, and it sends the client address itself
+        # (X-UB-Client-IP with the shared secret). Never take the peer from X-Forwarded-For, even
+        # where the host sets FORWARDED_ALLOW_IPS=* (Render's Python default).
+        proxy_headers=False,
     )
 
 

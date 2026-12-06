@@ -4,7 +4,7 @@
     python -m app.scripts.import_ipeds apply    --file hd2023.csv --release HD2023 \\
         --actor-email A --from-dry-run RUN_ID --confirm HD2023
     python -m app.scripts.import_ipeds rollback --run RUN_ID --actor-email A --confirm HD2023
-    python -m app.scripts.import_ipeds validate --run RUN_ID --sample-report checked.csv \\
+    python -m app.scripts.import_ipeds validate --run RUN_ID [--evidence worksheet.csv] \\
                                                 --actor-email A --confirm HD2023
     python -m app.scripts.import_ipeds publish  --run RUN_ID --actor-email A --confirm HD2023
     python -m app.scripts.import_ipeds report   --run RUN_ID
@@ -157,10 +157,16 @@ async def run_command(args: argparse.Namespace) -> int:
                 await db.commit()
                 print(f"Rolled back {run.id}: {json.dumps(counts)}")
             elif args.command == "validate":
-                path = Path(args.sample_report)
-                content = await asyncio.to_thread(path.read_bytes)
+                # Needs a recorded reviewer decision for every sampled institution (made in the
+                # staff tools); the optional file is attached as evidence by checksum only.
+                path = Path(args.evidence) if args.evidence else None
+                content = await asyncio.to_thread(path.read_bytes) if path else None
                 count = await ipeds.validate(
-                    db, run, actor, sample_name=path.name, sample_content=content
+                    db,
+                    run,
+                    actor,
+                    evidence_name=path.name if path else None,
+                    evidence_content=content,
                 )
                 await db.commit()
                 print(f"Validated {count} institutions of run {run.id}.")
@@ -195,7 +201,7 @@ def parser() -> argparse.ArgumentParser:
         cmd.add_argument("--actor-email", required=True)
         cmd.add_argument("--confirm", required=True)
         if name == "validate":
-            cmd.add_argument("--sample-report", required=True)
+            cmd.add_argument("--evidence", help="the reviewers' worksheet (checksum recorded)")
     report = sub.add_parser("report")
     report.add_argument("--run", required=True)
     report.add_argument("--json", action="store_true")

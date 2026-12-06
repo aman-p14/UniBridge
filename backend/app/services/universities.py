@@ -6,6 +6,7 @@ detail and membership creation, to its suggester only.
 
 from __future__ import annotations
 
+import re
 import secrets
 import uuid
 from collections.abc import Sequence
@@ -18,8 +19,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.enums import ContentStatus, DataSource
+from app.core.enums import (
+    ContentStatus,
+    DataSource,
+    InstitutionControl,
+    InstitutionLevel,
+    OfficialIndicator,
+)
 from app.core.exceptions import ConflictError, NotAuthenticatedError, NotFoundError
+from app.models.directory import InstitutionGroup
 from app.models.membership import UniversityMembership
 from app.models.qa import Question
 from app.models.saved import SavedUniversity
@@ -28,6 +36,8 @@ from app.models.user import User
 from app.schemas.common import Page
 from app.schemas.refs import MajorRef
 from app.schemas.universities import (
+    InstitutionGroupRef,
+    InstitutionSource,
     UniversityCard,
     UniversityCounts,
     UniversityDetail,
@@ -35,6 +45,7 @@ from app.schemas.universities import (
 )
 from app.services.domains import accepted_domain_names
 from app.services.eligibility import verified_contributor_count_stmt, verified_contributor_counts
+from app.services.ipeds_sample_check import NAVIGATOR_URL, STATE_NAMES
 from app.services.membership_reads import (
     membership_load_options,
     to_membership_out,
@@ -106,6 +117,15 @@ def _relevance_order(q: str) -> tuple[ColumnElement[bool], list[ColumnElement]]:
     return match, order
 
 
+def state_forms(value: str) -> list[str]:
+    """Lower-case spellings of a U.S. state or territory: its postal code and its name."""
+    wanted = value.strip().lower()
+    for code, name in STATE_NAMES.items():
+        if wanted in (code.lower(), name.lower()):
+            return [code.lower(), name.lower()]
+    return [wanted]
+
+
 async def saved_university_ids(
     db: AsyncSession, viewer_id: uuid.UUID | None, university_ids: Sequence[uuid.UUID]
 ) -> set[uuid.UUID]:
@@ -149,6 +169,9 @@ async def build_university_cards(
             course_count=courses.get(u.id, 0),
             question_count=questions.get(u.id, 0),
             is_saved=u.id in saved,
+            institution_level=u.institution_level,
+            control=u.control,
+            operating_status=u.operating_status,
         )
         for u in universities
     ]
@@ -199,6 +222,8 @@ async def search_universities(
     has_contributors: bool = False,
     exclude_saved: bool = False,
     sort: UniversitySort = "relevance",
+    level: InstitutionLevel | None = None,
+    control: InstitutionControl | None = None,
 ) -> Page[UniversityCard]:
     """Paged directory of active universities (typeahead + filters)."""
     now = datetime.now(UTC)
@@ -210,7 +235,14 @@ async def search_universities(
     if country:
         stmt = stmt.where(University.country == country.upper())
     if state:
-        stmt = stmt.where(func.lower(University.state) == state.lower())
+        # Official records store the postal code ("TX"), others may spell it out ("Texas"):
+        # either form finds both.
+        names = state_forms(state)
+        stmt = stmt.where(func.lower(University.state).in_(names))
+    if level is not None:
+        stmt = stmt.where(University.institution_level == level)
+    if control is not None:
+        stmt = stmt.where(University.control == control)
     if major_id is not None:
         stmt = stmt.where(
             exists().where(
@@ -321,6 +353,48 @@ async def build_university_detail(
         ),
         is_saved=is_saved,
         my_membership=my_membership,
+        institution_level=university.institution_level,
+        control=university.control,
+        operating_status=university.operating_status,
+        closed_on=university.closed_on,
+        aliases=_split_names(university.aliases),
+        designations=[
+            label
+            for label, indicator in (
+                ("hbcu", university.hbcu_indicator),
+                ("tribal", university.tribal_indicator),
+            )
+            if indicator is OfficialIndicator.YES
+        ],
+        group=await _group_ref(db, university.group_id),
+        source=_official_source(university),
+    )
+
+
+def _split_names(value: str | None) -> list[str]:
+    """IPEDS separates aliases with pipes or semicolons, or, when neither is used, commas. A
+    comma beside a pipe or semicolon is part of a name ("Rutgers, The State University...")."""
+    separator = r"[|;]" if re.search(r"[|;]", value or "") else ","
+    return [name.strip() for name in re.split(separator, value or "") if name.strip()]
+
+
+async def _group_ref(db: AsyncSession, group_id: uuid.UUID | None) -> InstitutionGroupRef | None:
+    if group_id is None:
+        return None
+    group = await db.get(InstitutionGroup, group_id)
+    return InstitutionGroupRef(name=group.name, kind=group.kind) if group else None
+
+
+def _official_source(university: University) -> InstitutionSource | None:
+    if university.data_source is not DataSource.OFFICIAL or university.ipeds_unitid is None:
+        return None
+    return InstitutionSource(
+        provider="IPEDS (NCES)",
+        release=university.source_release,
+        unitid=university.ipeds_unitid,
+        imported_at=university.source_imported_at,
+        validated_at=university.source_validated_at,
+        profile_url=NAVIGATOR_URL.format(unitid=university.ipeds_unitid),
     )
 
 

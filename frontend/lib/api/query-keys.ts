@@ -91,5 +91,11 @@ export const qk = {
     institutionGroups: (params: object) => ["admin", "domains", "groups", params] as const,
     staffInstitutions: (q: string) => ["admin", "institutions", q] as const,
     verificationSwitch: ["admin", "verification-switch"] as const,
+    directoryImports: (params: object) => ["admin", "directory", "imports", params] as const,
+    directoryImport: (id: string) => ["admin", "directory", "import", id] as const,
+    directoryPreview: (id: string) => ["admin", "directory", "preview", id] as const,
+    directoryReview: (id: string) => ["admin", "directory", "review", id] as const,
+    directoryJob: (id: string) => ["admin", "directory", "job", id] as const,
+    directoryInstitutions: (params: object) => ["admin", "directory", "institutions", params] as const,
   },
 } as const;

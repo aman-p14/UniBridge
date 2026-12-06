@@ -109,7 +109,7 @@ export function UniversityCard({
             <Heading className="font-heading text-lg leading-snug font-semibold text-pretty group-hover:text-primary-ink">
               {university.name}
             </Heading>
-            {location || university.data_source === "demo_seed" ? (
+            {location || university.data_source === "demo_seed" || university.operating_status !== "open" ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                 {location ? (
                   <p className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -118,6 +118,11 @@ export function UniversityCard({
                   </p>
                 ) : null}
                 {university.data_source === "demo_seed" ? <DemoCaption>Demo data</DemoCaption> : null}
+                {university.operating_status !== "open" ? (
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {university.operating_status === "merged" ? "Merged" : "Closed"}
+                  </span>
+                ) : null}
               </div>
             ) : null}
           </div>

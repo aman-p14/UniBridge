@@ -25,6 +25,7 @@ import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/compon
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
 import { FACT_SEPARATOR, formatLocation, MONOGRAM_TILE, UniversityMonogram, universityFacts } from "@/components/universities/university-card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +36,8 @@ import { useMeAfterHydration } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { qk } from "@/lib/api/query-keys";
 import type { UniversityDetail } from "@/lib/api/types";
-import { pluralize } from "@/lib/format";
+import { formatDate, pluralize } from "@/lib/format";
+import { institutionType } from "@/lib/institutions";
 import { toastError } from "@/lib/forms";
 import { DATA_SOURCE_LABELS, label, RELATIONSHIP_LABELS, VERIFICATION_STATUS_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -376,6 +378,95 @@ function UniversitySummary({ university }: { university: UniversityDetail }) {
   );
 }
 
+const DESIGNATION_LABELS: Record<string, string> = {
+  hbcu: "Historically Black College or University",
+  tribal: "Tribal college or university",
+};
+
+/**
+ * D5: the official facts behind an imported record, each with where it comes from. A system or
+ * organization is named as what it is (the institution reports with it), never as the campus.
+ */
+function InstitutionFacts({ university }: { university: UniversityDetail }) {
+  const type = institutionType(university.institution_level, university.control);
+  const source = university.source;
+  if (!type && !source) return null;
+  const closed = university.operating_status !== "open";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle as="h3">Institution facts</CardTitle>
+        {source ? <CardDescription>From the U.S. Department of Education&apos;s IPEDS data.</CardDescription> : null}
+      </CardHeader>
+      <CardContent>
+        <dl className="space-y-3 text-sm">
+          {type ? (
+            <div>
+              <dt className="text-muted-foreground">Type</dt>
+              <dd>{type}</dd>
+            </div>
+          ) : null}
+          {closed ? (
+            <div>
+              <dt className="text-muted-foreground">Status</dt>
+              <dd>
+                {university.operating_status === "merged" ? "Merged" : "Closed"}
+                {university.closed_on ? ` (${formatDate(university.closed_on, { dateStyle: "medium", timeZone: "UTC" })})` : null}
+              </dd>
+            </div>
+          ) : null}
+          {university.aliases.length > 0 ? (
+            <div>
+              <dt className="text-muted-foreground">Also known as</dt>
+              <dd>{university.aliases.join(", ")}</dd>
+            </div>
+          ) : null}
+          {university.designations.length > 0 ? (
+            <div>
+              <dt className="text-muted-foreground">Designation</dt>
+              <dd>{university.designations.map((d) => DESIGNATION_LABELS[d] ?? d).join("; ")}</dd>
+            </div>
+          ) : null}
+          {university.group ? (
+            <div>
+              <dt className="text-muted-foreground">{university.group.kind === "system" ? "System" : university.group.kind === "district" ? "District" : "Reports with"}</dt>
+              <dd>
+                {university.group.name}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Everything on this page is about {university.short_name || university.name} only, not the whole{" "}
+                  {university.group.kind}.
+                </p>
+              </dd>
+            </div>
+          ) : null}
+          {source ? (
+            <div>
+              <dt className="text-muted-foreground">Source</dt>
+              <dd>
+                {source.provider}
+                {source.release ? `, ${source.release}` : null} · ID {source.unitid}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {source.validated_at
+                    ? `Release reviewed by UniBridge staff on ${formatDate(source.validated_at, { dateStyle: "medium", timeZone: "UTC" })}: a sample of its institutions was checked against federal sources.`
+                    : "This release hasn't been reviewed by UniBridge staff yet."}
+                </p>
+                <a
+                  href={source.profile_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-primary-ink hover:underline"
+                >
+                  <ExternalLink className="size-3.5" aria-hidden="true" /> College Navigator profile
+                </a>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function UniversityDetailView({ university }: { university: UniversityDetail }) {
   const location = formatLocation(university);
   return (
@@ -436,6 +527,14 @@ export function UniversityDetailView({ university }: { university: UniversityDet
       </section>
       <Container className="grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-12">
+          {university.operating_status !== "open" ? (
+            <Alert>
+              <AlertTitle>{university.operating_status === "merged" ? "This institution has merged" : "This institution has closed"}</AlertTitle>
+              <AlertDescription>
+                According to the latest official data. Existing questions and affiliations stay here as history.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {university.overview ? (
             <section aria-labelledby="overview-heading" className="space-y-3">
               <h2 id="overview-heading" className="text-xl font-semibold">Overview</h2>
@@ -447,6 +546,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
           <UniversityCourses university={university} />
         </div>
         <aside className="space-y-6">
+          <InstitutionFacts university={university} />
           <Card>
             <CardHeader>
               <CardTitle as="h3">Majors offered</CardTitle>

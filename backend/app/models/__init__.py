@@ -1,6 +1,12 @@
 """Import every model so `Base.metadata` is complete (used by Alembic and the test suite)."""
 
-from app.models.directory import DirectoryImportChange, DirectoryImportRun, InstitutionGroup
+from app.models.directory import (
+    DirectoryImportChange,
+    DirectoryImportJob,
+    DirectoryImportRun,
+    DirectoryReviewDecision,
+    InstitutionGroup,
+)
 from app.models.domains import (
     DomainRequest,
     EmailDomain,
@@ -65,7 +71,9 @@ __all__ = [
     "Course",
     "DeploymentMarker",
     "DirectoryImportChange",
+    "DirectoryImportJob",
     "DirectoryImportRun",
+    "DirectoryReviewDecision",
     "DomainRequest",
     "EmailDomain",
     "EmailDomainEvent",

@@ -899,10 +899,12 @@ $$
 """
 
 # Institution records: members may only suggest (unpublished, inactive, user-submitted);
-# publication, activation and deletion need an administrator with a fresh step-up.
+# publication, activation, holds and deletion need an administrator with a fresh step-up.
 UNIVERSITY_GUARD_FUNCTION = """
 CREATE OR REPLACE FUNCTION public.unibridge_university_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_sample jsonb;
 BEGIN
     IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_maintenance') THEN
         RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -927,15 +929,67 @@ BEGIN
             ERRCODE = 'insufficient_privilege';
     END IF;
     IF (TG_OP = 'DELETE')
-            OR (TG_OP = 'INSERT' AND (NEW.is_active OR NEW.publication_status = 'published'))
+            OR (TG_OP = 'INSERT' AND (NEW.is_active OR NEW.publication_status = 'published'
+                OR NEW.publication_hold_reason IS NOT NULL))
             OR (TG_OP = 'UPDATE' AND (NEW.is_active IS DISTINCT FROM OLD.is_active
-                OR NEW.publication_status IS DISTINCT FROM OLD.publication_status)) THEN
+                OR NEW.publication_status IS DISTINCT FROM OLD.publication_status
+                OR NEW.publication_hold_reason IS DISTINCT FROM OLD.publication_hold_reason)) THEN
         IF NOT EXISTS (SELECT 1 FROM public.unibridge_staff_actor() a
                        WHERE a.role = 'admin' AND a.step_up) THEN
             RAISE EXCEPTION USING
-                MESSAGE = 'only an administrator with a fresh step-up publishes, withdraws or '
-                    || 'removes an institution',
+                MESSAGE = 'only an administrator with a fresh step-up publishes, withdraws, '
+                    || 'holds or removes an institution',
                 ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    -- D5 review: an imported record's source counts as validated only once every institution in
+    -- its import's validation sample has a reviewer decision and every one decided as held is
+    -- still held; and an institution whose latest decision is "hold" is never published.
+    IF TG_OP = 'UPDATE' AND NEW.data_source = 'official' AND NEW.import_run_id IS NOT NULL
+            AND NEW.source_validated_at IS NOT NULL
+            AND NEW.source_validated_at IS DISTINCT FROM OLD.source_validated_at THEN
+        SELECT r.counts -> 'validation_sample' INTO v_sample
+          FROM public.directory_import_runs r WHERE r.id = NEW.import_run_id;
+        IF v_sample IS NULL OR pg_catalog.jsonb_typeof(v_sample) <> 'array'
+                OR pg_catalog.jsonb_array_length(v_sample) = 0
+                OR EXISTS (
+                    SELECT 1 FROM pg_catalog.jsonb_array_elements(v_sample) s
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM public.directory_review_decisions d
+                        WHERE d.run_id = NEW.import_run_id
+                          AND d.unitid = (s ->> 'unitid')::integer))
+                OR EXISTS (
+                    SELECT 1 FROM public.directory_review_decisions d
+                    JOIN public.universities u ON u.ipeds_unitid = d.unitid
+                    WHERE d.run_id = NEW.import_run_id AND d.decision = 'hold'
+                      AND u.publication_hold_reason IS NULL) THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'an import is validated only after every sampled institution has a '
+                    || 'reviewer decision and every held one is still held',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    IF TG_OP <> 'DELETE' AND NEW.publication_status = 'published' AND NEW.ipeds_unitid IS NOT NULL
+            AND (TG_OP = 'INSERT' OR OLD.publication_status <> 'published')
+            AND (SELECT d.decision FROM public.directory_review_decisions d
+                 WHERE d.unitid = NEW.ipeds_unitid
+                 ORDER BY d.decided_at DESC LIMIT 1) = 'hold' THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'a reviewer decided to hold this institution; record a new decision first',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    -- A hold names who placed it (the authenticated administrator) and when; nobody edits that.
+    IF TG_OP <> 'DELETE' THEN
+        IF NEW.publication_hold_reason IS NULL THEN
+            NEW.publication_hold_by_id := NULL;
+            NEW.publication_hold_at := NULL;
+        ELSIF TG_OP = 'INSERT'
+                OR NEW.publication_hold_reason IS DISTINCT FROM OLD.publication_hold_reason THEN
+            NEW.publication_hold_by_id := (SELECT a.user_id FROM public.unibridge_staff_actor() a);
+            NEW.publication_hold_at := pg_catalog.now();
+        ELSE
+            NEW.publication_hold_by_id := OLD.publication_hold_by_id;
+            NEW.publication_hold_at := OLD.publication_hold_at;
         END IF;
     END IF;
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -964,6 +1018,62 @@ BEGIN
 END;
 $$
 """
+# D5: reviewer decisions and background import jobs. Only an administrator's staff session writes
+# them; the database stamps who (a decision's reviewer on every write, a job's requester once),
+# keeps them (no deletes), and freezes what a decision is about and a finished job.
+DIRECTORY_REVIEW_GUARD_FUNCTION = """
+CREATE OR REPLACE FUNCTION public.unibridge_directory_review_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_actor uuid;
+BEGIN
+    IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_mailer',
+                            'unibridge_maintenance') THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+    SELECT a.user_id INTO v_actor FROM public.unibridge_staff_actor() a WHERE a.role = 'admin';
+    IF current_user <> 'unibridge_staff' OR v_actor IS NULL THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator reviews the institution directory',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION USING MESSAGE = TG_TABLE_NAME || ' rows are kept',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF TG_TABLE_NAME = 'directory_review_decisions' THEN
+        IF TG_OP = 'UPDATE' AND (NEW.run_id, NEW.unitid, NEW.source_release)
+                IS DISTINCT FROM (OLD.run_id, OLD.unitid, OLD.source_release) THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'a review decision stays about its institution and release',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+        NEW.reviewer_id := v_actor;
+        NEW.decided_at := pg_catalog.now();
+    ELSIF TG_OP = 'INSERT' THEN
+        NEW.requested_by_id := v_actor;
+    ELSE
+        IF OLD.status <> 'running' OR NEW.kind IS DISTINCT FROM OLD.kind
+                OR NEW.run_id IS DISTINCT FROM OLD.run_id
+                OR NEW.requested_by_id IS DISTINCT FROM OLD.requested_by_id
+                OR NEW.started_at IS DISTINCT FROM OLD.started_at THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'a finished import job, and who requested it, don''t change',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$
+"""
+DIRECTORY_REVIEW_TABLES = ("directory_review_decisions", "directory_import_jobs")
+D5_FUNCTIONS: tuple[str, ...] = (DIRECTORY_REVIEW_GUARD_FUNCTION,)
+D5_TRIGGERS: tuple[str, ...] = tuple(
+    f"CREATE TRIGGER {table}_guard BEFORE INSERT OR UPDATE OR DELETE ON {table} "
+    "FOR EACH ROW EXECUTE FUNCTION unibridge_directory_review_guard()"
+    for table in DIRECTORY_REVIEW_TABLES
+)
+
 DIRECTORY_GUARDED_TABLES = (
     "institution_groups",
     "majors",
@@ -1052,9 +1162,11 @@ def _create_staff_rules(target: sa.MetaData, connection: sa.Connection, **_: obj
         ACTOR_FUNCTION,
         *STAGE_C_FUNCTIONS,
         *STAGE_D_FUNCTIONS,
+        *D5_FUNCTIONS,
         *TRIGGERS,
         *STAGE_C_TRIGGERS,
         *STAGE_D_TRIGGERS,
+        *D5_TRIGGERS,
     ):
         connection.exec_driver_sql(statement)
 

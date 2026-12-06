@@ -52,6 +52,7 @@ REQUIRED_TRIGGERS: dict[str, str] = {
     # The directory (stages C and D3).
     "universities_guard": "universities",
     **{f"{table}_guard": table for table in staff.DIRECTORY_GUARDED_TABLES},
+    **{f"{table}_guard": table for table in staff.DIRECTORY_REVIEW_TABLES},
 }
 
 

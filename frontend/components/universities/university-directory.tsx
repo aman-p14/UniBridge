@@ -21,6 +21,10 @@ import { useMajorById } from "@/hooks/use-catalog";
 import { useSyncedText } from "@/hooks/use-synced-text";
 import type { MajorRef, UniversityCard as UniversityCardData } from "@/lib/api/types";
 import { pluralize } from "@/lib/format";
+import { CONTROL_LABELS, LEVEL_LABELS } from "@/lib/institutions";
+
+/** The Select value for "no filter" (Radix Select can't hold an empty value). */
+const ANY = "any";
 
 const SORTS = [
   { value: "relevance", label: "Best match" },
@@ -29,7 +33,7 @@ const SORTS = [
 ] as const;
 
 /** URL keys that narrow the results (search text included); sort only reorders them. */
-const FILTER_KEYS = ["q", "state", "major_id", "has_contributors"] as const;
+const FILTER_KEYS = ["q", "state", "level", "control", "major_id", "has_contributors"] as const;
 
 function useDirectoryNavigation() {
   const router = useRouter();
@@ -64,7 +68,11 @@ export function UniversityFilters() {
   const selectedMajor = pickedMajor?.id === majorId ? pickedMajor : (major.data ?? null);
   const sort = searchParams.get("sort") ?? "relevance";
   const sheet = useFilterSheet();
-  const activeCount = (["state", "major_id", "has_contributors"] as const).filter((key) => searchParams.has(key)).length;
+  const activeCount = (["state", "level", "control", "major_id", "has_contributors"] as const).filter((key) =>
+    searchParams.has(key),
+  ).length;
+  const level = searchParams.get("level") ?? ANY;
+  const control = searchParams.get("control") ?? ANY;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -77,7 +85,7 @@ export function UniversityFilters() {
 
   // Rendered once at a time (inline or in the sheet); `prefix` keeps sheet ids distinct during the swap.
   const fields = (prefix: string) => (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Field>
         <FieldLabel htmlFor={`${prefix}university-state`}>State or region</FieldLabel>
         <Input
@@ -86,8 +94,40 @@ export function UniversityFilters() {
           maxLength={100}
           onChange={(event) => setState(event.target.value)}
           onBlur={commitState}
-          placeholder="e.g. TX"
+          placeholder="e.g. TX or Texas"
         />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${prefix}university-level`}>Level</FieldLabel>
+        <Select value={level} onValueChange={(value) => update({ level: value === ANY ? null : value })}>
+          <SelectTrigger id={`${prefix}university-level`} className="h-9 w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>Any level</SelectItem>
+            {Object.entries(LEVEL_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${prefix}university-control`}>Control</FieldLabel>
+        <Select value={control} onValueChange={(value) => update({ control: value === ANY ? null : value })}>
+          <SelectTrigger id={`${prefix}university-control`} className="h-9 w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>Public or private</SelectItem>
+            {Object.entries(CONTROL_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${prefix}university-major`}>Offers major</FieldLabel>
