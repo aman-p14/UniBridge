@@ -90,7 +90,18 @@ export function SearchCombobox<T>({
             <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" aria-label={ariaLabel ?? searchPlaceholder} className="w-(--radix-popover-trigger-width) min-w-72 p-0">
+        <PopoverContent
+          align="start"
+          aria-label={ariaLabel ?? searchPlaceholder}
+          className="w-(--radix-popover-trigger-width) min-w-72 p-0"
+          onCloseAutoFocus={(event) => {
+            // Radix returns focus to this button only after the closing animation. By then the
+            // visitor may have moved on (say, opened the next picker); taking focus back would
+            // close that one. Return it only when nothing else has it (Escape, choosing an option).
+            const active = document.activeElement;
+            if (active && active !== document.body) event.preventDefault();
+          }}
+        >
           <Command shouldFilter={false}>
             <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} />
             <CommandList>

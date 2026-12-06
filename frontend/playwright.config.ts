@@ -23,7 +23,7 @@ const RUN_LABEL = process.env.E2E_RUN_LABEL;
 const OUTPUT = RUN_LABEL ? `./test-results/${RUN_LABEL}` : "./test-results";
 const outputFor = (project: string) => `${OUTPUT}/${project}`;
 const GLOBAL_STATE_SPECS =[/verification-switch\.spec\.ts/];
-const CROSS_BROWSER_SPECS = [/sign-out\.spec\.ts/, /platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
+const CROSS_BROWSER_SPECS = [/sign-out\.spec\.ts/, /picker-focus\.spec\.ts/, /platform\.spec\.ts/, /qa\.spec\.ts/, /journey-b-registration\.spec\.ts/, /security\.spec\.ts/, /email-domains\.spec\.ts/, /member-verification\.spec\.ts/, /alumni-lifecycle\.spec\.ts/];
 
 export default defineConfig({
   testDir: "./e2e",

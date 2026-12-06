@@ -92,9 +92,17 @@ export async function completeOnboarding(
     await page.getByRole("option", { name: university.name }).click();
     if (university.major) {
       const card = page.getByRole("group", { name: university.name });
-      await card.getByRole("combobox", { name: /major/i }).click();
-      await page.getByPlaceholder("Major or field").fill(university.major.search);
+      const major = card.getByRole("combobox", { name: /major/i });
+      await major.click();
+      // The unsearched list already holds common majors, so wait for the search itself to answer.
+      const { search } = university.major;
+      const searched = page.waitForResponse(
+        (response) => response.url().includes("/api/v1/majors?") && new URL(response.url()).searchParams.get("q") === search,
+      );
+      await page.getByPlaceholder("Major or field").fill(search);
+      expect((await searched).ok()).toBe(true);
       await page.getByRole("option", { name: university.major.name }).click();
+      await expect(major).toHaveText(university.major.name);
     }
   }
   await page.getByRole("button", { name: "Continue" }).click();
