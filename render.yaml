@@ -1,0 +1,247 @@
+# UniBridge on Render: a Blueprint TEMPLATE. Nothing is created until someone applies it from the
+# Render dashboard, and applying it creates paid resources. Review it in the Blueprint preview
+# first. Full procedure: docs/UNIBRIDGE_DEPLOYMENT_GUIDE.md (kept outside Git, see README).
+#
+#   Browser ─https─▶ unibridge-web (public) ─private network─▶ unibridge-api        (pserv)
+#                                                        └──▶ unibridge-staff-api  (pserv)
+#   unibridge-email-worker (worker) ─▶ email provider (SMTP)
+#   all four ─▶ unibridge-db (PostgreSQL, private network only), each with its own database role
+#
+# Deliberately not here:
+#   * Secrets. Every secret is `sync: false`: Render asks for it when the Blueprint is applied and
+#     keeps it in its secret store. Generate them with `python -m app.scripts.generate_secrets`.
+#   * Database connection strings from `fromDatabase`: those carry the provider's administrator
+#     login. Each process connects as its own least-privilege role (backend/db/roles.sql), so
+#     every DATABASE_URL is entered by hand.
+#   * Migrations (`preDeployCommand`): they run as unibridge_migrator, a credential that must stay
+#     off application hosts. An operator runs them from a trusted shell before each deploy.
+#   * Automatic deploys: every deploy is started by hand after the release checks.
+
+services:
+  # The only public service. Browsers talk to this origin alone; it proxies /api/v1/* by path.
+  - type: web
+    name: unibridge-web
+    runtime: node
+    rootDir: frontend
+    region: ohio
+    plan: 0.5c-512mb
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /robots.txt
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ENVIRONMENT
+        value: production
+      # http://<private host>:<port> of each API, from its Connect tab (e.g. http://unibridge-api:10000).
+      - key: API_PROXY_TARGET
+        sync: false
+      - key: STAFF_API_PROXY_TARGET
+        sync: false
+      - key: API_INTERNAL_URL
+        sync: false
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPPORT_EMAIL
+        sync: false
+      - key: API_PROXY_SECRET
+        sync: false
+      # Verify in staging how Render's edge sets X-Forwarded-For before choosing this value.
+      - key: TRUSTED_PROXY_HOPS
+        sync: false
+
+  # Public API: members' requests. No public URL; only the web service reaches it.
+  - type: pserv
+    name: unibridge-api
+    runtime: python
+    rootDir: backend
+    region: ohio
+    # One process with at most 2 concurrent password hashes peaked at 272 MiB in load tests
+    # (readiness report §6). Scale up: plan 1c-2g with --workers 2 and the default hash
+    # concurrency, or numInstances: 2.
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app --host 0.0.0.0 --port $PORT --workers 1
+    autoDeployTrigger: "off"
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: ENVIRONMENT
+        value: production
+      - key: SERVICE
+        value: public
+      - key: PASSWORD_HASH_CONCURRENCY
+        value: "2"
+      - key: LOG_JSON
+        value: "true"
+      - key: RUN_EMAIL_WORKER
+        value: "false"
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: EMAIL_PROVIDER
+        value: postmark
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: SMTP_PORT
+        value: "587"
+      # postgresql+asyncpg://unibridge_app:<password>@<db host>:5432/<db>
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: EMAIL_ENCRYPTION_KEYS
+        sync: false
+      - key: EMAIL_SUPPRESSION_KEYS
+        sync: false
+      - key: EMAIL_WEBHOOK_CREDENTIALS
+        sync: false
+      - key: EMAIL_PROVIDER_SERVER_ID
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # This service's private host name, as the web service calls it.
+      - key: ALLOWED_HOSTS
+        sync: false
+
+  # Staff API: moderation and administration, behind passkey sessions. No public URL.
+  - type: pserv
+    name: unibridge-staff-api
+    runtime: python
+    rootDir: backend
+    region: ohio
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app --service staff --host 0.0.0.0 --port $PORT
+    autoDeployTrigger: "off"
+    # A running directory import gets 20 s to finish before it is rolled back (staff_main.py).
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: ENVIRONMENT
+        value: production
+      - key: SERVICE
+        value: staff
+      - key: LOG_JSON
+        value: "true"
+      - key: RUN_EMAIL_WORKER
+        value: "false"
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: SMTP_STARTTLS
+        value: "true"
+      # postgresql+asyncpg://unibridge_staff:<password>@<db host>:5432/<db>
+      - key: DATABASE_URL
+        sync: false
+      - key: STAFF_ATTESTATION_KEYS
+        sync: false
+      # https://<site>; the registrable domain of the site, e.g. unibridge.org
+      - key: STAFF_ORIGINS
+        sync: false
+      - key: STAFF_RP_ID
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: EMAIL_ENCRYPTION_KEYS
+        sync: false
+      - key: EMAIL_SUPPRESSION_KEYS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false
+
+  # Email delivery and maintenance. Receives no traffic; stops cleanly on SIGTERM.
+  - type: worker
+    name: unibridge-email-worker
+    runtime: python
+    rootDir: backend
+    region: ohio
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.workers.email_worker
+    autoDeployTrigger: "off"
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: ENVIRONMENT
+        value: production
+      - key: SERVICE
+        value: worker
+      - key: LOG_JSON
+        value: "true"
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: EMAIL_PROVIDER
+        value: postmark
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: SMTP_PORT
+        value: "587"
+      # Maintenance as unibridge_app; delivery as unibridge_mailer (the only role that sees codes).
+      - key: DATABASE_URL
+        sync: false
+      - key: MAILER_DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: EMAIL_ENCRYPTION_KEYS
+        sync: false
+      - key: EMAIL_SUPPRESSION_KEYS
+        sync: false
+      - key: EMAIL_WEBHOOK_CREDENTIALS
+        sync: false
+      - key: EMAIL_PROVIDER_SERVER_ID
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false
+
+databases:
+  - name: unibridge-db
+    region: ohio
+    plan: 0.5c-1g
+    postgresMajorVersion: "18"
+    # Private network only. Allow an operator's address temporarily for the bootstrap and each
+    # migration, then remove it again.
+    ipAllowList: []
