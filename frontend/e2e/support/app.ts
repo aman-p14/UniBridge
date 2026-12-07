@@ -92,9 +92,17 @@ export async function completeOnboarding(
     await page.getByRole("option", { name: university.name }).click();
     if (university.major) {
       const card = page.getByRole("group", { name: university.name });
-      await card.getByRole("combobox", { name: /major/i }).click();
-      await page.getByPlaceholder("Major or field").fill(university.major.search);
+      const major = card.getByRole("combobox", { name: /major/i });
+      await major.click();
+      // The unsearched list already holds common majors, so wait for the search itself to answer.
+      const { search } = university.major;
+      const searched = page.waitForResponse(
+        (response) => response.url().includes("/api/v1/majors?") && new URL(response.url()).searchParams.get("q") === search,
+      );
+      await page.getByPlaceholder("Major or field").fill(search);
+      expect((await searched).ok()).toBe(true);
       await page.getByRole("option", { name: university.major.name }).click();
+      await expect(major).toHaveText(university.major.name);
     }
   }
   await page.getByRole("button", { name: "Continue" }).click();
@@ -127,8 +135,14 @@ export async function createMember(
     interests: options.interests,
     discoverable: options.discoverable,
   });
-  await page.waitForURL(/\/dashboard$/);
+  await dashboardLoaded(page);
   return { email, name };
+}
+
+/** The dashboard has arrived (its URL alone changes as the navigation starts; see `homePageLoaded`). */
+export async function dashboardLoaded(page: Page) {
+  await page.waitForURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: /^Welcome, / })).toBeVisible();
 }
 
 export async function signIn(page: Page, email: string, password = PASSWORD, next?: string) {
@@ -142,6 +156,18 @@ export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.waitForURL(`${WEB_URL}/`);
+  await homePageLoaded(page);
+}
+
+/**
+ * The home page has finished arriving. The address bar changes as a navigation starts, and the page
+ * streams its sections in after its heading, so neither the URL nor the heading means it is done:
+ * leaving earlier cuts the stream off (WebKit then logs the cancelled load as an error). Pages kept
+ * mounted but hidden by the router don't count.
+ */
+export async function homePageLoaded(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: /Discover Your University/ })).toBeVisible();
+  await expect(page.locator("main [data-slot='skeleton'], main [aria-busy='true']").filter({ visible: true })).toHaveCount(0);
 }
 
 /** GET through the web origin with the page's cookies (reads what the API actually stored). */
@@ -188,6 +214,17 @@ export function grantRole(email: string, role: "moderator" | "admin" | "user") {
     ["-m", "app.scripts.create_admin", "--email", email, "--role", role, "--yes"],
     { cwd: BACKEND_DIR, env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL }, stdio: "pipe" },
   );
+}
+
+/** Current staff in the E2E database, as `create_admin --list` prints them ("<role> <masked email>  <name>"). */
+export function staffList(): string[] {
+  if (/\/unibridge$/.test(E2E_DATABASE_URL)) throw new Error("Refusing to read the development database.");
+  const out = execFileSync(path.join(BACKEND_DIR, ".venv", "bin", "python"), ["-m", "app.scripts.create_admin", "--list"], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
+    encoding: "utf8",
+  });
+  return out.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
 /**

@@ -103,6 +103,10 @@ async def test_cards_have_expected_shape_and_label_demo_data(
         "course_count": 0,
         "question_count": 0,
         "is_saved": False,
+        # D5: official attributes (demo records have none).
+        "institution_level": None,
+        "control": None,
+        "operating_status": "open",
     }
     assert {item["data_source"] for item in page["items"]} == {"demo_seed", "official"}
 

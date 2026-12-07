@@ -15,8 +15,8 @@ import { useHashToken, useResetOnNewToken } from "@/hooks/use-hash-token";
 import { useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
-import { qk } from "@/lib/api/query-keys";
 import { takePostAuthPath } from "@/lib/post-auth-redirect";
+import { sessionMutationKey, startSession } from "@/lib/session-ending";
 
 /**
  * `/verify-email#token=…`: confirming signs the member in (new session). Confirmation is an
@@ -29,10 +29,10 @@ export function VerifyEmailView() {
   const { data: me, isLoading: meLoading } = useMe();
 
   const verify = useMutation({
+    mutationKey: sessionMutationKey("verify-email"),
     mutationFn: (value: string) => unwrap(api.POST("/api/v1/auth/verify-email", { body: { token: value } })),
     onSuccess: (signedIn) => {
-      queryClient.clear();
-      queryClient.setQueryData(qk.me, signedIn);
+      startSession(queryClient, signedIn);
       // Onboarding (if needed) sends the member on to where they were headed.
       router.replace(signedIn.onboarding_completed ? takePostAuthPath() : "/onboarding");
     },

@@ -469,8 +469,10 @@ export interface paths {
         };
         /**
          * Search universities
-         * @description Active universities. ``q`` matches partial names and short names ("dal" finds
-         *     Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``.
+         * @description Active universities. ``q`` matches partial names, short names and aliases ("dal" finds
+         *     Dallas) and full-text terms; ``relevance`` falls back to name order without ``q``. ``state``
+         *     takes a postal code or a name. ``level`` and ``control`` match official (IPEDS) attributes
+         *     only, so records without them are left out when either is set.
          */
         get: operations["search_universities_api_v1_universities_get"];
         put?: never;
@@ -2469,6 +2471,329 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/directory/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** IPEDS import runs (dry runs and applied imports) */
+        get: operations["list_imports_api_v1_admin_directory_imports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An import run and its report */
+        get: operations["get_import_api_v1_admin_directory_imports__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an IPEDS release (writes only the dry-run record)
+         * @description The body is the official file itself (``HD<year>.zip`` or ``hd<year>.csv``). Nothing in
+         *     the directory changes: review the report, then apply with the same file.
+         */
+        post: operations["dry_run_import_api_v1_admin_directory_imports_dry_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a reviewed dry run in the background (same file; fresh passkey check)
+         * @description Starts a job that applies exactly what the dry run reported: refused if the file, the
+         *     release or the database changed since. New institutions arrive as unpublished drafts; email
+         *     domains as unreviewed candidates. The same file is applied once. Poll the job.
+         */
+        post: operations["apply_import_api_v1_admin_directory_imports__run_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll back an applied import in the background (fresh passkey check)
+         * @description Refused if anything the import changed was changed since. Never deletes an institution
+         *     (they're withdrawn) or anything someone reviewed. Poll the job.
+         */
+        post: operations["rollback_import_api_v1_admin_directory_imports__run_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An apply or rollback job */
+        get: operations["get_job_api_v1_admin_directory_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The import's validation sample and the reviewers' decisions */
+        get: operations["get_review_api_v1_admin_directory_imports__run_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/review/{unitid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record a reviewer decision about one sampled institution (fresh passkey check)
+         * @description ``accept``: checked against an authoritative source. ``hold``: unresolved; the institution
+         *     is placed on hold (a note is required). Recorded in the authenticated administrator's name.
+         */
+        put: operations["decide_sample_api_v1_admin_directory_imports__run_id__review__unitid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate the release once every sampled institution is decided (passkey check)
+         * @description Refused until every sampled institution has a reviewer decision and every one decided as
+         *     held is still on hold. This publishes nothing.
+         */
+        post: operations["validate_import_api_v1_admin_directory_imports__run_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/publication-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What publishing this import would do now */
+        get: operations["preview_publication_api_v1_admin_directory_imports__run_id__publication_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/imports/{run_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish an import's validated drafts (needs a fresh passkey check)
+         * @description Publishes the open, validated drafts nobody held or withdrew, exactly as the preview with
+         *     this token showed them; refused if anything that decides the publication changed since.
+         */
+        post: operations["publish_import_api_v1_admin_directory_imports__run_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Institutions under review, with provenance, publication and holds
+         * @description ``q`` matches a name or alias, or a UNITID exactly.
+         */
+        get: operations["list_directory_institutions_api_v1_admin_directory_institutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions/{university_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An institution under review */
+        get: operations["get_directory_institution_api_v1_admin_directory_institutions__university_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions/{university_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish an institution (needs a fresh passkey check) */
+        post: operations["publish_institution_api_v1_admin_directory_institutions__university_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions/{university_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpublish an institution (needs a fresh passkey check)
+         * @description Hidden from the directory; memberships, saves and history stay attached.
+         */
+        post: operations["withdraw_institution_api_v1_admin_directory_institutions__university_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions/{university_id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place an unpublished institution on hold (needs a fresh passkey check)
+         * @description Nothing publishes a held institution, one at a time or with its import.
+         */
+        post: operations["hold_institution_api_v1_admin_directory_institutions__university_id__hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/institutions/{university_id}/release-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release a hold (needs a fresh passkey check; publishes nothing) */
+        post: operations["release_institution_hold_api_v1_admin_directory_institutions__university_id__release_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3207,6 +3532,54 @@ export interface components {
             /** Database */
             database?: string | null;
         };
+        /**
+         * InstitutionControl
+         * @enum {string}
+         */
+        InstitutionControl: "public" | "private_nonprofit" | "private_for_profit";
+        /**
+         * InstitutionGroupKind
+         * @description A multi-institution or multi-campus organization: never listed as an institution.
+         *
+         *     ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
+         *     ``system`` and ``district`` are set by staff (D3-2: never assumed).
+         * @enum {string}
+         */
+        InstitutionGroupKind: "organization" | "system" | "district";
+        /**
+         * InstitutionGroupRef
+         * @description The multi-institution system or organization an institution reports with (IPEDS). The
+         *     group is not the institution: its name says nothing about this campus.
+         */
+        InstitutionGroupRef: {
+            /** Name */
+            name: string;
+            kind: components["schemas"]["InstitutionGroupKind"];
+        };
+        /**
+         * InstitutionLevel
+         * @enum {string}
+         */
+        InstitutionLevel: "four_year" | "two_year" | "less_than_two_year";
+        /**
+         * InstitutionSource
+         * @description Where an official record comes from, and when a person last checked it against an
+         *     independent official source (College Navigator).
+         */
+        InstitutionSource: {
+            /** Provider */
+            provider: string;
+            /** Release */
+            release?: string | null;
+            /** Unitid */
+            unitid: number;
+            /** Imported At */
+            imported_at?: string | null;
+            /** Validated At */
+            validated_at?: string | null;
+            /** Profile Url */
+            profile_url: string;
+        };
         /** IntendedMajorSelection */
         IntendedMajorSelection: {
             /** Major Ids */
@@ -3649,6 +4022,11 @@ export interface components {
             /** Email Answers */
             email_answers?: boolean | null;
         };
+        /**
+         * OperatingStatus
+         * @enum {string}
+         */
+        OperatingStatus: "open" | "closed" | "merged";
         /**
          * OwnProfile
          * @description The owner's full view of their profile (``GET /profiles/me``).
@@ -4468,6 +4846,10 @@ export interface components {
              * @default false
              */
             is_saved: boolean;
+            institution_level?: components["schemas"]["InstitutionLevel"] | null;
+            control?: components["schemas"]["InstitutionControl"] | null;
+            /** @default open */
+            operating_status: components["schemas"]["OperatingStatus"];
         };
         /** UniversityCounts */
         UniversityCounts: {
@@ -4519,6 +4901,24 @@ export interface components {
              */
             is_saved: boolean;
             my_membership?: components["schemas"]["MembershipOut"] | null;
+            institution_level?: components["schemas"]["InstitutionLevel"] | null;
+            control?: components["schemas"]["InstitutionControl"] | null;
+            /** @default open */
+            operating_status: components["schemas"]["OperatingStatus"];
+            /** Closed On */
+            closed_on?: string | null;
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
+             * Designations
+             * @default []
+             */
+            designations: string[];
+            group?: components["schemas"]["InstitutionGroupRef"] | null;
+            source?: components["schemas"]["InstitutionSource"] | null;
         };
         /** UniversityRef */
         UniversityRef: {
@@ -4775,6 +5175,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * ConfirmBody
+         * @description Large or destructive steps repeat the release's name ("HD2024 (final)").
+         */
+        ConfirmBody: {
+            /** Confirm */
+            confirm: string;
+        };
         /** ContentActionCreate */
         ContentActionCreate: {
             action: components["schemas"]["ContentActionType"];
@@ -4788,10 +5196,77 @@ export interface components {
          * @enum {string}
          */
         ContentActionType: "hide" | "remove" | "restore";
+        /** DecisionBody */
+        DecisionBody: {
+            /** Decision */
+            decision: string;
+            /** Note */
+            note?: string | null;
+        };
         /** DecisionSummary */
         DecisionSummary: {
             /** Decided */
             decided: number;
+        };
+        /** DirectoryGroupRef */
+        DirectoryGroupRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["InstitutionGroupKind"];
+            suggested_kind: components["schemas"]["InstitutionGroupKind"] | null;
+        };
+        /**
+         * DirectoryInstitutionOut
+         * @description One institution as staff review it: provenance, publication and any hold.
+         */
+        DirectoryInstitutionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** City */
+            city: string | null;
+            /** State */
+            state: string | null;
+            /** Website Url */
+            website_url: string | null;
+            /** Ipeds Unitid */
+            ipeds_unitid: number | null;
+            data_source: components["schemas"]["DataSource"];
+            institution_level: components["schemas"]["InstitutionLevel"] | null;
+            control: components["schemas"]["InstitutionControl"] | null;
+            operating_status: components["schemas"]["OperatingStatus"];
+            /** Closed On */
+            closed_on: string | null;
+            publication_status: components["schemas"]["PublicationStatus"];
+            /** Is Active */
+            is_active: boolean;
+            /** Published At */
+            published_at: string | null;
+            /** Source Release */
+            source_release: string | null;
+            /** Source Imported At */
+            source_imported_at: string | null;
+            /** Source Validated At */
+            source_validated_at: string | null;
+            /** Import Run Id */
+            import_run_id: string | null;
+            /** Aliases */
+            aliases: string | null;
+            group: components["schemas"]["DirectoryGroupRef"] | null;
+            hold: components["schemas"]["InstitutionHold"] | null;
+            /** Publication Blockers */
+            publication_blockers: string[];
         };
         /**
          * DomainAssociationScope
@@ -5237,14 +5712,136 @@ export interface components {
             preview_token: string;
         };
         /**
-         * InstitutionGroupKind
-         * @description A multi-institution or multi-campus organization: never listed as an institution.
-         *
-         *     ``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;
-         *     ``system`` and ``district`` are set by staff (D3-2: never assumed).
+         * ImportJobOut
+         * @description An apply or rollback running in the background: poll until it isn't ``running``.
+         */
+        ImportJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Result Run Id */
+            result_run_id: string | null;
+            /** Status */
+            status: string;
+            /** Requested By Id */
+            requested_by_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ImportRunDetail
+         * @description The run's report: what a dry run found, or what an apply did.
+         */
+        ImportRunDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Release */
+            release: string;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Row Count */
+            row_count: number;
+            /** Dry Run */
+            dry_run: boolean;
+            status: components["schemas"]["ImportRunStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Started By Id */
+            started_by_id: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Rolled Back At */
+            rolled_back_at: string | null;
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            };
+            /**
+             * Institutions
+             * @default 0
+             */
+            institutions: number;
+            /**
+             * Published
+             * @default 0
+             */
+            published: number;
+            /**
+             * Held
+             * @default 0
+             */
+            held: number;
+            /**
+             * Validated
+             * @default 0
+             */
+            validated: number;
+        };
+        /** ImportRunOut */
+        ImportRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Release */
+            release: string;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Row Count */
+            row_count: number;
+            /** Dry Run */
+            dry_run: boolean;
+            status: components["schemas"]["ImportRunStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Started By Id */
+            started_by_id: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Rolled Back At */
+            rolled_back_at: string | null;
+        };
+        /**
+         * ImportRunStatus
          * @enum {string}
          */
-        InstitutionGroupKind: "organization" | "system" | "district";
+        ImportRunStatus: "running" | "applied" | "failed" | "rolled_back" | "dry_run";
         /** InstitutionGroupOut */
         InstitutionGroupOut: {
             /**
@@ -5260,6 +5857,18 @@ export interface components {
             ipeds_system_code?: string | null;
             /** Members */
             members: number;
+        };
+        /** InstitutionHold */
+        InstitutionHold: {
+            /** Reason */
+            reason: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By Id */
+            by_id: string | null;
         };
         /** LinkCreate */
         LinkCreate: {
@@ -5337,15 +5946,21 @@ export interface components {
             /** Recent Actions */
             recent_actions: components["schemas"]["ModerationActionOut"][];
         };
-        /**
-         * OperatingStatus
-         * @enum {string}
-         */
-        OperatingStatus: "open" | "closed" | "merged";
         /** Page[AuditLogOut] */
         Page_AuditLogOut_: {
             /** Items */
             items: components["schemas"]["AuditLogOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DirectoryInstitutionOut] */
+        Page_DirectoryInstitutionOut_: {
+            /** Items */
+            items: components["schemas"]["DirectoryInstitutionOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -5368,6 +5983,17 @@ export interface components {
         Page_EmailDomainSummary_: {
             /** Items */
             items: components["schemas"]["EmailDomainSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ImportRunOut] */
+        Page_ImportRunOut_: {
+            /** Items */
+            items: components["schemas"]["ImportRunOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -5442,11 +6068,43 @@ export interface components {
             offset: number;
         };
         /**
+         * PublicationPreview
+         * @description What publishing a run would do now. Publishing repeats ``preview_token``: if anything that
+         *     decides the publication changed since, it's refused.
+         */
+        PublicationPreview: {
+            /** Would Publish */
+            would_publish: number;
+            /** Blocked */
+            blocked: number;
+            /** Held */
+            held: number;
+            /** Review Complete */
+            review_complete: boolean;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /**
          * PublicationStatus
          * @description Approval state of a directory record. Only ``published`` records can be active.
          * @enum {string}
          */
         PublicationStatus: "draft" | "published" | "withdrawn";
+        /**
+         * PublishRunBody
+         * @description And the token of the preview that was reviewed.
+         */
+        PublishRunBody: {
+            /** Confirm */
+            confirm: string;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** PublishRunOut */
+        PublishRunOut: {
+            /** Published */
+            published: number;
+        };
         /** ReasonBody */
         ReasonBody: {
             /** Reason */
@@ -5648,6 +6306,21 @@ export interface components {
             /** Preview Token */
             preview_token?: string | null;
         };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Total */
+            total: number;
+            /** Decided */
+            decided: number;
+            /** Accepted */
+            accepted: number;
+            /** Held */
+            held: number;
+            /** Complete */
+            complete: boolean;
+            /** Items */
+            items: components["schemas"]["SampleDecisionOut"][];
+        };
         /**
          * RevokeBody
          * @description Revocation needs the exact domain name typed back and a current impact preview (D4b-2).
@@ -5663,6 +6336,38 @@ export interface components {
         /** RoleUpdate */
         RoleUpdate: {
             role: components["schemas"]["UserRole"];
+        };
+        /**
+         * SampleDecisionOut
+         * @description One sampled institution as the release reports it, and the reviewer's decision.
+         */
+        SampleDecisionOut: {
+            /** Unitid */
+            unitid: number;
+            /** Name */
+            name: string | null;
+            /** City */
+            city: string | null;
+            /** State */
+            state: string | null;
+            /** Website */
+            website: string | null;
+            /** Sector */
+            sector: string | null;
+            /** Aliases */
+            aliases: string | null;
+            /** System */
+            system: string | null;
+            /** Picked As */
+            picked_as: string | null;
+            /** Decision */
+            decision: string | null;
+            /** Note */
+            note: string | null;
+            /** Reviewer Id */
+            reviewer_id: string | null;
+            /** Decided At */
+            decided_at: string | null;
         };
         /** SignInStart */
         SignInStart: {
@@ -5839,6 +6544,11 @@ export interface components {
          * @enum {string}
          */
         UserActionType: "warn" | "restrict" | "suspend" | "disable" | "reinstate";
+        /** ValidateOut */
+        ValidateOut: {
+            /** Validated */
+            validated: number;
+        };
         /**
          * VerificationRecordState
          * @description A verification event in the history (``membership_verifications``).
@@ -6892,6 +7602,10 @@ export interface operations {
                 /** @description Hide universities I saved (requires sign-in) */
                 exclude_saved?: boolean;
                 sort?: "relevance" | "name" | "contributors";
+                /** @description Highest level offered (official data) */
+                level?: components["schemas"]["InstitutionLevel"] | null;
+                /** @description Public or private (official data) */
+                control?: components["schemas"]["InstitutionControl"] | null;
                 /** @description Page size */
                 limit?: number;
                 /** @description Items to skip */
@@ -12072,6 +12786,741 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerificationSwitchOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_imports_api_v1_admin_directory_imports_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ImportRunOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_import_api_v1_admin_directory_imports__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRunDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dry_run_import_api_v1_admin_directory_imports_dry_run_post: {
+        parameters: {
+            query: {
+                /** @description e.g. "HD2024 (final)" */
+                release: string;
+                /** @description e.g. "HD2024.zip" */
+                file_name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRunDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    apply_import_api_v1_admin_directory_imports__run_id__apply_post: {
+        parameters: {
+            query: {
+                confirm: string;
+                /** @description e.g. "HD2024.zip" */
+                file_name: string;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rollback_import_api_v1_admin_directory_imports__run_id__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_job_api_v1_admin_directory_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_review_api_v1_admin_directory_imports__run_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_sample_api_v1_admin_directory_imports__run_id__review__unitid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                unitid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleDecisionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_import_api_v1_admin_directory_imports__run_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_publication_api_v1_admin_directory_imports__run_id__publication_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPreview"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_import_api_v1_admin_directory_imports__run_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRunBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishRunOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_directory_institutions_api_v1_admin_directory_institutions_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+                publication_status?: components["schemas"]["PublicationStatus"] | null;
+                held?: boolean | null;
+                operating_status?: components["schemas"]["OperatingStatus"] | null;
+                q?: string | null;
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DirectoryInstitutionOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_directory_institution_api_v1_admin_directory_institutions__university_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryInstitutionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_institution_api_v1_admin_directory_institutions__university_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryInstitutionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_institution_api_v1_admin_directory_institutions__university_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryInstitutionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    hold_institution_api_v1_admin_directory_institutions__university_id__hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryInstitutionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    release_institution_hold_api_v1_admin_directory_institutions__university_id__release_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryInstitutionOut"];
                 };
             };
             /** @description Validation error */

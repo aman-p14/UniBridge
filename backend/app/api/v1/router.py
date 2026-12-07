@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     admin,
+    admin_directory,
     admin_domains,
     auth,
     catalog,
@@ -48,5 +49,5 @@ for module in (
     api_router.include_router(module.router)
 
 staff_router = APIRouter()
-for module in (staff_auth, admin, admin_domains):
+for module in (staff_auth, admin, admin_domains, admin_directory):
     staff_router.include_router(module.router)

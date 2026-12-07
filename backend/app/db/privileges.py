@@ -124,6 +124,10 @@ TABLES: dict[str, dict[str, str]] = {
     "university_majors": {APP: READ, STAFF: FULL},
     "directory_import_runs": {APP: READ, STAFF: FULL},
     "directory_import_changes": {APP: READ, STAFF: FULL},
+    # D5: reviewer decisions and background import jobs (administrators' staff sessions only;
+    # unibridge_directory_review_guard stamps who and refuses deletes).
+    "directory_review_decisions": {STAFF: WRITE},
+    "directory_import_jobs": {STAFF: WRITE},
     "unibridge_deployment": {APP: READ, STAFF: READ, MAILER: READ, MAINTENANCE: READ},
     # Accounts: column grants below.
     "users": {APP: "SELECT, INSERT, DELETE", STAFF: READ},

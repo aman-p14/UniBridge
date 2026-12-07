@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BeforeValidator, StringConstraints
 
-from app.core.enums import DataSource
+from app.core.enums import (
+    DataSource,
+    InstitutionControl,
+    InstitutionGroupKind,
+    InstitutionLevel,
+    OperatingStatus,
+)
 from app.schemas.common import APIModel, SafeUrl, SingleLine
 from app.schemas.membership import MembershipOut
 from app.schemas.refs import MajorRef
@@ -59,12 +66,36 @@ class UniversityCard(APIModel):
     course_count: int = 0
     question_count: int = 0
     is_saved: bool = False
+    # D5: official attributes (IPEDS), null for records that don't come from it.
+    institution_level: InstitutionLevel | None = None
+    control: InstitutionControl | None = None
+    operating_status: OperatingStatus = OperatingStatus.OPEN
 
 
 class UniversityCounts(APIModel):
     verified_contributors: int
     questions: int
     courses: int
+
+
+class InstitutionGroupRef(APIModel):
+    """The multi-institution system or organization an institution reports with (IPEDS). The
+    group is not the institution: its name says nothing about this campus."""
+
+    name: str
+    kind: InstitutionGroupKind
+
+
+class InstitutionSource(APIModel):
+    """Where an official record comes from, and when a person last checked it against an
+    independent official source (College Navigator)."""
+
+    provider: str
+    release: str | None = None
+    unitid: int
+    imported_at: datetime | None = None
+    validated_at: datetime | None = None
+    profile_url: str
 
 
 class UniversityDetail(APIModel):
@@ -89,6 +120,16 @@ class UniversityDetail(APIModel):
     is_saved: bool = False
     # The viewer's own affiliation with this university (owner view), if any.
     my_membership: MembershipOut | None = None
+    # D5: official attributes. ``designations`` lists only designations the source confirms
+    # ("hbcu", "tribal"); ``source`` is set for official (IPEDS) records only.
+    institution_level: InstitutionLevel | None = None
+    control: InstitutionControl | None = None
+    operating_status: OperatingStatus = OperatingStatus.OPEN
+    closed_on: date | None = None
+    aliases: list[str] = []
+    designations: list[str] = []
+    group: InstitutionGroupRef | None = None
+    source: InstitutionSource | None = None
 
 
 class UniversitySuggestionCreate(APIModel):

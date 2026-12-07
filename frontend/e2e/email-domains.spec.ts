@@ -44,7 +44,9 @@ async function addEvidence(page: Page, kind: string, about: string | RegExp, ref
   await page.getByRole("option", { name: about }).click();
   await form.getByLabel("Reference").fill(reference);
   await form.getByRole("button", { name: "Add evidence" }).click();
-  await expect(page.getByText("Evidence added.")).toBeVisible();
+  // This submission succeeded once its form is cleared; an earlier toast may still be showing.
+  await expect(form.getByLabel("Reference")).toHaveValue("");
+  await expect(page.getByText("Evidence added.").first()).toBeVisible();
 }
 
 test("a moderator triages requests and collects evidence; trust decisions stay with administrators", async ({ page, browser }) => {

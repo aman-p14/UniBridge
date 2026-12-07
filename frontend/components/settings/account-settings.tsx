@@ -25,6 +25,7 @@ import { api, unwrap } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/query-keys";
 import { applyApiErrors, toastError } from "@/lib/forms";
+import { finishSessionEnd, sessionMutationKey } from "@/lib/session-ending";
 import {
   changeEmailSchema,
   changePasswordSchema,
@@ -221,12 +222,12 @@ function SessionsCard() {
     queryFn: () => unwrap(api.GET("/api/v1/auth/sessions")),
   });
   const revoke = useMutation({
+    mutationKey: sessionMutationKey("revoke-session"),
     mutationFn: ({ id }: { id: string; current: boolean }) =>
       unwrap(api.DELETE("/api/v1/auth/sessions/{session_id}", { params: { path: { session_id: id } } })),
     onSuccess: (_result, { current }) => {
       if (current) {
-        queryClient.clear();
-        queryClient.setQueryData(qk.me, null);
+        finishSessionEnd(queryClient);
         router.replace("/login");
         return;
       }
@@ -287,11 +288,11 @@ function DeleteAccountCard() {
     defaultValues: { password: "", delete_content: false },
   });
   const remove = useMutation({
+    mutationKey: sessionMutationKey("delete-account"),
     mutationFn: (values: DeleteAccountValues) => unwrap(api.POST("/api/v1/users/me/delete", { body: values })),
     onSuccess: () => {
       setConfirming(false);
-      queryClient.clear();
-      queryClient.setQueryData(qk.me, null);
+      finishSessionEnd(queryClient);
       toast.success("Your account was deleted.");
       router.replace("/");
     },

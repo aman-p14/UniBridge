@@ -8,6 +8,7 @@ import { CardListSkeleton } from "@/components/shared/states";
 import { ErrorState } from "@/components/shared/states";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMe } from "@/hooks/use-me";
+import { registerAuthGuard, useSessionEnding } from "@/lib/session-ending";
 
 /**
  * Client-side guard for app pages. `proxy.ts` already redirects visitors without a session
@@ -32,12 +33,16 @@ export function AuthGuard({
   const hydrated = useHydrated();
   const { data: me, isLoading, isError, error, refetch } = useMe();
   const router = useRouter();
+  // Signing out: render the placeholder and go nowhere; the sign-out navigates (lib/session-ending).
+  const ending = useSessionEnding();
+  useEffect(() => registerAuthGuard(), []);
 
   const needsLogin = !isLoading && !isError && !me;
   const needsOnboarding = Boolean(me && requireOnboarding && !me.onboarding_completed);
   const forbidden = Boolean(me && staffOnly && me.role !== "moderator" && me.role !== "admin");
 
   useEffect(() => {
+    if (ending) return;
     if (needsLogin) {
       // Read the location here rather than via `usePathname`, which suspends on dynamic routes.
       // The hash is kept so token links (e.g. /verify-university#token=…) survive signing in.
@@ -45,9 +50,9 @@ export function AuthGuard({
       router.replace(`/login?next=${encodeURIComponent(`${pathname}${search}`)}${hash}`);
     } else if (needsOnboarding) router.replace("/onboarding");
     else if (forbidden) router.replace("/dashboard");
-  }, [needsLogin, needsOnboarding, forbidden, router]);
+  }, [ending, needsLogin, needsOnboarding, forbidden, router]);
 
-  if (!hydrated) return <GuardSkeleton />;
+  if (!hydrated || ending) return <GuardSkeleton />;
   if (isError) {
     return (
       <Container className="py-16">

@@ -134,6 +134,14 @@ export type VerificationRecordState = Schemas["VerificationRecordState"];
 export type InstitutionGroupOut = Schemas["InstitutionGroupOut"];
 export type InstitutionGroupKind = Schemas["InstitutionGroupKind"];
 export type StaffInstitutionOut = Schemas["StaffInstitutionOut"];
+export type ImportRunOut = Schemas["ImportRunOut"];
+export type ImportRunDetail = Schemas["ImportRunDetail"];
+export type PublicationPreview = Schemas["PublicationPreview"];
+export type DirectoryInstitutionOut = Schemas["DirectoryInstitutionOut"];
+export type PublicationStatus = Schemas["PublicationStatus"];
+export type ImportJobOut = Schemas["ImportJobOut"];
+export type ReviewOut = Schemas["ReviewOut"];
+export type SampleDecisionOut = Schemas["SampleDecisionOut"];
 
 // Shapes provided by endpoints still being built (resolve automatically when they land)
 export type UserSummary = Future<"UserSummary">;

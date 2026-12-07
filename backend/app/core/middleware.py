@@ -30,6 +30,22 @@ SECURITY_HEADERS = {
     "Cross-Origin-Resource-Policy": "same-site",
 }
 API_CSP = "default-src 'none'; frame-ancestors 'none'"
+# Routes that take a file as their body, and their own limit (the global one is 64 KB). Only the
+# staff service serves them; the route still checks the size as the body arrives.
+_LARGE_BODY_ROUTES = (
+    (
+        re.compile(r"^/api/v1/admin/directory/imports/(?:dry-run|[0-9a-f-]{36}/apply)$"),
+        20 * 1024 * 1024,
+    ),
+)
+
+
+def body_limit(method: str, path: str) -> int:
+    if method == "POST":
+        for pattern, limit in _LARGE_BODY_ROUTES:
+            if pattern.match(path):
+                return limit
+    return get_settings().max_request_body_bytes
 
 
 async def _send_json_error(send: Send, status: int, code: str, message: str) -> None:
@@ -152,7 +168,7 @@ class BodySizeLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = get_settings().max_request_body_bytes
+        limit = body_limit(scope.get("method", ""), scope.get("path", ""))
         declared = Headers(scope=scope).get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > limit:
             await _send_json_error(send, 413, "payload_too_large", "The request is too large.")

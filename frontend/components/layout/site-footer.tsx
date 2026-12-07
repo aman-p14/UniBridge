@@ -39,7 +39,7 @@ export function SiteFooter() {
           <p className="max-w-xs text-sm text-muted-foreground">{siteConfig.tagline}</p>
           <p className="inline-flex items-center gap-2 text-sm font-medium">
             <span className="size-2 rounded-full bg-coral" aria-hidden="true" />
-            Now in pilot with students in Texas
+            Discover universities. Build meaningful campus connections.
           </p>
           <p className="max-w-xs text-xs text-muted-foreground">
             UniBridge is an independent student community and is not affiliated with or endorsed by

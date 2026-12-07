@@ -1276,7 +1276,7 @@
           "universities"
         ],
         "summary": "Search universities",
-        "description": "Active universities. ``q`` matches partial names and short names (\"dal\" finds\nDallas) and full-text terms; ``relevance`` falls back to name order without ``q``.",
+        "description": "Active universities. ``q`` matches partial names, short names and aliases (\"dal\" finds\nDallas) and full-text terms; ``relevance`` falls back to name order without ``q``. ``state``\ntakes a postal code or a name. ``level`` and ``control`` match official (IPEDS) attributes\nonly, so records without them are left out when either is set.",
         "operationId": "search_universities_api_v1_universities_get",
         "parameters": [
           {
@@ -1385,6 +1385,42 @@
               "default": "relevance",
               "title": "Sort"
             }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InstitutionLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Highest level offered (official data)",
+              "title": "Level"
+            },
+            "description": "Highest level offered (official data)"
+          },
+          {
+            "name": "control",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InstitutionControl"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Public or private (official data)",
+              "title": "Control"
+            },
+            "description": "Public or private (official data)"
           },
           {
             "name": "limit",
@@ -8024,6 +8060,111 @@
         ],
         "title": "HealthOut"
       },
+      "InstitutionControl": {
+        "type": "string",
+        "enum": [
+          "public",
+          "private_nonprofit",
+          "private_for_profit"
+        ],
+        "title": "InstitutionControl"
+      },
+      "InstitutionGroupKind": {
+        "type": "string",
+        "enum": [
+          "organization",
+          "system",
+          "district"
+        ],
+        "title": "InstitutionGroupKind",
+        "description": "A multi-institution or multi-campus organization: never listed as an institution.\n\n``organization`` is what IPEDS says (``F1SYSTYP``/``F1SYSCOD``) without saying which kind;\n``system`` and ``district`` are set by staff (D3-2: never assumed)."
+      },
+      "InstitutionGroupRef": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InstitutionGroupKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "InstitutionGroupRef",
+        "description": "The multi-institution system or organization an institution reports with (IPEDS). The\ngroup is not the institution: its name says nothing about this campus."
+      },
+      "InstitutionLevel": {
+        "type": "string",
+        "enum": [
+          "four_year",
+          "two_year",
+          "less_than_two_year"
+        ],
+        "title": "InstitutionLevel"
+      },
+      "InstitutionSource": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release"
+          },
+          "unitid": {
+            "type": "integer",
+            "title": "Unitid"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "validated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated At"
+          },
+          "profile_url": {
+            "type": "string",
+            "title": "Profile Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "unitid",
+          "profile_url"
+        ],
+        "title": "InstitutionSource",
+        "description": "Where an official record comes from, and when a person last checked it against an\nindependent official source (College Navigator)."
+      },
       "IntendedMajorSelection": {
         "properties": {
           "major_ids": {
@@ -9422,6 +9563,15 @@
         },
         "type": "object",
         "title": "OnboardingPreferences"
+      },
+      "OperatingStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "merged"
+        ],
+        "title": "OperatingStatus"
       },
       "OwnProfile": {
         "properties": {
@@ -11769,6 +11919,30 @@
             "type": "boolean",
             "title": "Is Saved",
             "default": false
+          },
+          "institution_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "control": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionControl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operating_status": {
+            "$ref": "#/components/schemas/OperatingStatus",
+            "default": "open"
           }
         },
         "type": "object",
@@ -11934,6 +12108,78 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/MembershipOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "institution_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "control": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionControl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operating_status": {
+            "$ref": "#/components/schemas/OperatingStatus",
+            "default": "open"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases",
+            "default": []
+          },
+          "designations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Designations",
+            "default": []
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionGroupRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionSource"
               },
               {
                 "type": "null"

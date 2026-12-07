@@ -23,18 +23,19 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import random
 import re
 import uuid
 import zipfile
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import Select, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -66,7 +67,7 @@ from app.models.domains import (
 from app.models.membership import MembershipVerification, UniversityMembership
 from app.models.university import University
 from app.models.user import User
-from app.services import directory_records, domains
+from app.services import directory_records, directory_review, domains
 from app.services.audit import record_audit
 from app.services.staff_context import staff_action
 from app.utilities.slugs import slugify
@@ -692,15 +693,56 @@ def _readopt(current: University, record: Record, rolled_back: set[uuid.UUID]) -
     )
 
 
-def _validation_sample(in_scope: list[Record], seed: str) -> list[Record]:
-    """50 institutions, at least 15 of them community colleges (public 2-year), chosen
-    deterministically from the file's checksum, for checking against College Navigator."""
+SAMPLE_SIZE = 50
+# D5: the strata every validation sample covers (minimum counts), so the 50-institution check
+# against College Navigator always includes the cases most likely to be wrong, then random others.
+SAMPLE_STRATA: tuple[tuple[str, int], ...] = (
+    ("community college (public 2-year)", 15),
+    ("member of a multi-institution system", 6),
+    ("website shared with another institution (campus)", 4),
+    ("private for-profit", 4),
+    ("HBCU", 3),
+    ("tribal college", 2),
+    ("U.S. territory", 2),
+    ("listed with an alias", 2),
+)
+
+
+def _stratum(record: Record, shared_hosts: set[str]) -> list[str]:
+    host = website_host(record.website)
+    return [
+        label
+        for label, matches in (
+            ("community college (public 2-year)", record.sector == "4"),
+            ("member of a multi-institution system", record.system_type == "1"),
+            ("website shared with another institution (campus)", host in shared_hosts),
+            ("private for-profit", record.control is InstitutionControl.PRIVATE_FOR_PROFIT),
+            ("HBCU", record.hbcu is OfficialIndicator.YES),
+            ("tribal college", record.tribal is OfficialIndicator.YES),
+            ("U.S. territory", record.state in {"AS", "GU", "MP", "PR", "VI"}),
+            ("listed with an alias", bool(record.aliases)),
+        )
+        if matches
+    ]
+
+
+def _validation_sample(in_scope: list[Record], seed: str) -> list[tuple[Record, str]]:
+    """50 institutions for checking against College Navigator, chosen deterministically from the
+    file's checksum: the minimum of each stratum (SAMPLE_STRATA), then random others. Each comes
+    with the reason it was picked."""
     rng = random.Random(seed)  # noqa: S311 - reproducible sampling, not security
-    community = [r for r in in_scope if r.sector == "4"]
-    others = [r for r in in_scope if r.sector != "4"]
-    picked = rng.sample(community, min(15, len(community)))
-    picked += rng.sample(others, min(50 - len(picked), len(others)))
-    return sorted(picked, key=lambda r: r.unitid)
+    hosts = Counter(website_host(r.website) for r in in_scope if r.website)
+    shared = {h for h, n in hosts.items() if h and n > 1}
+    picked: dict[int, tuple[Record, str]] = {}
+    for label, minimum in SAMPLE_STRATA:
+        have = sum(1 for r, _ in picked.values() if label in _stratum(r, shared))
+        pool = [r for r in in_scope if r.unitid not in picked and label in _stratum(r, shared)]
+        for record in rng.sample(pool, min(max(0, minimum - have), len(pool))):
+            picked[record.unitid] = (record, label)
+    rest = [r for r in in_scope if r.unitid not in picked]
+    for record in rng.sample(rest, min(SAMPLE_SIZE - len(picked), len(rest))):
+        picked[record.unitid] = (record, "random")
+    return sorted(picked.values(), key=lambda pair: pair[0].unitid)
 
 
 def _report(plan: Plan) -> dict[str, Any]:
@@ -814,8 +856,12 @@ def _report(plan: Plan) -> dict[str, Any]:
                 "state": r.state,
                 "sector": SECTOR_LABELS.get(r.sector, r.sector),
                 "website": r.website,
+                "aliases": r.aliases,
+                "status": "open",  # closed institutions are never in scope
+                "system": r.system_name if r.system_type == "1" else None,
+                "picked_as": why,
             }
-            for r in sample
+            for r, why in sample
         ],
     }
 
@@ -1290,19 +1336,18 @@ async def validate(
     run: DirectoryImportRun,
     actor: User,
     *,
-    sample_name: str,
-    sample_content: bytes,
+    evidence_name: str | None = None,
+    evidence_content: bytes | None = None,
 ) -> int:
-    """Record that a person checked this release against an independent source (the validation
-    sample). Sets ``source_validated_*`` on the run's institutions in one audited step."""
+    """Record that people checked this release: every institution in its validation sample has a
+    reviewer decision (``app.services.directory_review``), and every one decided ``hold`` is still
+    on hold. Sets ``source_validated_*`` on the run's institutions in one audited step. An
+    evidence file (the reviewers' worksheet) may be attached by checksum; it is never the proof."""
     require_admin(actor)
     if run.status is not ImportRunStatus.APPLIED:
         raise ConflictError("Only an applied import can be validated.", code="import_not_applied")
-    content = sample_content
-    if not content.strip():
-        raise BadRequestError(
-            "The validation sample report is empty.", code="sample_report_required"
-        )
+    review = await directory_review.state(db, run)
+    directory_review.require_complete(review)
     now = datetime.now(UTC)
     result = await db.execute(
         update(University)
@@ -1313,6 +1358,7 @@ async def validate(
         .execution_options(synchronize_session=False)
     )
     count = result.rowcount or 0
+    decisions = Counter(d.decision for d in review.decisions.values())
     await record_audit(
         db,
         actor_id=actor.id,
@@ -1322,29 +1368,46 @@ async def validate(
         target_id=run.id,
         details={
             "institutions": count,
-            "sample_report": sample_name,
-            "sample_report_sha256": hashlib.sha256(content).hexdigest(),
+            "sample": len(review.expected),
+            "accepted": decisions["accept"],
+            "held": decisions["hold"],
+            "reviewers": sorted(str(r) for r in directory_review.reviewer_ids(review)),
+            **(
+                {
+                    "evidence": evidence_name,
+                    "evidence_sha256": hashlib.sha256(evidence_content).hexdigest(),
+                }
+                if evidence_name and evidence_content
+                else {}
+            ),
         },
     )
     return count
 
 
 @staff_action()
-async def publish(db: AsyncSession, run: DirectoryImportRun, actor: User) -> int:
-    """Publish the run's validated, open institutions (one audited step)."""
+async def publish(
+    db: AsyncSession,
+    run: DirectoryImportRun,
+    actor: User,
+    *,
+    preview_token: str | None = None,
+) -> int:
+    """Publish the run's validated, open drafts (one audited step). Institutions a reviewer placed
+    on hold, or withdrew, stay as they are. With ``preview_token``, refused unless what would be
+    published is exactly what that preview showed."""
     require_admin(actor)
     if run.status is not ImportRunStatus.APPLIED:
         raise ConflictError("Only an applied import can be published.", code="import_not_applied")
+    directory_review.require_complete(await directory_review.state(db, run))
     deployed = get_settings().is_deployed
-    candidates = (
-        await db.scalars(
-            select(University).where(
-                University.import_run_id == run.id,
-                University.operating_status == OperatingStatus.OPEN,
-                University.publication_status != PublicationStatus.PUBLISHED,
-            )
+    candidates = (await db.scalars(_publish_candidates(run).with_for_update())).all()
+    held = await _held(db, run)
+    if preview_token is not None and preview_token != _preview_token(run, candidates, held):
+        raise ConflictError(
+            "What this would publish changed since the preview. Review it again.",
+            code="publication_preview_stale",
         )
-    ).all()
     blocked = [
         u.id for u in candidates if directory_records.publication_blockers(u, deployed=deployed)
     ]
@@ -1366,9 +1429,61 @@ async def publish(db: AsyncSession, run: DirectoryImportRun, actor: User) -> int
         action="directory_import.published",
         target_type="directory_import_run",
         target_id=run.id,
-        details={"institutions": len(candidates)},
+        details={"institutions": len(candidates), "held": len(held)},
     )
     return len(candidates)
+
+
+def _publish_candidates(run: DirectoryImportRun) -> Select[tuple[University]]:
+    """What publishing a run publishes: its open drafts that nobody held or withdrew."""
+    return select(University).where(
+        University.import_run_id == run.id,
+        University.operating_status == OperatingStatus.OPEN,
+        University.publication_status == PublicationStatus.DRAFT,
+        University.publication_hold_reason.is_(None),
+    )
+
+
+async def _held(db: AsyncSession, run: DirectoryImportRun) -> list[uuid.UUID]:
+    return list(
+        await db.scalars(
+            select(University.id).where(
+                University.import_run_id == run.id,
+                University.publication_hold_reason.is_not(None),
+            )
+        )
+    )
+
+
+def _preview_token(
+    run: DirectoryImportRun, candidates: Sequence[University], held: list[uuid.UUID]
+) -> str:
+    """Changes whenever anything that decides the publication changes: the candidates and their
+    last update (validation, holds, edits), and the held institutions."""
+    state = {
+        "run": str(run.id),
+        "candidates": sorted(f"{u.id}:{u.updated_at.isoformat()}" for u in candidates),
+        "held": sorted(str(u) for u in held),
+    }
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
+async def publication_preview(db: AsyncSession, run: DirectoryImportRun) -> dict[str, Any]:
+    """What ``publish`` would do now, and a token that publication must repeat."""
+    candidates = (await db.scalars(_publish_candidates(run))).all()
+    deployed = get_settings().is_deployed
+    blocked = sum(
+        1 for u in candidates if directory_records.publication_blockers(u, deployed=deployed)
+    )
+    held = await _held(db, run)
+    review = await directory_review.state(db, run)
+    return {
+        "would_publish": len(candidates) - blocked,
+        "blocked": blocked,
+        "held": len(held),
+        "review_complete": review.complete,
+        "preview_token": _preview_token(run, candidates, held),
+    }
 
 
 async def affiliations_at(db: AsyncSession, university_ids: list[uuid.UUID]) -> int:

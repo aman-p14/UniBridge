@@ -16,8 +16,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { useHashToken, useResetOnNewToken } from "@/hooks/use-hash-token";
 import { api, unwrap } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
-import { qk } from "@/lib/api/query-keys";
 import { applyApiErrors } from "@/lib/forms";
+import { finishSessionEnd, sessionMutationKey } from "@/lib/session-ending";
 import { PASSWORD_MIN, resetPasswordSchema, type ResetPasswordValues } from "@/lib/validation/auth";
 
 const requestNewLink = (
@@ -38,12 +38,12 @@ export function ResetPasswordForm() {
     defaultValues: { password: "", confirm: "" },
   });
   const reset = useMutation({
+    mutationKey: sessionMutationKey("reset-password"),
     mutationFn: (values: ResetPasswordValues) =>
       unwrap(api.POST("/api/v1/auth/reset-password", { body: { token: token ?? "", password: values.password } })),
     onSuccess: () => {
       // Every session (including this browser's) was signed out.
-      queryClient.clear();
-      queryClient.setQueryData(qk.me, null);
+      finishSessionEnd(queryClient);
     },
     onError: (error) => applyApiErrors(form, error, "We couldn't reset your password. Please try again."),
   });

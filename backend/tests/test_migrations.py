@@ -11,6 +11,7 @@ from typing import Any
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -18,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from alembic import command
 from app.db.base import Base
 from tests.conftest import TEST_DATABASE_URL, ensure_database
-from tests.db_roles import DATABASE_SQL, split_sql
+from tests.db_roles import DATABASE_SQL, role_url, split_sql
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -217,3 +218,39 @@ async def test_a_database_migrated_before_the_role_split_is_handed_over() -> Non
             )
     finally:
         await migrated.dispose()
+
+
+async def test_the_migrator_login_migrates_a_fresh_database_as_production_does() -> None:
+    """Production migrates by logging in as unibridge_migrator (NOINHERIT, no CREATE on the
+    schema) on a database set up by db/database.sql; the harness login hides missing grants."""
+    url = make_url(TEST_DATABASE_URL)
+    fresh_url = url.set(database=f"{url.database}_migrator")
+    await ensure_database(fresh_url.render_as_string(hide_password=False))
+    harness = create_async_engine(fresh_url)
+    migrator = create_async_engine(
+        role_url(TEST_DATABASE_URL, "unibridge_migrator", database=fresh_url.database)
+    )
+    try:
+        await prepare_database(harness)
+        async with migrator.begin() as conn:
+            assert not await conn.scalar(text("SELECT has_schema_privilege('public', 'CREATE')"))
+            await conn.run_sync(_run_alembic, "upgrade", "head")
+        async with harness.connect() as conn:
+            head = await conn.scalar(text("SELECT version_num FROM alembic_version"))
+            owners = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT DISTINCT pg_get_userbyid(relowner) FROM pg_class "
+                            "WHERE relnamespace = 'public'::regnamespace"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        assert head == ScriptDirectory.from_config(_alembic_config()).get_current_head()
+        assert owners == ["unibridge_owner"]
+    finally:
+        await migrator.dispose()
+        await harness.dispose()

@@ -1,29 +1,16 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { apiJson, apiSend, createMember, field, grantRole, grantStaff, PASSWORD, signIn, UT_DALLAS } from "./support/app";
-import { expect, isCancelledPrefetch, test } from "./support/fixtures";
-import { watchHydration, withUrl } from "./support/diagnostics";
+import { apiJson, apiSend, createMember, field, grantRole, grantStaff, PASSWORD, signIn, UT_DALLAS, WEB_URL } from "./support/app";
+import { type BrowserErrors, watchBrowserErrors } from "./support/browser-errors";
+import { expect, test } from "./support/fixtures";
 
-type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: string[] };
+type Member = { context: BrowserContext; page: Page; id: string; email: string; name: string; errors: BrowserErrors };
 
 /** A fresh, isolated member in their own browser context. `allowed` = deliberate 4xx responses. */
 async function member(browser: Browser, tag: string, name: string, allowed: RegExp[] = []): Promise<Member> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const errors: string[] = [];
-  watchHydration(page);
-  page.on("pageerror", (error) => {
-    if (!isCancelledPrefetch(error.message)) errors.push(withUrl(page, error.message));
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(withUrl(page, m.text()));
-  });
-  page.on("response", (r) => {
-    const url = r.url();
-    if (r.status() >= 400 && !/\/api\/v1\/(auth|staff)\/me$/.test(url) && !allowed.some((p) => p.test(url))) {
-      errors.push(`HTTP ${r.status()} ${r.request().method()} ${url}`);
-    }
-  });
+  const errors = watchBrowserErrors(page, { allowed });
   const { email } = await createMember(page, { tag, name, universities: [UT_DALLAS] });
   const id = (await apiJson<{ id: string }>(page, "/auth/me")).body.id;
   return { context, page, id, email, name, errors };
@@ -106,7 +93,7 @@ test("Journey A: blocking hides both members from each other and ends their conn
   await expect(page.getByRole("article").filter({ hasText: b.name })).toBeVisible();
   expect((await apiJson<{ total: number }>(page, "/connections")).body.total).toBe(0);
 
-  expect(b.errors).toEqual([]);
+  expect(b.errors.problems()).toEqual([]);
   await b.context.close();
 });
 
@@ -202,8 +189,8 @@ test("Journeys B and C: a report reaches a moderator, who suspends the account; 
   await target.page.waitForURL(/\/dashboard$/);
   expect((await apiJson(target.page, "/students/search?q=a")).status).toBe(200);
 
-  expect(moderator.errors).toEqual([]);
-  expect(admin.errors).toEqual([]);
+  expect(moderator.errors.problems()).toEqual([]);
+  expect(admin.errors.problems()).toEqual([]);
   for (const m of [target, moderator, admin]) await m.context.close();
   void reporterEmail;
 });
@@ -217,8 +204,8 @@ test("Journey D: members, visitors, forged sessions and moderators can't get pas
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin$/);
   // Forged session cookie.
   const forged = await browser.newContext();
-  await forged.addCookies([{ name: "ub_session", value: "forged-token", url: "http://localhost:3100" }]);
-  expect((await forged.request.get("http://localhost:3100/api/v1/admin/reports")).status()).toBe(401);
+  await forged.addCookies([{ name: "ub_session", value: "forged-token", url: WEB_URL }]);
+  expect((await forged.request.get(`${WEB_URL}/api/v1/admin/reports`)).status()).toBe(401);
   await forged.close();
 
   // A member: the page says no, and so does every endpoint (reads and writes). Stage C: the staff

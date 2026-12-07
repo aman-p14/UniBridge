@@ -1,6 +1,6 @@
 -- UniBridge database roles (security plan, stage A). Run once per PostgreSQL cluster by the
 -- cluster administrator (on managed PostgreSQL: the provider's admin user, which needs
--- CREATEROLE, not superuser):
+-- CREATEROLE, not superuser; on PostgreSQL 16+ it then administers the roles it created):
 --
 --     psql -v ON_ERROR_STOP=1 -d postgres -f backend/db/roles.sql
 --
@@ -33,12 +33,25 @@ BEGIN
     ) AS r(name, can_login)
     LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = spec.name) THEN
-            EXECUTE format('CREATE ROLE %I', spec.name);
+            EXECUTE format(
+                'CREATE ROLE %I %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS '
+                'NOINHERIT',
+                spec.name, CASE WHEN spec.can_login THEN 'LOGIN' ELSE 'NOLOGIN' END);
+        ELSE
+            -- A managed administrator isn't a superuser, and since PostgreSQL 16 only a superuser
+            -- may name SUPERUSER, REPLICATION or BYPASSRLS in ALTER ROLE, even to remove them.
+            -- An existing role holding any of them is refused, never silently kept.
+            IF EXISTS (
+                SELECT 1 FROM pg_catalog.pg_roles
+                WHERE rolname = spec.name AND (rolsuper OR rolreplication OR rolbypassrls)
+            ) THEN
+                RAISE EXCEPTION 'role % has SUPERUSER, REPLICATION or BYPASSRLS; a superuser '
+                    'must remove it first', spec.name;
+            END IF;
+            EXECUTE format(
+                'ALTER ROLE %I %s NOCREATEDB NOCREATEROLE NOINHERIT',
+                spec.name, CASE WHEN spec.can_login THEN 'LOGIN' ELSE 'NOLOGIN' END);
         END IF;
-        EXECUTE format(
-            'ALTER ROLE %I %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS '
-            'NOINHERIT',
-            spec.name, CASE WHEN spec.can_login THEN 'LOGIN' ELSE 'NOLOGIN' END);
     END LOOP;
 END
 $$;
