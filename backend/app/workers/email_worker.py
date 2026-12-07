@@ -18,7 +18,9 @@ workers can run in parallel.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import signal
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -284,10 +286,14 @@ async def run_maintenance() -> None:
     await maintenance.run_all(now)
 
 
-async def run_worker() -> None:
+async def run_worker(stop: asyncio.Event | None = None) -> None:
+    """Deliver and maintain until cancelled or, when given, until ``stop`` is set. A stop lets the
+    batch in progress finish (each message handed to the provider is recorded as sent) and then
+    returns, instead of being killed mid-send and sending that message again after its lease."""
     settings = get_settings()
+    stop = stop or asyncio.Event()
     last_maintenance = datetime.min.replace(tzinfo=UTC)
-    while True:
+    while not stop.is_set():
         try:
             processed = await process_batch()
             if datetime.now(UTC) - last_maintenance >= MAINTENANCE_EVERY:
@@ -298,15 +304,32 @@ async def run_worker() -> None:
         except Exception:
             logger.exception("email_worker_iteration_failed")
             processed = 0
-        if processed < BATCH_SIZE:
-            await asyncio.sleep(settings.email_worker_poll_seconds)
+        if processed < BATCH_SIZE and not stop.is_set():
+            # Sleep, but wake at once for a stop.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=settings.email_worker_poll_seconds)
+
+
+async def _run_until_signalled() -> None:
+    """The standalone worker: SIGTERM (a deploy or restart) or SIGINT stops it cleanly."""
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    signals = (signal.SIGTERM, signal.SIGINT)
+    for signum in signals:
+        loop.add_signal_handler(signum, stop.set)
+    try:
+        await run_worker(stop)
+    finally:
+        for signum in signals:
+            loop.remove_signal_handler(signum)
+    logger.info("email_worker_stopped")
 
 
 def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
     logger.info("email_worker_started", extra={"backend": settings.email_backend})
-    asyncio.run(run_worker())
+    asyncio.run(_run_until_signalled())
 
 
 if __name__ == "__main__":
