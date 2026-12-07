@@ -75,6 +75,50 @@ function setup() {
 /** Let pending timers (Radix's focus return after a popover closes) run. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
+describe("SearchCombobox while a search is loading", () => {
+  it("keeps showing the current results, so an option clicked as the next search starts is still chosen", async () => {
+    let release: () => void = () => {};
+    const spy = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function Slow() {
+      const [value, setValue] = useState<Item | null>(null);
+      return (
+        <div>
+          <label htmlFor="major">major</label>
+          <SearchCombobox<Item>
+            id="major"
+            value={value}
+            onChange={setValue}
+            queryKey={(q) => ["slow", q]}
+            fetchItems={async (q) => {
+              spy(q);
+              if (q) await new Promise<void>((resolve) => (release = resolve)); // the search is slow
+              return MAJORS.filter((m) => m.name.toLowerCase().includes(q.toLowerCase()));
+            }}
+            getId={(item) => item.id}
+            getLabel={(item) => item.name}
+            searchPlaceholder="Search major"
+          />
+        </div>
+      );
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Slow />
+      </QueryClientProvider>,
+    );
+    const major = screen.getByRole("combobox", { name: "major" });
+    fireEvent.click(major);
+    expect(await screen.findByRole("option", { name: "Computer Science" })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search major"), { target: { value: "comp" } });
+    await waitFor(() => expect(spy).toHaveBeenCalledWith("comp")); // the next search has started
+    // The option the person is about to click is still there (no spinner swapped in), and works.
+    fireEvent.click(screen.getByRole("option", { name: "Computer Science" }));
+    expect(major).toHaveTextContent("Computer Science");
+    release();
+  });
+});
+
 describe("SearchCombobox focus after closing", () => {
   it("a picker opened while another is still closing stays open, searches and selects", async () => {
     const { university, major, majorSearches } = setup();
