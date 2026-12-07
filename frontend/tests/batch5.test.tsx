@@ -46,20 +46,69 @@ describe("5A · support address in production", () => {
   });
 
   it("a production deployment refuses a missing, placeholder or malformed address", () => {
-    expect(productionConfigProblems({ ENVIRONMENT: "production" })).toHaveLength(1);
-    expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "  " })).toHaveLength(1);
-    expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "support@unibridge.example" })[0]).toMatch(/real address/);
-    expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "not-an-email" })).toHaveLength(1);
+    expect(productionConfigProblems({ ...DEPLOYED, NEXT_PUBLIC_SUPPORT_EMAIL: undefined })).toHaveLength(1);
+    expect(productionConfigProblems({ ...DEPLOYED, NEXT_PUBLIC_SUPPORT_EMAIL: "  " })).toHaveLength(1);
+    expect(productionConfigProblems({ ...DEPLOYED, NEXT_PUBLIC_SUPPORT_EMAIL: "support@unibridge.example" })[0]).toMatch(/real address/);
+    expect(productionConfigProblems({ ...DEPLOYED, NEXT_PUBLIC_SUPPORT_EMAIL: "not-an-email" })).toHaveLength(1);
   });
 
   it("staging is checked like production", () => {
-    expect(productionConfigProblems({ ENVIRONMENT: "staging" })).toHaveLength(1);
-    expect(productionConfigProblems({ ENVIRONMENT: "staging", NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org" })).toEqual([]);
+    const staging = { ...DEPLOYED, ENVIRONMENT: "staging", STAGING_ACCESS_CREDENTIALS: `team:${"p".repeat(24)}` };
+    expect(productionConfigProblems(staging)).toEqual([]);
+    expect(productionConfigProblems({ ...staging, NEXT_PUBLIC_SUPPORT_EMAIL: undefined })).toHaveLength(1);
     expect(productionConfigProblems({ ENVIRONMENT: "development" })).toEqual([]);
   });
 
-  it("a real address passes", () => {
-    expect(productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org" })).toEqual([]);
+  it("a complete configuration with a real address passes", () => {
+    expect(productionConfigProblems(DEPLOYED)).toEqual([]);
+  });
+});
+
+// A complete, well-formed deployed web configuration (fictional values).
+const DEPLOYED = {
+  ENVIRONMENT: "production",
+  NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org",
+  API_PROXY_SECRET: "x".repeat(48),
+  API_PROXY_TARGET: "http://unibridge-api:8000",
+  STAFF_API_PROXY_TARGET: "http://unibridge-staff-api:8000",
+  API_INTERNAL_URL: "http://unibridge-api:8000",
+  NEXT_PUBLIC_SITE_URL: "https://unibridge.org",
+};
+
+describe("production web configuration", () => {
+  it("names every missing setting, and no secret value", () => {
+    const problems = productionConfigProblems({ ENVIRONMENT: "production", NEXT_PUBLIC_SUPPORT_EMAIL: "help@unibridge.org" });
+    expect(problems.map((p) => p.split(" ")[0])).toEqual(["API_PROXY_SECRET", "API_PROXY_TARGET", "STAFF_API_PROXY_TARGET", "API_INTERNAL_URL", "NEXT_PUBLIC_SITE_URL"]);
+  });
+
+  it("requires a proxy secret as long as the API's", () => {
+    const short = productionConfigProblems({ ...DEPLOYED, API_PROXY_SECRET: "too-short-secret" });
+    expect(short).toHaveLength(1);
+    expect(short[0]).toMatch(/^API_PROXY_SECRET/);
+    expect(short[0]).not.toContain("too-short-secret");
+  });
+
+  it("requires real API addresses, and a staff target separate from the public API", () => {
+    expect(productionConfigProblems({ ...DEPLOYED, API_PROXY_TARGET: "unibridge-api:8000" })[0]).toMatch(/^API_PROXY_TARGET/);
+    expect(productionConfigProblems({ ...DEPLOYED, API_INTERNAL_URL: "ftp://unibridge-api" })[0]).toMatch(/^API_INTERNAL_URL/);
+    expect(productionConfigProblems({ ...DEPLOYED, STAFF_API_PROXY_TARGET: "http://unibridge-api:8000/" })[0]).toMatch(/must be the staff service/);
+  });
+
+  it("keeps staging behind its access gate, and production open", () => {
+    const staging = { ...DEPLOYED, ENVIRONMENT: "staging" };
+    expect(productionConfigProblems(staging)[0]).toMatch(/^STAGING_ACCESS_CREDENTIALS .* required on staging/);
+    expect(productionConfigProblems({ ...staging, STAGING_ACCESS_CREDENTIALS: "team:short" })).toHaveLength(1);
+    expect(productionConfigProblems({ ...staging, STAGING_ACCESS_CREDENTIALS: `team:${"p".repeat(24)}` })).toEqual([]);
+    const locked = productionConfigProblems({ ...DEPLOYED, STAGING_ACCESS_CREDENTIALS: `team:${"p".repeat(24)}` });
+    expect(locked).toHaveLength(1);
+    expect(locked[0]).toMatch(/must not be set in production/);
+    expect(locked[0]).not.toContain("p".repeat(24));
+  });
+
+  it("requires an https site address and a numeric proxy-hop count", () => {
+    expect(productionConfigProblems({ ...DEPLOYED, NEXT_PUBLIC_SITE_URL: "http://unibridge.org" })[0]).toMatch(/^NEXT_PUBLIC_SITE_URL/);
+    expect(productionConfigProblems({ ...DEPLOYED, TRUSTED_PROXY_HOPS: "1" })).toEqual([]);
+    expect(productionConfigProblems({ ...DEPLOYED, TRUSTED_PROXY_HOPS: "one" })[0]).toMatch(/^TRUSTED_PROXY_HOPS/);
   });
 });
 
