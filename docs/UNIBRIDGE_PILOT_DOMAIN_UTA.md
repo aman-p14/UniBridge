@@ -68,6 +68,27 @@ Signed in at `/admin` with a passkey (moderators prepare; only administrators de
 8. Everything above appears in the domain's history and the audit log. Revoking later shows an
    impact preview (the verifications it would suspend) before confirming.
 
+### 4.1 Local end-to-end rehearsal (2026-12-09)
+
+Run on a disposable, production-like database holding the published HD2023 directory, with real
+SMTP delivery to a local capture server (no external email). The steps were done exactly as
+above, by a fictional administrator with a passkey. The UTA OIT page was re-read the same day and
+still names `NetID@mavs.uta.edu` for students.
+
+| Check | Result |
+| --- | --- |
+| Before approval | `mavs.uta.edu` refused (`domain_not_accepted`); the member's review request accepted (202) |
+| Evidence | An evidence reference containing an email address is refused; the OIT URL accepted |
+| Domain approved, link not yet approved | Still refused: the domain grants nothing until its link is approved |
+| After both | UTA's public page lists `mavs.uta.edu`; a fictional student starts (upper-case address accepted), the code arrives by email, verification succeeds |
+| Refused addresses | `gmail.com`, `utexas.edu`, `uta.edu` (staff domain), `mavs.uta.edu.evil.test`, `mavs-uta.edu`, `xmavs.uta.edu`, `sub.mavs.uta.edu` (exact-domain policy), `x@mavs.uta.edu@gmail.com`, quoted local parts |
+| Other university | A UT Dallas member can't use `mavs.uta.edu` |
+| Codes | 5 wrong codes, then locked (429 `too_many_attempts`, even for the right code) until a new code is requested; an expired code and a used code are refused |
+| Rate limit | Starting verifications: 6 accepted, then 429 |
+| Tampering | Sending `verification_state` or `verified_domain` in a membership update is refused (422, unknown fields); nothing changed in the database |
+| What's stored | The domain and a hash of the address, never the address itself; the badge reads "Verified mavs.uta.edu email · Dec 2026" |
+| Revocation | Impact preview, then the member's verification is `suspended` and the badge disappears |
+
 ## 5. Other candidates (not in the pilot)
 
 Other universities are prepared the same way, one domain at a time, only after the owner extends

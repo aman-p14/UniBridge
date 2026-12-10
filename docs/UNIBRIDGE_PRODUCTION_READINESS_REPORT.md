@@ -222,10 +222,14 @@ addresses and example domains.
   be published without staff review (enforced by the database). Sample check against College
   Scorecard: 43 of 50 match, 6 with one differing field, 1 not found. Results and the production
   procedure: `UNIBRIDGE_DIRECTORY_IMPORT.md`.
+- **2026-12-09:** the full workflow (import, review of all 50, validate, publish) rehearsed through
+  the staff service on a production-like database: 4,016 published, all reachable by paging and by
+  searching their own names. The seven sample differences are explained (directory import §3.1).
 - **UTA:** students use `NetID@mavs.uta.edu`, faculty and staff `@uta.edu` (UTA OIT,
   `oit.uta.edu/services/email/`, read 2026-12-07). Not established from official pages we could
   read: when student addresses are created, and what happens to them after graduation. Evidence
-  packet and the exact administrator workflow: `UNIBRIDGE_PILOT_DOMAIN_UTA.md`. Nothing approved.
+  packet and the exact administrator workflow: `UNIBRIDGE_PILOT_DOMAIN_UTA.md`. Nothing approved
+  anywhere real; the whole verification journey was rehearsed locally on 2026-12-09 (§4.1 there).
 
 ## 10. Staging validation checklist
 
@@ -272,3 +276,45 @@ Run on staging with test accounts only:
 | Operations | Partly | Runbooks and local drills done; monitoring and the hosted restore drill not yet |
 | Legal | No | Drafts, factually corrected; professional review pending |
 | Public launch | **No** | Requires hosted staging validation and the items above |
+
+## 13. Product completeness verification (2026-12-09)
+
+Method: a production-like local stack (database bootstrapped as in production and marked
+deployed, each service logged in as its own role, no demo data, rate limits on, developer
+endpoints off, real SMTP to a local capture server), the published HD2023 directory, fictional
+accounts driven through the web origin, and database inspection after each journey. Features not
+re-run there are covered by the end-to-end suite named in the table. "Local" means this stack.
+
+| Feature | Real-world behaviour expected | Implementation (frontend · backend) | Real data needed | Verified locally | External dependency | Remaining issue | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Directory browse, search, filters | Find any U.S. degree-granting institution | `components/universities/university-directory.tsx` · `services/universities.py` | IPEDS HD | 4,016 published; paging reaches all; each found by its own name (3,974 first, 42 on page 1); state/level/control filters equal DB counts | None | Fixed: exact alias ("MIT") was 14th. Tuning: "university of texas" ordering | COMPLETE AND VERIFIED |
+| Directory import, review, publish (staff) | Official data, reviewed before anyone sees it | `app/(app)/admin/directory` · `services/ipeds.py`, `directory_review.py` | IPEDS HD | Real HD2023 via passkey staff API: refused before review, 50 decisions, 4,016 published | NCES download | Run on staging and production | COMPLETE AND VERIFIED |
+| University page: name, place, website, type, overview | Facts about the right institution | `university-detail.tsx` · `build_university_detail` | IPEDS HD | 14 institutions checked field by field; overview built only from official fields | None | IPEDS "4-year" includes colleges with one bachelor's | COMPLETE AND VERIFIED |
+| Majors offered per university | The institution's real programs | `university-detail.tsx` · `university_majors` | Per-institution programs | Empty for all 4,016; page says "No majors listed yet" | IPEDS Completions (official, not imported) | Importer + CIP crosswalk: owner decision | IMPLEMENTED — REAL DATA REQUIRED |
+| Courses per university | Real courses at that university | `UniversityCourses`, `CoursePicker` · `catalog.py` | Member-submitted, moderated | 0 courses; "No courses listed yet"; submission and approval in `journey-c-enrolled` | None (no national source) | Empty until members add them | IMPLEMENTED — REAL DATA REQUIRED |
+| Majors (self-reported) | A member's own field of study | `MajorPicker` · `/majors` | 29 neutral names | Shared list, never shown as a university's offering | None | Not university-specific by design | COMPLETE AND VERIFIED |
+| Registration and email confirmation | Account activated only by the emailed link | `app/(auth)` · `services/auth.py` | None | Real SMTP; resend; wrong, used and replayed tokens refused; duplicate sign-up looks identical | Postmark (or SMTP) account | Real external delivery not yet done | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED |
+| Password reset | Emailed one-time link | `reset-password` · `services/auth.py` | None | Known and unknown address both 202; reset works; replay refused; old password stops | Postmark | As above | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED |
+| Email delivery | Delivered or retried, never faked | — · `email_outbox`, `workers/email_worker.py`, `email_transport.py` | None | SMTP down: pending with `temporary:connection`, retried, sent after recovery; staging/production refuse console/none backends | Postmark, DNS (SPF/DKIM/DMARC) | Bounce webhook untested with the provider | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED |
+| School email verification | Mailbox control at an approved domain | `verify-university`, `affiliations-settings.tsx` · `services/verification.py`, `trust.py` | Approved domains | UTA end to end (pilot doc §4.1): lookalikes refused, codes expire, lock, can't be reused; rate limit; badge; revocation suspends | Email provider; approved domains | 0 approved domains anywhere real | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED |
+| Domain review and approval (staff) | Evidence-based approval, revocable | `admin/domains` · `services/domains.py` | Evidence per domain | Candidate, evidence (address-containing evidence refused), approve with step-up, link approval, revoke with impact preview | None | One review per institution domain | COMPLETE AND VERIFIED |
+| Onboarding | Goals, universities, academics, privacy | `onboarding-wizard.tsx` · `services/onboarding.py` | Directory | On real UTA/UT Dallas records | None | — | COMPLETE AND VERIFIED |
+| Profiles and privacy settings | Members control visibility | `profile`, `settings/privacy` · `profiles.py` | None | Hiding from search took effect at once; pages load on desktop and phone | None | Affiliations public by default only for a primary enrolled/alumni membership (by design) | COMPLETE AND VERIFIED |
+| Student search and recommendations | Find people by university, course, interests | `students-view.tsx` · `services/discovery.py` | Members | Results honour public affiliations and discoverability | None | — | COMPLETE AND VERIFIED |
+| Connections | Request, accept, decline | `connections-view.tsx` · `services/connections.py` | Members | Request → notification → accept; messaging refused before connecting | None | — | COMPLETE AND VERIFIED |
+| Direct messaging | Private messages between connections | `messages` · `services/messaging.py` | Members | Sent, unread count, shown to the recipient; persisted | None | — | COMPLETE AND VERIFIED |
+| Questions and answers, votes, accepted answers | Prospective students ask, students answer | `questions` · `services/questions.py` | Members | Ask, answer, vote (self-vote refused), accept (only the asker) | None | — | COMPLETE AND VERIFIED |
+| Saved content | Save universities, questions, profiles | `saved` · `saved.py`, `profiles.py` | None | Saved university and question persisted; saved profiles in `account`/`journey-c` | None | — | COMPLETE AND VERIFIED |
+| Notifications | In-app; optional email | `notifications` · `services/notifications.py` | None | Connection request notification delivered and persisted | Email part: Postmark | — | COMPLETE AND VERIFIED |
+| Blocking and reporting | Stop contact; reach moderators | `settings/blocked` · `services/safety.py` | None | Blocked member can't find or request; report reached staff | None | — | COMPLETE AND VERIFIED |
+| Staff moderation | Review reports, act, audit | `admin/reports`, `admin/users` · `services/moderation.py` | None | Report decided ("warn"); moderation actions and audit entries persisted | None | — | COMPLETE AND VERIFIED |
+| Staff sign-in and roles | Passkey-only, step-up for risky actions | `staff/enroll`, `admin` · `services/staff_auth.py` | None | Enrolment link, passkey sign-in, step-up | Domain for the passkey RP ID | Set `STAFF_RP_ID` per environment | COMPLETE AND VERIFIED |
+| Account deletion | Account gone, sign-in impossible | `settings/account` · `services/account_deletion.py` | None | Row removed, blocks cleared, sign-in 401, `user.deleted` audited | None | — | COMPLETE AND VERIFIED |
+| Data retention purge | Old evidence and deleted text purged | — · `services/retention.py` | None | Dry run only (tests) | None | Owner/privacy decision to enable | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED |
+| Verification switch, alumni lifecycle | Pause all verification; alumni expiry | `admin` · `verification_controls.py`, `trust.py` | None | End-to-end suite (`verification-switch`, `alumni-lifecycle`) | None | — | COMPLETE AND VERIFIED |
+| Staging access gate, robots, sitemap | Staging private; production indexable | `proxy.ts`, `robots.ts` | None | Previous gate (§5) | Render | Confirm on hosted staging | COMPLETE AND VERIFIED |
+
+No mock APIs, hard-coded responses, fabricated university data or simulated email/verification
+were found on production paths. The console and "none" email backends exist for development and
+tests; staging and production refuse to start with them. Demo seeding is refused on deployed
+databases, and `check_production_data` blocks readiness if demo rows exist.

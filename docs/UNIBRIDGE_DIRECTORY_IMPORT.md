@@ -38,7 +38,7 @@ shown:
 
 | Data | Status | Where it could come from |
 | --- | --- | --- |
-| Majors / programs offered per institution | Not imported; none published | IPEDS Completions (CIP codes) is a separate dataset, not in scope; or the institution's own catalog |
+| Majors / programs offered per institution | Not imported; none published. University pages say "No majors listed yet" | IPEDS Completions (CIP codes, §3.3), pending a decision; or the institution's own catalog |
 | Courses | Not imported; none published | The institution's own course catalog only |
 | School email domains | **Candidates only** (from the website host); never approved by an import | Staff review with institution-authored evidence (§5) |
 | Logos, photos, rankings, costs, admission rates | Not shown | Out of scope (logos aren't used at all) |
@@ -63,10 +63,76 @@ fictional administrator as the recorded actor:
 | Sample check | The 50 sampled institutions against **College Scorecard** (U.S. Department of Education API): **43 match**, 6 with one differing field (1 alias, 1 type, 2 websites, 1 operating status, 1 location; no name differs), 1 not found in Scorecard. Expected between two snapshots; each needs a reviewer decision. The College Navigator source stalled (its server didn't answer automated requests), so use Scorecard (`--source scorecard`, an api.data.gov key) |
 | Example | The University of Texas at Arlington: UNITID 228769, Arlington, TX, `https://www.uta.edu`, four-year public, draft |
 
-Search-quality observations (product tuning, not defects; not changed during the freeze):
-"MIT" doesn't rank the Massachusetts Institute of Technology first (aliases aren't weighted);
-"university of texas" ranks other Texas institutions above UT campuses; "texas a&m" ranks
-satellite campuses above the main campus.
+Search-quality observations: "university of texas" ranks other Texas institutions above UT
+campuses; "texas a&m" ranks satellite campuses above the main campus (product tuning, not changed
+during the freeze). Fixed on 2026-12-09: an exact official alias ("MIT", "FSC") now ranks its
+institution first (it was 14th, on page 2); an exact name still ranks above another institution's
+identical alias.
+
+### 3.1 Full publication rehearsal (2026-12-09)
+
+A fresh disposable PostgreSQL 18 database, bootstrapped like production (`roles.sql`,
+`database.sql`, migrations as `unibridge_migrator`, marked **deployed**, `seed --taxonomy-only`,
+each service logged in as its own role) with the public API, staff API, email worker (real SMTP to
+a local capture server) and web tier. Two fictional administrators, registered and confirmed by
+email, enrolled with passkeys, did every step through the staff service via the web origin:
+
+| Step | Result |
+| --- | --- |
+| Release check | NCES listing re-read 2026-12-09: 2023-24 **Final** (March 2026), 2024-25 **Provisional** (March 2026). HD2023 is still the newest final release; the 2026-12-09 download matched the SHA-256 in §1 |
+| Dry run, apply | 4,016 drafts, 280 groups, 3,576 domain candidates, 0 domains approved, 0 published |
+| Validate before review | Refused (409 `review_incomplete`, 50 undecided) |
+| Sample check | 43 match, 5 discrepancies, 2 not in College Scorecard. Every one explained (below); 50 of 50 decided "accept" with the explanation as the note |
+| Validate, preview, publish | 4,016 validated; preview: 4,016 would publish, 0 blocked, 0 held; **4,016 published** |
+| Public reach | Signed out, through the web origin: total 4,016; paging (100 per page) reaches 4,016 distinct institutions; the directory page reads "4016 universities", 12 per page |
+| Searchability | Each of the 4,016 searched by its own name: all found; 3,974 ranked first, the other 42 on the first page (shared or near-identical names) |
+| Filters | `state=TX` and `state=Texas` both 244 (equal to the database count); level and control combine correctly |
+
+The seven sample-check differences, checked against the official HD2024 file (provisional,
+`HD2024.zip` SHA-256 `b03acd261382fc92fe793aecac084820eec7a0e543dc9541c271b55d712331d3`), which
+College Scorecard already reflects:
+
+| UNITID | Institution | Difference | Explanation |
+| --- | --- | --- | --- |
+| 141802 | Kauai Community College | alias KCC vs KauCC | HD2024 alias; nothing else differs |
+| 141990 | Windward Community College | alias WCC vs WinCC | HD2024 alias |
+| 210304 | Warner Pacific University | Scorecard alias "Warner Pacific College ADP" | Alias only |
+| 498076 | Galen Health Institutes-Sarasota | Scorecard alias "Galen College of Nursing" | HD2024 alias |
+| 420398 | Northwest Vista College | HD2023 2-year; Scorecard 4-year | HD2024 reports bachelor's degrees (ICLEVEL 1, HLOFFER 5): a real change after HD2023. Correct for HD2023; the next final release updates it |
+| 439394 | East West College of Natural Medicine | not in Scorecard | Graduate-only (INSTCAT 1, UGOFFER 2): outside Scorecard's undergraduate scope. Open in HD2023 and HD2024 |
+| 486433 | Presidio Graduate School | not in Scorecard | Graduate-only, as above. Open in HD2023 and HD2024 |
+
+The rehearsal of 2026-12-07 reported a different mix (6 discrepancies, 1 unavailable): Scorecard
+changes between reads, so the decisions must be made from the report of the run being reviewed.
+
+### 3.2 Coverage: what the 4,016 are
+
+All open, degree-granting, Title IV institutions in IPEDS HD2023 in the 50 states, DC, Puerto
+Rico (80), Guam (3), the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (1
+each), 56 jurisdictions in all. 1,611 public, 1,702 private non-profit, 703 for-profit; 2,762
+four-year, 1,254 two-year. Graduate-only institutions are included.
+
+Not included, by design: 1,948 non-degree-granting institutions (certificate-only schools), 95
+closed, combined or inactive, 71 administrative units, 29 child campuses that IPEDS reports with
+their main campus (they appear as part of the parent), 4 in the freely associated states. Branch
+campuses that report separately (e.g. Galen Health Institutes-Sarasota) are separate entries; a
+multi-campus district that reports once (e.g. Tarrant County College District) is one entry.
+
+So the 4,016 are **the whole intended scope** as defined (degree-granting U.S. institutions in
+HD2023), not a sample. Caveats: it is a 2023-24 snapshot (closures, openings and level changes
+since then arrive with the next final release); "4-year" follows IPEDS (an institution offering
+any bachelor's degree, so Santa Monica College and Navarro College show as 4-year).
+
+### 3.3 Majors and programs: an official source exists, not imported
+
+The IPEDS Completions file (`C2023_A.zip`, SHA-256
+`7319183cc51750c2ec39f2f419a54b16e26a81b464d5e407e1adf880e4fa3758`) lists, per institution, every
+CIP program and award level with at least one completion in 2022-23. For example, UTA: 185
+program/award-level combinations, 64 bachelor's programs; UT Austin 108 bachelor's; Morehouse 27;
+Tarrant County College 0 bachelor's, 121 combinations in total. Using it would need an importer and a
+reviewed crosswalk from CIP codes to UniBridge's 29 shared majors, which is new development and
+is awaiting an owner decision. It wouldn't list new programs that have no graduates yet. No national
+source lists courses.
 
 ## 4. Production procedure
 
