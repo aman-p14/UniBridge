@@ -128,6 +128,11 @@ Follow `UNIBRIDGE_DIRECTORY_IMPORT.md` §4: download HD2023 from NCES, check the
 Admin → Directory → Imports, review the dry run, apply, run the sample check, record a decision for
 each of the 50 sampled institutions, validate, publish.
 
+Then the official programs (§3.3 and §4.1 of the same document): download `C2023_A.zip` from NCES,
+check the SHA-256, upload in Admin → Directory → Programs, apply, review the 30 sampled
+institutions against College Navigator or their catalogs, publish. University pages then show
+their programs, and the major filter works.
+
 ## Step 9. Approve the pilot school domain (30 minutes)
 
 Why: school-email verification only works at approved domains. Follow

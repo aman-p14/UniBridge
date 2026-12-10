@@ -38,8 +38,8 @@ shown:
 
 | Data | Status | Where it could come from |
 | --- | --- | --- |
-| Majors / programs offered per institution | Not imported; none published. University pages say "No majors listed yet" | IPEDS Completions (CIP codes, §3.3), pending a decision; or the institution's own catalog |
-| Courses | Not imported; none published | The institution's own course catalog only |
+| Programs per institution | Imported from IPEDS Completions (§3.3), reviewed before publication | Awards reported for one year, not current availability |
+| Courses | Not imported; none published | Members add courses; moderators approve them (Admin → Courses) |
 | School email domains | **Candidates only** (from the website host); never approved by an import | Staff review with institution-authored evidence (§5) |
 | Logos, photos, rankings, costs, admission rates | Not shown | Out of scope (logos aren't used at all) |
 
@@ -123,18 +123,77 @@ HD2023), not a sample. Caveats: it is a 2023-24 snapshot (closures, openings and
 since then arrive with the next final release); "4-year" follows IPEDS (an institution offering
 any bachelor's degree, so Santa Monica College and Navarro College show as 4-year).
 
-### 3.3 Majors and programs: an official source exists, not imported
+### 3.3 Academic programs (IPEDS Completions), imported 2026-12-09
 
-The IPEDS Completions file (`C2023_A.zip`, SHA-256
-`7319183cc51750c2ec39f2f419a54b16e26a81b464d5e407e1adf880e4fa3758`) lists, per institution, every
-CIP program and award level with at least one completion in 2022-23. For example, UTA: 185
-program/award-level combinations, 64 bachelor's programs; UT Austin 108 bachelor's; Morehouse 27;
-Tarrant County College 0 bachelor's, 121 combinations in total. Using it would need an importer and a
-reviewed crosswalk from CIP codes to UniBridge's 29 shared majors, which is new development and
-is awaiting an owner decision. It wouldn't list new programs that have no graduates yet. No national
-source lists courses.
+**Source.** IPEDS Completions `C2023_A` (awards conferred July 2022 to June 2023), part of the
+2023-24 collection that NCES lists as **Final** (2024-25 is Provisional). Archive
+`https://nces.ed.gov/ipeds/complete-data-files/C2023_A.zip`, SHA-256
+`7319183cc51750c2ec39f2f419a54b16e26a81b464d5e407e1adf880e4fa3758`. It holds `c2023_a.csv` and
+NCES's revised `c2023_a_rv.csv` (168 more rows, 681 changed counts at 58 institutions); the
+importer uses the revised file when present. Program names come from NCES's CIP 2020 list
+(`CIPCode2020.csv`, SHA-256 `6cf0882c…6b2657`, bundled as `backend/app/data/cip2020_titles.csv`).
 
-## 4. Production procedure
+**What a record means.** One row per institution (UNITID), 6-digit CIP 2020 program and award
+level (IPEDS AWLEVEL), with first- and second-major award counts. A row means the institution
+**reported** awards in that program and level for that year; 62,252 rows report zero awards
+(institution-reported zeros, flag `R`, never imputed). It is **not** evidence that the program
+admits students today, and programs too new to have graduates are missing. The university page
+says so, shows the award year and source, and uses CIP titles (not the institution's wording).
+
+**Mapping to UniBridge.**
+
+| UniBridge | From the data |
+| --- | --- |
+| `university_programs` (new, migration 0021) | Every program row, with CIP code, CIP title, award level, award counts, release, award year and import run |
+| Undergraduate / graduate | Award levels 20, 21, 2, 3, 4, 5 are undergraduate (certificates, associate's, bachelor's); 6, 7, 8, 17, 18, 19 graduate |
+| `university_majors` (existing; `data_source = official`) | Rebuilt at publication from published associate's and bachelor's programs through a reviewed CIP→major crosswalk (`app/services/program_majors.py`): 28 of the 29 majors are mapped by exact codes or 4-digit series; "Arts and Technology" has no unambiguous CIP equivalent and isn't mapped. UT Austin and UT Dallas report Computer Science under 11.0101, which is why that code maps to Computer Science |
+| Members' own majors (onboarding, profiles) | Unchanged: self-reported from the neutral list; never restricted to the institution's programs |
+
+**Workflow** (same shape and safeguards as the directory; staff tools → Directory → Programs):
+dry run (report only) → apply (background job, drafts) → review of a 30-institution stratified
+sample (accept/hold, recorded in `directory_review_decisions`) → publish (fresh passkey step-up;
+the publication preview's token must match) → withdraw if needed. The database refuses
+publication without a decision for every sampled institution, publication of a held
+institution's programs, edits to a reviewed row's official values, and any write outside an
+administrator's staff session (`unibridge_program_guard`, `unibridge_program_publication_check`).
+A newer release withdraws the same institutions' older rows; it never overwrites them. The same
+release can't be applied twice; rollback deletes drafts only.
+
+**Production-like rehearsal (2026-12-09).** Fresh PostgreSQL 18 database bootstrapped as in
+production (deployed, separate role logins, taxonomy only), HD2023 published first, then the
+official `C2023_A.zip` through the staff API via the web origin, by fictional administrators
+with passkeys:
+
+| Measure | Result |
+| --- | --- |
+| Rows read / total rows skipped / invalid | 303,460 / 20,582 (2-digit CIP totals) / **0** |
+| Institutions in the file | 5,960: 4,001 matched to the directory, 1,959 not in it (outside the directory's scope: non-degree-granting, closed, administrative units, etc.) |
+| Directory institutions with programs | **4,001 of 4,016**; 15 without (UConn's four regional campuses and Oregon State–Cascades report under their main campus; others reported no 2022-23 completions, e.g. The King's College and Chatfield College, which may have closed since) |
+| Program records | **253,153**: 178,533 undergraduate, 74,620 graduate; 1,583 distinct CIP codes. Bachelor's 81,443 · associate's 45,418 · undergraduate certificates 51,672 · master's 42,371 · doctoral 14,797 · graduate certificates 17,452 |
+| Duplicates | 0 (the unique key institution + CIP + level + release; duplicate file rows would be counted invalid) |
+| Timing | Dry run 1.8 s; apply 13.7 s; publication 8.2 s; staff API memory 224 MiB after the import |
+| Idempotency | Second dry run: 0 new, 0 changed, 253,153 unchanged. Second apply: refused (`import_already_applied`) |
+| Review | 29 of 30 sampled institutions cross-checked against College Scorecard fields of study (4-digit CIP × credential): **every** program with awards that we show is listed there (Scorecard lists more because it pools years). Frontier Community College isn't in Scorecard (it reports under its district's OPEID): **held**, its 50 rows stay unpublished |
+| Publication | 253,103 published at 4,000 institutions; 27,561 official major links |
+| Discovery | UTA page: 185 programs for 2022-23 with level filter and search; major filter: Computer Science 1,663 institutions (77 Texas four-year, including UTA, UT Dallas, UT Austin, Texas A&M); Nursing 2,114; Business Administration 2,535 |
+
+**Spot checks against the institutions' own pages (2026-12-09).** Computer Science bachelor's:
+UT Dallas (catalog.utdallas.edu), Texas A&M (catalog.tamu.edu), MIT (catalog.mit.edu, 6-3),
+Stanford (bulletin.stanford.edu), Harvard (seas.harvard.edu), UTA (CSE department page): present
+in both. Registered Nursing associate's: Tarrant County College and Dallas College program pages:
+present in both. UT Austin's and Santa Monica College's catalog URLs tried were not found; not
+verified. Representative counts: UTA 185 (64 bachelor's), UT Dallas 172, UT Austin 386, Texas A&M
+493, MIT 122, Harvard 470 (197 with zero awards, including Extension School programs), Stanford
+241, Tarrant County College 134, Santa Monica College 133 (1 bachelor's), Navarro College 74
+(IPEDS lists it as 4-year, but it reported no bachelor's awards in 2022-23).
+
+**Limitations to keep in mind.** One award year per release; programs without graduates are
+absent; CIP titles are federal classifications, not program names; a CIP code can cover several
+of an institution's programs (and the reverse); certificates include short workforce programs;
+completions say nothing about admission, capacity or online availability. No national source
+lists courses: courses come from members and are approved by moderators (`course_review`).
+
+## 4. Production procedure (directory; programs follow with §4.1)
 
 Deployed databases refuse the development staff sessions the command-line importer uses, so in
 staging and production every writing step happens in the staff tools, signed in with a passkey.
@@ -159,6 +218,19 @@ staging and production every writing step happens in the staff tools, signed in 
 
 Repeat for each new final release; the import is idempotent and records closures, mergers and
 renames.
+
+### 4.1 Programs, after the directory is published
+
+1. On the NCES pages, check the newest **final** Completions release (`C<year>_A`, same
+   collection year as the directory). Download the ZIP twice independently; compare SHA-256.
+2. Back up (operations runbook §3).
+3. Admin → Directory → Programs: upload `C<year>_A.zip` with the release name (`C2023_A`). Read
+   the report (invalid rows, unmatched institutions, institutions without programs). Apply.
+4. Review: for each sampled institution compare its program list with College Navigator
+   ("Programs/Majors") or the institution's catalog; accept, or hold with a note.
+5. Publish (passkey). Spot-check a few university pages and the major filter.
+6. Next year: import the next final release the same way; it withdraws the older rows of the
+   institutions it covers. To undo a publication, Withdraw (rows are kept).
 
 ## 5. School email domains after the import
 

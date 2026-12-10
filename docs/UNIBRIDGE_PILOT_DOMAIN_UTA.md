@@ -89,7 +89,46 @@ still names `NetID@mavs.uta.edu` for students.
 | What's stored | The domain and a hash of the address, never the address itself; the badge reads "Verified mavs.uta.edu email · Dec 2026" |
 | Revocation | Impact preview, then the member's verification is `suspended` and the badge disappears |
 
-## 5. Other candidates (not in the pilot)
+## 5. Evidence prepared for 20 institutions (2026-12-09; nothing approved)
 
-Other universities are prepared the same way, one domain at a time, only after the owner extends
-the pilot. The import has already listed 3,576 candidate hosts; none is approved.
+Each row is what the institution's **own** pages say, read on 2026-12-09. A row is a candidate for
+staff review in Admin → Email domains, never an approval: approving needs the administrator
+workflow of §4, the evidence entered as "Student IT documentation", and a passkey. A website
+address, a guessed pattern, `.edu`, a third-party list or MX records are never evidence.
+
+"Shared" means faculty and staff (and sometimes alumni) use the same domain: a verification there
+proves only that the member controls a mailbox at the institution, which the badge says, and
+never that they are a student. No row establishes current enrollment.
+
+| Institution (UNITID) | Student domain(s) | Evidence (official page) | What it establishes | Shared? / after graduation | Proposed status |
+| --- | --- | --- | --- | --- | --- |
+| The University of Texas at Arlington (228769) | `mavs.uta.edu` | oit.uta.edu/services/email/ | "NetID@mavs.uta.edu (student account)"; staff use `uta.edu` | Student-only; post-graduation not stated | **Pilot: ready for review** (§4) |
+| The University of Texas at Dallas (228787) | `utdallas.edu` | oit.utdallas.edu (NetID; "Change your UTD email address") | Every account has netid@ and a personalized address at `utdallas.edu` | Shared with faculty/staff | Ready for review (shared) |
+| The University of Texas at Austin (228778) | `my.utexas.edu` | tech.utexas.edu/initiatives/official-student-email | Official student address EID@my.utexas.edu (Microsoft 365) | Student-only; `eid.utexas.edu` forwards and isn't a mailbox | Ready for review |
+| Texas A&M University–College Station (228723) | `tamu.edu` (mailbox `email.tamu.edu`) | service.tamu.edu KB 680 / 366 | Students: NetID@tamu.edu, delivered to NetID@email.tamu.edu | Shared with faculty/staff | Ready for review (shared) |
+| University of Houston (225511) | `cougarnet.uh.edu` | uh.edu/infotech/services/accounts/email/student-email/ | Students' mailbox @cougarnet.uh.edu, created within 48 h of admission; `uh.edu` alias forwards | Created at admission (admitted ≠ enrolled) | Ready for review |
+| The University of Texas at San Antonio (229027) | `my.utsa.edu` | onestop.utsa.edu/registration/student-records/utsaemail/ | Official student address @my.utsa.edu | Student-only; post-graduation not stated | Ready for review |
+| University of North Texas (227216) | `my.unt.edu` | it.unt.edu/helpdesk/eagleconnect.html | EagleConnect FirstLast@my.unt.edu | Alumni keep it **18 months** after graduation | Ready for review |
+| Texas Tech University (229115) | `ttu.edu` | askit.ttu.edu KB0024604; ttu.edu/it4researchers/email.php | TechMail @ttu.edu via eRaider | Shared with faculty/staff (and TTUHSC aliases) | Ready for review (shared) |
+| Texas State University (228459) | `txstate.edu` | itac.txstate.edu/support/netid/faqs.html | BobcatMail NetID@txstate.edu | Shared with faculty/staff | Ready for review (shared) |
+| Rice University (227757) | `rice.edu` | kb.rice.edu/65783, kb.rice.edu/64781 | NetID@rice.edu for every user | Shared; student accounts active **1 year** after graduation | Ready for review (shared) |
+| Baylor University (223232) | `baylor.edu` | its.web.baylor.edu/bearid | Bear ID forms the address @baylor.edu | Shared; one term after graduation (page several years old) | Needs a current page |
+| Southern Methodist University (228246) | `smu.edu`, `mail.smu.edu` | smu.edu/oit/services/email/student-config; blog.smu.edu (2026-01) | Students: user@smu.edu; @mail.smu.edu interchangeable | Shared; **students keep the account after graduation** | Ready for review (shared, both domains) |
+| The University of Texas at El Paso (228796) | `miners.utep.edu` | utep.edu/technologysupport/ServiceCatalog/ACCT_Email_Student.html | Students get an @miners.utep.edu Office 365 account | Student-only | Ready for review |
+| The University of Texas Rio Grande Valley (227368) | `utrgv.edu` | only a form showing "jane.doe@utrgv.edu" | Not established for students specifically | Unknown | **Leave unverified**: no IT page found |
+| Dallas College (224615) | `student.dallascollege.edu`, `student.dcccd.edu` | ecampus.dallascollege.edu/ecampus-help.html; Workday login page | Official pages disagree on the current domain | Dual-credit students: `hs.dallascollege.edu` | **Needs institutional confirmation** |
+| Tarrant County College District (228547) | `my.tccd.edu` | tccd.edu/services/support-services/tech-support/password-reset/ | Students sign in with firstname.lastname@my.tccd.edu | Student-only (page about two years old) | Ready for review |
+| Houston Community College (225423) | `student.hccs.edu` | hccs.edu/current-students/technology-support/student-emaileagle-id/ | W-number@student.hccs.edu, created after registering for a class | Available **1 year** from enrollment | Ready for review |
+| Massachusetts Institute of Technology (166683) | `mit.edu` | ist.mit.edu/start/kerberos | Kerberos username@mit.edu for every member | Shared with faculty/staff | Ready for review (shared) |
+| Stanford University (243744) | `stanford.edu` | uit.stanford.edu/service/accounts/sunetids; admit.stanford.edu | SUNetID@stanford.edu | Shared; **120-day** grace after graduation | Ready for review (shared) |
+| Harvard University (166027) | `college.harvard.edu` | fas.harvard.edu IT FAQ (old page); dso.college.harvard.edu | Harvard College students use @college.harvard.edu; graduate schools use other domains | College only (old source) | Needs a current page; graduate domains separate |
+
+Summary: 16 ready for staff review (8 of them on domains shared with faculty/staff), 3 need a
+current or consistent institutional page (Baylor, Dallas College, Harvard), 1 left unverified
+(UTRGV). None is approved; the import's 3,576 website hosts remain unreviewed candidates.
+
+**Onboarding further institutions.** Members at an institution without an approved domain can
+still use everything that doesn't depend on verification (browse, ask, answer, connect within
+the usual rules) and can press "Ask UniBridge to review this domain"; requests collect in Admin →
+Email domains → Requests and are worked in order of demand. Each approval needs one official
+institutional page and a staff review; no national dataset of student email domains exists.
