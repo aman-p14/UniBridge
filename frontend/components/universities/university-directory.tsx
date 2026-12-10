@@ -13,7 +13,7 @@ import { isServerSideOutage, SERVER_UNREACHABLE_MESSAGE } from "@/lib/api/errors
 import { UniversityCard } from "@/components/universities/university-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -130,7 +130,7 @@ export function UniversityFilters() {
         </Select>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${prefix}university-major`}>Offers major</FieldLabel>
+        <FieldLabel htmlFor={`${prefix}university-major`}>Major</FieldLabel>
         <MajorPicker
           id={`${prefix}university-major`}
           value={selectedMajor}
@@ -140,6 +140,9 @@ export function UniversityFilters() {
             update({ major_id: value?.id ?? null });
           }}
         />
+        <FieldDescription>
+          Associate&apos;s or bachelor&apos;s degrees reported in official data. Check current availability with the university.
+        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${prefix}university-sort`}>Sort by</FieldLabel>

@@ -446,7 +446,15 @@ def test_migration_0011_installs_exactly_the_model_rules() -> None:
     # 0020 replaced it again (review-enforced validation), restoring 0018's on downgrade.
     m20 = _migration("m20", "20261205_0020_review_enforced_validation.py")
     assert m20.OLD_UNIVERSITY_GUARD_FUNCTION == m18.UNIVERSITY_GUARD_FUNCTION
-    assert m20.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
+    # 0021 replaced it again (holds read directory runs only, so a program review never masks
+    # one), restoring 0020's on downgrade, and installed the academic program guards.
+    m21 = _migration("m21", "20261209_0021_academic_programs.py")
+    assert m21.OLD_UNIVERSITY_GUARD_FUNCTION == m20.UNIVERSITY_GUARD_FUNCTION
+    assert m21.UNIVERSITY_GUARD_FUNCTION == staff_models.UNIVERSITY_GUARD_FUNCTION
+    assert (m21.PROGRAM_GUARD_FUNCTION, m21.PROGRAM_PUBLICATION_CHECK_FUNCTION) == (
+        staff_models.PROGRAM_FUNCTIONS
+    )
+    assert m21.PROGRAM_TRIGGERS == staff_models.PROGRAM_TRIGGERS
     assert m17.OLD_MEMBERSHIP_TRUST_FUNCTION in m15.FUNCTIONS
     assert m17.MEMBERSHIP_TRUST_FUNCTION == staff_models.MEMBERSHIP_TRUST_FUNCTION
     assert m17.OLD_MEMBERSHIP_TRUST_TRIGGER in m15.TRIGGERS

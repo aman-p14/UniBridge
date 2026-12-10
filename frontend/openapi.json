@@ -1710,6 +1710,60 @@
         }
       }
     },
+    "/api/v1/universities/{university_id}/programs": {
+      "get": {
+        "tags": [
+          "universities"
+        ],
+        "summary": "Official programs the university reported to IPEDS",
+        "description": "Published programs from IPEDS Completions: awards reported for one award year, by CIP\n2020 program and award level. Not a statement that a program admits students now.",
+        "operationId": "list_university_programs_api_v1_universities__university_id__programs_get",
+        "parameters": [
+          {
+            "name": "university_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "University Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniversityProgramsOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/universities/{university_id}/save": {
       "post": {
         "tags": [
@@ -10560,6 +10614,45 @@
         ],
         "title": "ProfileVisibility"
       },
+      "ProgramOut": {
+        "properties": {
+          "cip_code": {
+            "type": "string",
+            "title": "Cip Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "award_level": {
+            "type": "integer",
+            "title": "Award Level"
+          },
+          "award": {
+            "type": "string",
+            "title": "Award"
+          },
+          "undergraduate": {
+            "type": "boolean",
+            "title": "Undergraduate"
+          },
+          "completions": {
+            "type": "integer",
+            "title": "Completions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cip_code",
+          "title",
+          "award_level",
+          "award",
+          "undergraduate",
+          "completions"
+        ],
+        "title": "ProgramOut",
+        "description": "One program the institution reported to IPEDS Completions for the award year."
+      },
       "ProjectIn": {
         "properties": {
           "name": {
@@ -12200,6 +12293,57 @@
           "counts"
         ],
         "title": "UniversityDetail"
+      },
+      "UniversityProgramsOut": {
+        "properties": {
+          "source_release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Release"
+          },
+          "award_year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Award Year"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "IPEDS Completions, National Center for Education Statistics"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_release",
+          "award_year",
+          "total",
+          "items"
+        ],
+        "title": "UniversityProgramsOut",
+        "description": "Official programs, with their source. A program here had awards reported for\n``award_year``; that isn't a statement that it admits students now."
       },
       "UniversityRef": {
         "properties": {

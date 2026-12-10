@@ -173,3 +173,52 @@ class DirectoryInstitutionOut(APIModel):
 
 class ReasonBody(APIModel):
     reason: Reason
+
+
+# --- Academic programs (IPEDS Completions) -----------------------------------------------------
+
+
+class ProgramRunDetail(ImportRunOut):
+    """A program import run, its report, and where its rows stand now."""
+
+    report: dict[str, Any]
+    drafts: int = 0
+    published: int = 0
+    withdrawn: int = 0
+
+
+class ProgramSampleOut(APIModel):
+    """One sampled institution's program list as the release reports it, and the decision."""
+
+    unitid: int
+    name: str | None
+    picked_as: str | None
+    programs: int
+    undergraduate: int
+    university_id: uuid.UUID | None = None
+    decision: str | None = None
+    note: str | None = None
+    reviewer_id: uuid.UUID | None = None
+    decided_at: datetime | None = None
+
+
+class ProgramReviewOut(APIModel):
+    total: int
+    decided: int
+    accepted: int
+    held: int
+    complete: bool
+    items: list[ProgramSampleOut]
+
+
+class ProgramPreviewOut(APIModel):
+    would_publish: int
+    institutions: int
+    held_institutions: int
+    review_complete: bool
+    missing: list[int]
+    preview_token: str
+
+
+class ProgramCountsOut(APIModel):
+    counts: dict[str, int]

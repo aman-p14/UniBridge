@@ -19,6 +19,7 @@ export const qk = {
     list: (params: object) => ["universities", "list", params] as const,
     detail: (slug: string) => ["universities", "detail", slug] as const,
     courses: (id: string, params: object) => ["universities", id, "courses", params] as const,
+    programs: (id: string) => ["universities", id, "programs"] as const,
     students: (id: string, params: object) => ["universities", id, "students", params] as const,
     experiences: (id: string, params: object) =>
       ["universities", id, "experiences", params] as const,
@@ -96,6 +97,11 @@ export const qk = {
     directoryPreview: (id: string) => ["admin", "directory", "preview", id] as const,
     directoryReview: (id: string) => ["admin", "directory", "review", id] as const,
     directoryJob: (id: string) => ["admin", "directory", "job", id] as const,
+    pendingCourses: (params: object) => ["admin", "courses", "pending", params] as const,
+    programImports: (params: object) => ["admin", "directory", "program-imports", params] as const,
+    programImport: (id: string) => ["admin", "directory", "program-import", id] as const,
+    programReview: (id: string) => ["admin", "directory", "program-review", id] as const,
+    programPreview: (id: string) => ["admin", "directory", "program-preview", id] as const,
     directoryInstitutions: (params: object) => ["admin", "directory", "institutions", params] as const,
   },
 } as const;

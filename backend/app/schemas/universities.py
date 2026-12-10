@@ -141,3 +141,25 @@ class UniversitySuggestionCreate(APIModel):
     state: OptionalPlace = None
     country: CountryCode
     website_url: OptionalWebsite = None
+
+
+class ProgramOut(APIModel):
+    """One program the institution reported to IPEDS Completions for the award year."""
+
+    cip_code: str
+    title: str
+    award_level: int
+    award: str
+    undergraduate: bool
+    completions: int  # awards to first majors in the award year (0: reported, none awarded)
+
+
+class UniversityProgramsOut(APIModel):
+    """Official programs, with their source. A program here had awards reported for
+    ``award_year``; that isn't a statement that it admits students now."""
+
+    source_release: str | None
+    award_year: str | None
+    source: str = "IPEDS Completions, National Center for Education Statistics"
+    total: int
+    items: list[ProgramOut]

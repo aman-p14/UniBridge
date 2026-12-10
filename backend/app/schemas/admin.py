@@ -213,3 +213,20 @@ class AuditLogOut(APIModel):
     details: dict[str, Any] = Field(default_factory=dict)
     request_id: str | None = None
     created_at: datetime
+
+
+class PendingCourseOut(APIModel):
+    """A member-submitted course waiting for a moderator."""
+
+    id: uuid.UUID
+    code: str
+    title: str
+    university_id: uuid.UUID
+    university_name: str
+    university_slug: str
+    members_listing: int
+    submitted_at: datetime
+
+
+class CourseRejection(APIModel):
+    reason: ModerationReason

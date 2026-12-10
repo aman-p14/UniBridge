@@ -8,6 +8,7 @@ from app.api.v1 import (
     admin,
     admin_directory,
     admin_domains,
+    admin_programs,
     auth,
     catalog,
     connections,
@@ -49,5 +50,5 @@ for module in (
     api_router.include_router(module.router)
 
 staff_router = APIRouter()
-for module in (staff_auth, admin, admin_domains, admin_directory):
+for module in (staff_auth, admin, admin_domains, admin_directory, admin_programs):
     staff_router.include_router(module.router)

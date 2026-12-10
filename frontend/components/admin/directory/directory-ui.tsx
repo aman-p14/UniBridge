@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, FileUp } from "lucide-react";
+import { Building2, FileUp, GraduationCap } from "lucide-react";
 
 import { SubNav, type SubNavItem } from "@/components/layout/sub-nav";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ export function DirectoryNav() {
   const items: SubNavItem[] = [
     { href: "/admin/directory", label: "Imports", icon: FileUp },
     { href: "/admin/directory/institutions", label: "Institutions", icon: Building2, prefix: true },
+    { href: "/admin/directory/programs", label: "Programs", icon: GraduationCap, prefix: true },
   ];
   return <SubNav label="Directory" items={items} />;
 }
@@ -43,7 +44,11 @@ export function PublicationBadge({ status }: { status: string }) {
 
 /** Upload the official file (or a reviewed sample) as the request body. */
 export async function uploadTo(
-  path: "/api/v1/admin/directory/imports/dry-run" | "/api/v1/admin/directory/imports/{run_id}/apply",
+  path:
+    | "/api/v1/admin/directory/imports/dry-run"
+    | "/api/v1/admin/directory/imports/{run_id}/apply"
+    | "/api/v1/admin/directory/program-imports/dry-run"
+    | "/api/v1/admin/directory/program-imports/{run_id}/apply",
   file: File,
   query: { release?: string; confirm?: string },
   runId?: string,

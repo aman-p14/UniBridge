@@ -284,10 +284,19 @@ function universityDetail(overrides: Partial<UniversityDetail> = {}): University
 }
 
 /** The university page's own lists (questions, courses), empty. */
-function mockUniversityLists() {
+function mockUniversityLists(programs: unknown[] = []) {
   vi.spyOn(api, "GET").mockImplementation(((path: string) => {
     if (path === "/api/v1/questions" || path === "/api/v1/universities/{university_id}/courses") {
       return ok({ items: [], total: 0, limit: 10, offset: 0 });
+    }
+    if (path === "/api/v1/universities/{university_id}/programs") {
+      return ok({
+        source_release: programs.length ? "C2023_A (final)" : null,
+        award_year: programs.length ? "2022-23" : null,
+        source: "IPEDS Completions, National Center for Education Statistics",
+        total: programs.length,
+        items: programs,
+      });
     }
     throw new Error(`unexpected GET ${path}`);
   }) as never);
@@ -462,8 +471,31 @@ describe("university pages tell the truth about what's there", () => {
     wrapAs(null, <UniversityDetailView university={universityDetail({ data_source: "official" })} />);
     // Courses come from members whatever the university record's source; majors carry the record's label.
     expect(await screen.findByText("Members add the courses they took.")).toBeInTheDocument();
-    expect(screen.getByText("From a published official source.")).toBeInTheDocument(); // majors
+    // Majors on an official record say exactly where they come from (the official programs).
+    expect(
+      screen.getByText("Matched from the official programs (associate's and bachelor's degrees with awards reported). Used by the major filter."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/university's catalog|official university sources/)).toBeNull();
+  });
+});
+
+describe("official programs", () => {
+  it("say they are awards reported for one year, never that a program is open now", async () => {
+    mockUniversityLists([
+      { cip_code: "11.0701", title: "Computer Science", award_level: 5, award: "Bachelor's degree", undergraduate: true, completions: 170 },
+      { cip_code: "14.0903", title: "Computer Software Engineering", award_level: 7, award: "Master's degree", undergraduate: false, completions: 0 },
+    ]);
+    wrapAs(null, <UniversityDetailView university={universityDetail({ data_source: "official" })} />);
+    expect(await screen.findByText("Computer Science")).toBeInTheDocument();
+    expect(screen.getByText(/Programs with awards reported to the U\.S\. Department of Education \(IPEDS\) for 2022-23/)).toBeInTheDocument();
+    expect(screen.getByText("No graduates reported in 2022-23")).toBeInTheDocument();
+    expect(screen.queryByText(/currently offered|now enrolling|majors offered|programs offered/i)).toBeNull();
+  });
+
+  it("show an honest empty state when no official program data is published", async () => {
+    mockUniversityLists();
+    wrapAs(null, <UniversityDetailView university={universityDetail()} />);
+    expect(await screen.findByText("No official program data yet")).toBeInTheDocument();
   });
 });
 

@@ -119,7 +119,7 @@ test("university discovery: search, filters, sorting, empty state and detail pag
   await expect(page.getByText("1 university", { exact: true })).toBeVisible();
 
   await page.goto("/universities");
-  await page.getByLabel("Offers major").click();
+  await page.getByLabel("Major", { exact: true }).click();
   await page.getByPlaceholder("Major or field").fill("nursing");
   await page.getByRole("option", { name: /Nursing/ }).click();
   await expect(page).toHaveURL(/major_id=/);
@@ -140,7 +140,8 @@ test("university discovery: search, filters, sorting, empty state and detail pag
   await page.goto("/universities/ut-dallas");
   await expect(page.getByRole("heading", { level: 1, name: "The University of Texas at Dallas" })).toBeVisible();
   await expect(page.getByText("Demo data, not yet verified against official sources").first()).toBeVisible();
-  await expect(page.getByText("Majors offered")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Majors", exact: true })).toBeVisible();
+  await expect(page.getByText("No official program data yet")).toBeVisible();
   await expect(page.getByRole("link", { name: "utdallas.edu" })).toHaveAttribute("rel", /noopener/);
   await expect(page.locator('[data-slot="card"]', { hasText: "Email verification" }).getByText("utdallas.edu", { exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Search courses" }).fill("3345");

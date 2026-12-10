@@ -14,10 +14,19 @@ from app.api.dependencies import CurrentUser, DbSession, OptionalUser, VerifiedU
 from app.api.v1.catalog import SearchQuery, clean_query
 from app.core import rate_limit
 from app.core.enums import InstitutionControl, InstitutionLevel
+from app.core.exceptions import NotFoundError
+from app.models.university import University
 from app.schemas.catalog import CourseCard
 from app.schemas.common import Page
-from app.schemas.universities import UniversityCard, UniversityDetail, UniversitySuggestionCreate
+from app.schemas.universities import (
+    ProgramOut,
+    UniversityCard,
+    UniversityDetail,
+    UniversityProgramsOut,
+    UniversitySuggestionCreate,
+)
 from app.services import catalog as catalog_service
+from app.services import ipeds_programs
 from app.services import universities as universities_service
 from app.services.universities import UniversitySort
 from app.utilities.pagination import PageParamsDep
@@ -102,6 +111,39 @@ async def list_university_courses(
     student counts (null when fewer than 5)."""
     return await catalog_service.list_university_courses(
         db, university_id, viewer_id=user.id if user else None, params=params, q=clean_query(q)
+    )
+
+
+@router.get(
+    "/universities/{university_id:uuid}/programs",
+    response_model=UniversityProgramsOut,
+    summary="Official programs the university reported to IPEDS",
+)
+async def list_university_programs(
+    university_id: uuid.UUID, db: DbSession
+) -> UniversityProgramsOut:
+    """Published programs from IPEDS Completions: awards reported for one award year, by CIP
+    2020 program and award level. Not a statement that a program admits students now."""
+    university = await db.get(University, university_id)
+    if university is None or not university.is_active:
+        raise NotFoundError("This university isn't available.")
+    programs = await ipeds_programs.published_programs(db, university_id)
+    releases = sorted({(p.source_release, p.award_year) for p in programs})
+    return UniversityProgramsOut(
+        source_release=releases[-1][0] if releases else None,
+        award_year=releases[-1][1] if releases else None,
+        total=len(programs),
+        items=[
+            ProgramOut(
+                cip_code=p.cip_code,
+                title=p.cip_title,
+                award_level=p.award_level,
+                award=p.award_label,
+                undergraduate=p.undergraduate,
+                completions=p.first_major_completions,
+            )
+            for p in programs
+        ],
     )
 
 
