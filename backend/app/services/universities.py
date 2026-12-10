@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import and_, delete, exists, func, or_, select
+from sqlalchemy import ARRAY, String, and_, any_, delete, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,7 +108,18 @@ def _relevance_order(q: str) -> tuple[ColumnElement[bool], list[ColumnElement]]:
         func.similarity(University.name, q),
         func.similarity(func.coalesce(University.short_name, ""), q),
     )
+    # An exact name, then an exact official alias ("MIT"), comes first. IPEDS separates aliases
+    # with "|", ",", ";" or "/"; each is compared whole, case-insensitively. A campus whose alias
+    # is another institution's name ("Galen College of Nursing") stays behind that institution.
+    wanted = q.strip().lower()
+    exact_name = func.lower(University.name) == wanted
+    alias_list = func.regexp_split_to_array(
+        func.lower(func.coalesce(University.aliases, "")), r"\s*[|,;/]\s*", type_=ARRAY(String)
+    )
+    exact_alias = literal(wanted) == any_(alias_list)
     order = [
+        exact_name.desc(),
+        exact_alias.desc(),
         similarity.desc(),
         func.ts_rank(University.search_vector, tsquery).desc(),
         University.name,
