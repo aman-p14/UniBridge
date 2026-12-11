@@ -144,6 +144,11 @@ def test_the_crosswalk_names_real_majors_and_real_cip_codes() -> None:
     assert program_majors.majors_for("11.0701") == ["Computer Science"]
     assert program_majors.majors_for("14.1001") == ["Electrical Engineering"]
     assert program_majors.majors_for("51.3901") == []  # practical nursing isn't "Nursing"
+    # Technician, support and neighbouring programs never count as the major (review 2026-12-11).
+    for code in ("52.0302", "52.0803", "52.0809", "51.2205", "51.2211", "51.2213", "04.0200"):
+        assert program_majors.majors_for(code) == [], code
+    assert program_majors.majors_for("52.0301") == ["Accounting"]
+    assert program_majors.majors_for("51.2201") == ["Public Health"]
     # Only associate's and bachelor's programs link a major.
     assert program_majors.links([("11.0701", 7), ("11.0701", 17)]) == set()
     assert program_majors.links([("11.0701", 5)]) == {"Computer Science"}

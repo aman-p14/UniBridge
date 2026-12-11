@@ -44,14 +44,30 @@ MAJOR_CIP: dict[str, tuple[str, ...]] = {
     "Psychology": ("42.0101", "42.27"),
     "Economics": ("45.06",),
     "Political Science": ("45.10",),
-    "Finance": ("52.08",),
-    "Accounting": ("52.03",),
+    # Not banking support (52.0803) or credit management (52.0809): support-services programs.
+    "Finance": ("52.0801", "52.0804", "52.0806", "52.0807", "52.0808", "52.0810", "52.0899"),
+    # Not 52.0302 Accounting Technology/Technician and Bookkeeping: a technician program.
+    "Accounting": ("52.0301", "52.0303", "52.0304", "52.0305", "52.0399"),
     "Business Administration": ("52.0101", "52.0201"),
     "Marketing": ("52.14",),
     "Nursing": ("51.38",),
     "Kinesiology": ("31.0505",),
-    "Public Health": ("51.22",),
-    "Architecture": ("04.02",),
+    # Not Health/Medical Physics (51.2205), Health Services Administration (51.2211) or Patient
+    # Safety and Healthcare Quality (51.2213): other fields that CIP files under 51.22.
+    "Public Health": (
+        "51.2201",
+        "51.2202",
+        "51.2206",
+        "51.2207",
+        "51.2208",
+        "51.2209",
+        "51.2210",
+        "51.2212",
+        "51.2214",
+        "51.2299",
+    ),
+    # Not 04.0200 Pre-Architecture Studies: preparation for an architecture degree, not one.
+    "Architecture": ("04.0201", "04.0202", "04.0299"),
     "Communication": ("09.0100", "09.0101"),
     "English": ("23.0101", "23.1404"),
     "History": ("54.01",),
