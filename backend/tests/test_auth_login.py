@@ -257,7 +257,9 @@ async def test_unsafe_request_without_csrf_token_is_rejected(
     csrf = client.headers.pop("X-CSRF-Token")
 
     missing = await client.post(f"{API}/auth/logout")
-    wrong = await client.post(f"{API}/auth/logout", headers={"X-CSRF-Token": csrf[:-2] + "xx"})
+    # Always different from the real token (replacing the end with fixed text could match it).
+    tampered = csrf[:-1] + ("A" if csrf[-1] != "A" else "B")
+    wrong = await client.post(f"{API}/auth/logout", headers={"X-CSRF-Token": tampered})
 
     for response in (missing, wrong):
         assert response.status_code == 403
