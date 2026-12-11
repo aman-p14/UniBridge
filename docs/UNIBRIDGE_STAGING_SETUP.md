@@ -1,180 +1,262 @@
 # Setting up UniBridge staging: the owner's checklist
 
 **For:** the project owner, doing this for the first time. **Goal:** a private staging copy of
-UniBridge, on the real hosting and email services, where you and a few testers can check every
-journey before anyone else is invited. Nothing here is public.
+UniBridge on Render and Postmark (the minimum configuration, "A"), where you and a few testers
+check every journey before anyone else is invited. Nothing here is public, and no step asks you
+to put a secret anywhere except Render's environment settings and your password manager.
 
-Technical reference for each step: `UNIBRIDGE_DEPLOYMENT_GUIDE.md` (§ numbers below).
-Costs: `UNIBRIDGE_PRODUCTION_READINESS_REPORT.md` §8. Prices were read on 2026-12-07; check them
-again before paying.
+Technical reference: `UNIBRIDGE_DEPLOYMENT_GUIDE.md` (§ numbers below). Prices were read on
+2026-12-07 (`UNIBRIDGE_PRODUCTION_READINESS_REPORT.md` §7); check them before paying.
 
-Every step says **why** it's needed and **when** it's needed: *now* (staging can't work without
-it) or *launch* (can wait until public launch).
+**Running total for staging:** about **$34–35 a month** while running (four services at $7,
+PostgreSQL at $6, storage $0.30/GB), **$0** for Postmark's developer plan, **about $10–15 a year**
+for the domain, **$0** for monitoring.
+
+Each step lists **You do** · **Commands** (already in the repository) · **Dashboard** · **Cost** ·
+**Done when**. "Operator shell" means your own computer in `UniBridge/backend` after
+`source .venv/bin/activate`.
 
 ---
 
-## Step 0. Decide two names (5 minutes)
+### Step 1. Create the accounts
 
-- **A domain name** for UniBridge (e.g. `unibridge.org`). *When: now, recommended.* Staging
-  can run on Render's free `onrender.com` address, but two things need your own domain: staff
-  passkeys are tied to a domain (a passkey made on `onrender.com` won't work on your real site),
-  and email can't be authenticated (SPF/DKIM/DMARC) without one. Buying it now avoids redoing both.
-  Cost: about $10–15 a year (Cloudflare Registrar sells at cost).
-- **The structure:** `unibridge.org` for production later; **`staging.unibridge.org`** for
-  staging now; email from `mail.unibridge.org` (or the main domain).
+- **You do:** create accounts at a domain registrar (e.g. Cloudflare), **Render** (render.com),
+  **Postmark** (postmarkapp.com) and **UptimeRobot**; turn on two-factor authentication on each;
+  make a password-manager entry "UniBridge staging".
+- **Commands:** none. **Dashboard:** Render → a **Hobby** workspace.
+- **Cost:** $0. **Done when:** you can sign in to all four with two-factor authentication.
 
-## Step 1. Create the accounts (30 minutes)
+### Step 2. Choose and register the domain
 
-| Account | Why | When | Cost |
-| --- | --- | --- | --- |
-| Domain registrar (e.g. Cloudflare) | Own the name; manage DNS | Now | ~$10–15/year |
-| **Render** (render.com) | Hosts the website, both APIs, the email worker and PostgreSQL | Now | Hobby workspace $0 + services (Step 3) |
-| **Postmark** (postmarkapp.com) | Delivers sign-up, password reset and verification emails; reports bounces | Now | Free developer plan: 100 emails/month, enough for staging |
-| Uptime monitor (UptimeRobot or Better Stack, free) | Tells you when the site is down | Before testers join | $0 |
-| Password manager (if you don't have one) | Keeps the secrets of Step 2 | Now | — |
+- **You do:** pick and buy the name (e.g. `unibridge.org`). Staging is `staging.<domain>`;
+  production later uses `<domain>`. Buy it first: staff passkeys are bound to the domain (one made
+  on `onrender.com` won't work later), and email can't be authenticated without your own domain.
+- **Dashboard:** registrar → register; enable auto-renew and the registrar lock.
+- **Cost:** ~$10–15/year. **Done when:** the domain shows as active.
 
-Turn on two-factor authentication on every one of these accounts.
+### Step 3. DNS records (filled in during Steps 5 and 9)
 
-## Step 2. Generate the secrets (10 minutes, on your computer)
+- **You do:** in the registrar's DNS page add, when the dashboards show them:
+  `CNAME staging → <target Render shows for unibridge-web>` (Step 5); Postmark's **DKIM**
+  `TXT <selector>._domainkey`, **Return-Path** `CNAME pm-bounces → pm.mtasv.net`, and **DMARC**
+  `TXT _dmarc` = `v=DMARC1; p=none; rua=mailto:<monitored inbox>` (Step 9).
+- **Commands:** after Step 10, in the worker's Shell:
+  `python -m app.scripts.check_email_config --dns --dkim-selector <selector>`.
+- **Cost:** $0. **Done when:** Render shows the custom domain verified and Postmark shows DKIM and
+  Return-Path verified.
 
-Why: every service needs long random keys; the app refuses to start without them.
+### Step 4. Generate the secrets (on your computer)
 
-```bash
-cd UniBridge/backend
-source .venv/bin/activate
-python -m app.scripts.generate_secrets > ~/unibridge-staging.secrets.env
-```
+- **You do:** generate, copy each line into the password manager, delete the file. Never paste
+  these into a chat, an email or GitHub.
+- **Commands:**
+  ```bash
+  cd UniBridge/backend && source .venv/bin/activate
+  python -m app.scripts.generate_secrets > ~/unibridge-staging.secrets.env
+  ```
+  It writes `SECRET_KEY`, `PROXY_SHARED_SECRET`, `EMAIL_ENCRYPTION_KEYS`,
+  `EMAIL_SUPPRESSION_KEYS`, `STAFF_ATTESTATION_KEYS`, `EMAIL_WEBHOOK_CREDENTIALS`,
+  `STAGING_ACCESS_CREDENTIALS` and the five database role passwords, each checked with the app's
+  own parsers. Production later gets its own set.
+- **Cost:** $0. **Done when:** the values are stored and the file is deleted.
 
-Open the file, copy each value into your password manager (an entry "UniBridge staging"), then
-delete the file. It includes `STAGING_ACCESS_CREDENTIALS`, the user name and password the browser
-will ask for before showing staging to anyone. Production gets its **own** set later; never reuse
-these.
+### Step 5. Connect GitHub and apply `render.yaml`
 
-## Step 3. Create the services on Render (45 minutes)
+- **You do:** Render → **New → Blueprint** → connect GitHub → the UniBridge repository, branch
+  `main` (after the release pull request is merged). Render reads `render.yaml`:
+  **unibridge-web** (web, the only public service), **unibridge-api** and **unibridge-staff-api**
+  (private services), **unibridge-email-worker** (worker), **unibridge-db** (PostgreSQL 18,
+  private network only). Deploys are manual (`autoDeployTrigger: "off"`).
+- **Dashboard, in the Blueprint preview:** staging plans: every service `0.5c-512mb`, the database
+  `0.1c-256mb` (the template says `0.5c-1g` for production; change it here). For each
+  `sync: false` variable, paste the value from the password manager; for the four
+  `DATABASE_URL`/`MAILER_DATABASE_URL` values enter `postgresql+asyncpg://placeholder` for now
+  (Step 6). Set `ENVIRONMENT=staging` on all four services (the template says `production`).
+  Then unibridge-web → **Settings → Custom Domains** → add `staging.<domain>` and create the
+  CNAME (Step 3); Render issues HTTPS.
+- **Cost:** billing starts: ~$34–35/month. **Done when:** the five resources exist and the custom
+  domain shows a certificate.
 
-Why: this creates the five pieces of the architecture (guide §1–2).
+### Step 6. PostgreSQL roles, schema and migrations (guide §3.3–3.5)
 
-1. Render dashboard → **New → Blueprint** → connect GitHub → pick the UniBridge repository,
-   branch `main`. Render reads `render.yaml` and shows four services and one database.
-2. **Choose the plans for staging** (smaller than production): every service `0.5c-512mb`
-   ($7/month each) and PostgreSQL `0.1c-256mb` ($6/month). Workspace: **Hobby**.
-   Expected: about $35/month while running. Render bills services by the second, so you can
-   suspend them between test sessions; the database keeps billing.
-3. For each variable Render asks for, paste the value from your password manager. Leave the three
-   `DATABASE_URL`/`MAILER_DATABASE_URL` values as `postgresql+asyncpg://placeholder` for now
-   (Step 4 replaces them; the services won't start until then, which is expected).
-4. On **unibridge-web** set `ENVIRONMENT=staging` (instead of `production`) and add
-   `STAGING_ACCESS_CREDENTIALS` from Step 2. Do the same `ENVIRONMENT=staging` on the other three.
-5. **Custom domain:** unibridge-web → Settings → Custom Domains → add `staging.unibridge.org`, then
-   in your registrar's DNS add the `CNAME` record Render shows. Render issues HTTPS automatically.
-6. Web-tier addresses (guide §4): `API_PROXY_TARGET` and `API_INTERNAL_URL` =
-   `http://<unibridge-api internal address>` and `STAFF_API_PROXY_TARGET` =
-   `http://<unibridge-staff-api internal address>`, from each service's **Connect → Internal**
-   tab. `NEXT_PUBLIC_SITE_URL=https://staging.unibridge.org`. On both APIs:
-   `FRONTEND_URL` and `CORS_ORIGINS` = `https://staging.unibridge.org`,
-   `ALLOWED_HOSTS` = that service's internal host name. On the staff API:
-   `STAFF_ORIGINS=https://staging.unibridge.org`, `STAFF_RP_ID=staging.unibridge.org`.
+- **You do:** unibridge-db → **Access Control** → add your computer's IP address (temporarily).
+- **Commands** (operator shell; `ADMIN_URL` is the database's **External URL**, kept in your shell
+  only):
+  ```bash
+  psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -f db/roles.sql
+  for role in unibridge_migrator unibridge_app unibridge_staff unibridge_mailer unibridge_maintenance; do
+    psql "$ADMIN_URL" -c "\\password $role"      # type each password from Step 4 when asked
+  done
+  psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -f db/database.sql
+  export MIGRATION_DATABASE_URL='postgresql+asyncpg://unibridge_migrator:<password>@<external host>:5432/<db>?ssl=require'
+  DATABASE_URL="$MIGRATION_DATABASE_URL" ENVIRONMENT=development alembic upgrade head
+  DATABASE_URL="$MIGRATION_DATABASE_URL" ENVIRONMENT=development alembic current   # 0021 (head)
+  DATABASE_URL="$MIGRATION_DATABASE_URL" python -m app.scripts.seed --taxonomy-only
+  ```
+- **Dashboard:** replace the placeholders, using the database's **Internal** host
+  (`postgresql+asyncpg://<role>:<password>@<internal host>:5432/<db>`): unibridge-api
+  `DATABASE_URL` → `unibridge_app`; unibridge-staff-api `DATABASE_URL` → `unibridge_staff`;
+  worker `DATABASE_URL` → `unibridge_app` and `MAILER_DATABASE_URL` → `unibridge_mailer`. Add
+  `DB_MAX_OVERFLOW=5` on the staff API and the worker. Keep your IP allowed until Step 11.
+- **Cost:** included. **Done when:** `alembic current` prints `0021 (head)` and the seed prints
+  the counts of majors, interests and skills.
 
-## Step 4. Set up the database (30 minutes, on your computer)
+### Step 7. Configure the four services (guide §4)
 
-Why: the app's security depends on separate database roles; this creates them. Follow guide
-§3.3 exactly:
-1. On the database's **Access Control**, add your computer's IP address (temporarily).
-2. Run `roles.sql`, set the five role passwords (from Step 2), run `database.sql`, run the
-   migrations.
-3. Put the real connection URLs into the four `DATABASE_URL`/`MAILER_DATABASE_URL` values
-   (guide §3.4), and add `DB_MAX_OVERFLOW=5` on the staff API and the worker.
-4. Load the reference lists: `python -m app.scripts.seed --taxonomy-only` (guide §3.5).
-5. Remove your IP address from Access Control again.
+- **Dashboard:**
+  - **unibridge-web:** `API_PROXY_TARGET` and `API_INTERNAL_URL` =
+    `http://<unibridge-api internal address>` (its **Connect → Internal** tab);
+    `STAFF_API_PROXY_TARGET` = `http://<unibridge-staff-api internal address>`;
+    `NEXT_PUBLIC_SITE_URL=https://staging.<domain>`; `NEXT_PUBLIC_SUPPORT_EMAIL=<monitored inbox>`;
+    `API_PROXY_SECRET` = the `PROXY_SHARED_SECRET` value. Leave `TRUSTED_PROXY_HOPS` empty until
+    Step 19.
+  - **Both APIs:** `FRONTEND_URL` and `CORS_ORIGINS` = `https://staging.<domain>`;
+    `ALLOWED_HOSTS` = that service's internal host name; `SUPPORT_EMAIL` = the monitored inbox.
+  - **Staff API:** `STAFF_ORIGINS=https://staging.<domain>`, `STAFF_RP_ID=staging.<domain>`.
+- **Commands:** none; every service refuses to start with a missing or unsafe value and names it
+  in its log.
+- **Cost:** included. **Done when:** every variable is set (nothing deployed yet).
 
-## Step 5. Email (45 minutes, plus DNS waiting time)
+### Step 8. Protected staging access
 
-Why: nobody can sign up, reset a password or verify a school email without it. *When: now.*
-Guide §3.8:
-1. Postmark: create a server "UniBridge staging", a transactional stream, add your sending domain.
-2. Add the DKIM, Return-Path and DMARC records Postmark shows to your DNS; wait until Postmark
-   shows them verified (minutes to hours).
-3. Put the server token into `SMTP_USERNAME` and `SMTP_PASSWORD`, plus `EMAIL_PROVIDER_SERVER_ID`,
-   on the public API, staff API and worker.
-4. Add the bounce/spam webhook pointing at `https://staging.unibridge.org/api/v1/email/events/postmark`
-   with the `EMAIL_WEBHOOK_CREDENTIALS` user and password.
+- **Dashboard:** unibridge-web → `STAGING_ACCESS_CREDENTIALS` = the Step 4 value
+  (`staging:<password>`). Staging refuses to start without it; production refuses to start with
+  it. `robots.txt` disallows everything on staging, but the password is the protection.
+- **Cost:** $0. **Done when (after Step 10):** `https://staging.<domain>` asks for a user name and
+  password; `https://staging.<domain>/robots.txt` shows `Disallow: /`.
 
-## Step 6. Start everything and check it (20 minutes)
+### Step 9. Postmark and the sending domain (guide §3.8)
 
-Deploy, in order: unibridge-api, unibridge-staff-api, unibridge-email-worker, unibridge-web
-(each service → **Manual Deploy**). Then:
-- open `https://staging.unibridge.org`: the browser asks for the staging user name and password;
-- in each API's and the worker's **Shell** tab: `python -m app.scripts.check_production_data`
-  must print "No demo or fictional data found." (guide §3.5);
-- `https://staging.unibridge.org/api/v1/health` shows `"status":"ok"`.
+- **You do:** Postmark → create the server **"UniBridge staging"** (its default transactional
+  stream is `outbound`) → **Sender Signatures → Add Domain** `<domain>` → publish its DKIM and
+  Return-Path records (Step 3) → wait for "Verified". **Webhooks** → add
+  `https://staging.<domain>/api/v1/email/events/postmark`, **Basic auth** = the user and password
+  in `EMAIL_WEBHOOK_CREDENTIALS`, events **Bounce** and **Spam complaint**.
+- **Dashboard (Render), on the public API, staff API and worker:** `SMTP_HOST=smtp.postmarkapp.com`;
+  `SMTP_USERNAME` and `SMTP_PASSWORD` = the server API token; `EMAIL_PROVIDER_SERVER_ID` = the
+  server ID; `EMAIL_FROM="UniBridge <no-reply@<domain>>"`. The template already sets
+  `EMAIL_BACKEND=smtp`, `SMTP_PORT=587`, `SMTP_STARTTLS=true` and `EMAIL_PROVIDER=postmark`.
+- **Commands:** worker Shell (after Step 10): `python -m app.scripts.check_email_config`.
+- **Cost:** $0 (developer plan, 100 emails/month; Basic is $15/month for 10,000 at launch).
+- **Done when:** Postmark shows the domain verified and `check_email_config` reports no problem.
 
-## Step 7. Your administrator account and passkey (20 minutes)
+### Step 10. Deploy and run the launch gate (guide §3.5–3.6)
 
-Why: staff tools need an administrator, and administrators sign in only with a passkey. Guide
-§3.7:
-1. Register on staging with your own email; confirm it from the email.
-2. On your computer: `staff_access keys`, `create_admin --email <you>`,
-   `staff_access enroll --email <you>` (prints a one-time link valid 24 hours).
-3. Open the link on the device you'll use for staff work; create the passkey (Touch ID, Windows
-   Hello or a security key).
-4. Sign in at `https://staging.unibridge.org/admin`.
-5. Repeat for a **second** administrator (a trusted co-founder), so a lost passkey can't lock you
-   out. *When: before launch (recommended now).*
+- **You do:** **Manual Deploy**, in order: unibridge-api, unibridge-staff-api,
+  unibridge-email-worker, unibridge-web.
+- **Commands:** in each Python service's **Shell** tab: `python -m app.scripts.check_production_data`
+  → `No demo or fictional data found.` From your computer:
+  `curl -u staging:<password> https://staging.<domain>/api/v1/health` →
+  `{"status":"ok","database":"ok"}`.
+- **Cost:** included. **Done when:** all four deploys are Live, the gate passes three times, and
+  the worker log shows `email_worker_started`.
 
-## Step 8. Load the real university directory (1–2 hours, mostly review)
+### Step 11. Administrators and passkeys (guide §3.7)
 
-Why: the directory starts empty; only official data is shown. *When: now, staging.*
-Follow `UNIBRIDGE_DIRECTORY_IMPORT.md` §4: download HD2023 from NCES, check the SHA-256, upload in
-Admin → Directory → Imports, review the dry run, apply, run the sample check, record a decision for
-each of the 50 sampled institutions, validate, publish.
+- **You do:** register on staging with your own email and confirm it (the first real email
+  test). A second, trusted administrator does the same.
+- **Commands** (operator shell, with `STAFF_ATTESTATION_KEYS` exported to the staff API's value):
+  ```bash
+  export DATABASE_URL="$MIGRATION_DATABASE_URL"
+  python -m app.scripts.staff_access keys                    # once
+  python -m app.scripts.create_admin --email <your email>
+  python -m app.scripts.staff_access enroll --email <your email>   # prints a 24-hour link
+  python -m app.scripts.create_admin --list
+  ```
+  Open the link on the device you'll use for staff work, create the passkey, sign in at
+  `https://staging.<domain>/admin`. Repeat for the second administrator (confirm their identity
+  first and send their link by a channel other than email). Then remove your IP address from the
+  database's Access Control.
+- **Cost:** $0. **Done when:** both administrators reach Admin with their passkeys.
 
-Then the official programs (§3.3 and §4.1 of the same document): download `C2023_A.zip` from NCES,
-check the SHA-256, upload in Admin → Directory → Programs, apply, review the 30 sampled
-institutions against College Navigator or their catalogs, publish. University pages then show
-their programs, and the major filter works.
+### Step 12. Import the official directory (`UNIBRIDGE_DIRECTORY_IMPORT.md` §4)
 
-## Step 9. Approve the pilot school domain (30 minutes)
+- **You do:** download `https://nces.ed.gov/ipeds/complete-data-files/HD2023.zip` on two
+  networks (or two people), and check both with `shasum -a 256 HD2023.zip` =
+  `7865dec01a81ec0550aba7d862a49983de8bce45a603aee45af36e6c9692110b`. Admin → Directory → Imports
+  → upload with release `HD2023` → read the report → **Apply** (passkey).
+- **Commands** (operator shell, your IP allowed again, read-only):
+  ```bash
+  DATABASE_URL="$MIGRATION_DATABASE_URL" python -m app.scripts.import_ipeds report --run <run id> --json > report.json
+  SCORECARD_API_KEY=<free key from api.data.gov/signup> python -m app.scripts.ipeds_sample_check \
+    --source scorecard --report report.json --out sample-check.csv
+  ```
+- **Cost:** $0. **Done when:** the run shows 4,016 drafts and 0 published, and `sample-check.csv`
+  lists the 50 sampled institutions.
 
-Why: school-email verification only works at approved domains. Follow
-`UNIBRIDGE_PILOT_DOMAIN_UTA.md` §4 for `mavs.uta.edu`. You need one tester with a real UTA
-student address who agrees to help. First confirm what UTA does with student addresses after
-graduation (§3 of that document).
+### Step 13. Import the official program data (`UNIBRIDGE_DIRECTORY_IMPORT.md` §3.3, §4.1)
 
-## Step 10. Monitoring (20 minutes)
+- **You do:** after the directory is published (Step 14), download
+  `https://nces.ed.gov/ipeds/complete-data-files/C2023_A.zip`, check SHA-256
+  `7319183cc51750c2ec39f2f419a54b16e26a81b464d5e407e1adf880e4fa3758`. Admin → Directory →
+  **Programs** → upload with release `C2023_A` → read the report (rehearsal: 253,153 records at
+  4,001 institutions, 0 invalid) → **Apply** (passkey).
+- **Cost:** $0. **Done when:** the run shows its drafts and 0 published.
 
-Why: you should hear about an outage before testers do. Operations runbook §1:
-- UptimeRobot: monitor `https://staging.unibridge.org/robots.txt` (no login needed).
-- Render → each service → **Log Streams** to a log service (optional on staging; *needed at
-  launch*).
+### Step 14. Review and publish
 
-## Step 11. Backup and restore drill (45 minutes)
+- **You do:** *Directory:* a decision for each of the 50 sampled institutions (accept, or hold
+  with a note, using `sample-check.csv`), **Validate**, **Publish**. *Programs:* for each of the
+  30 sampled institutions compare with College Navigator's Programs/Majors or the institution's
+  catalog; hold anything you can't confirm (it stays unpublished); **Publish**.
+- **Cost:** $0. **Done when:** `/universities` shows 4,016 institutions; UTA's page lists its
+  programs for 2022-23; the Major filter returns results.
 
-Why: a backup you've never restored is a guess. *When: before launch; doing it on staging is the
-point.* Operations runbook §3: restore the database to a point in time as a **new** database,
-point a copy of the API at it, check it, delete it. Write down how long it took.
+### Step 15. Approve UTA's student domain (`UNIBRIDGE_PILOT_DOMAIN_UTA.md` §4)
 
-## Step 12. Smoke test with testers (1–2 hours)
+- **You do:** first record what UTA does with student addresses after graduation (still
+  unconfirmed; ask UTA OIT). Admin → Email domains → add `mavs.uta.edu` for The University of
+  Texas at Arlington → **Start review** → evidence "Student IT documentation", reference
+  `https://oit.uta.edu/services/email/` → **Approve** (passkey) → approve the **link** to UTA.
+  Never approve `uta.edu` (faculty and staff).
+- **Cost:** $0. **Done when:** UTA's page lists `mavs.uta.edu` under Email verification.
 
-Use only test accounts you control. The full list is the staging checklist in the readiness report
-§9; the essentials:
-- sign up (Gmail and Outlook addresses), confirm, sign in, reset the password;
-- onboarding, profile, privacy settings;
-- verify the UTA tester's school email;
-- two testers connect, message, block, report; you handle the report as a moderator;
-- delete a test account;
-- the X-Forwarded-For test (guide §3.10).
+### Step 16. Real registration and university email
 
-## What this costs
+- **You do:** with test accounts you control: register with a Gmail and an Outlook address (the
+  email arrives outside spam; the link signs you in); reset a password. A consenting UTA student
+  tester adds UTA as a current student, enters their `@mavs.uta.edu` address, types the emailed
+  code, and sees "Verified mavs.uta.edu email" on their profile.
+- **Dashboard:** Postmark → **Activity**: each message "Delivered".
+- **Cost:** within the free 100 emails. **Done when:** every message arrived and the badge shows.
+  This is the first proof of external delivery.
 
-| | Staging (this guide) |
-| --- | --- |
-| Render: 4 services × $7 + PostgreSQL $6 | ~$34/month while running (suspend services between sessions) |
-| Postmark developer plan | $0 (100 emails/month) |
-| Domain | ~$10–15/year |
-| Monitoring | $0 |
+### Step 17. Monitoring and alerts (operations runbook §1)
+
+- **You do:** UptimeRobot → HTTP(s) monitor on `https://staging.<domain>/robots.txt` (open without
+  the staging password), every 5 minutes, alerts to your email or phone. If your plan supports
+  HTTP basic authentication, add `/api/v1/health` with the staging credentials. Optional on
+  staging: Render → each service → **Log Streams**.
+- **Cost:** $0. **Done when:** suspending unibridge-web for a few minutes produces an alert.
+
+### Step 18. Backup and restore drill (operations runbook §3)
+
+- **You do:** note the time; unibridge-db → **Recovery** → restore to a point in time as a
+  **new** database; connect with its External URL (IP allowed) and check
+  `DATABASE_URL=<its migrator URL> ENVIRONMENT=development alembic current` (0021) and
+  `select count(*) from universities;` (4,016); delete the copy; write down how long it took.
+- **Cost:** cents (the temporary database is billed while it exists). **Done when:** the copy had
+  the same revision and counts, and the time is recorded.
+
+### Step 19. Hosted staging checklist (readiness report §10)
+
+- **You do / Commands:**
+  - X-Forwarded-For test (guide §3.10): 31 forged sign-ins must end with a 429; if they don't, set
+    `TRUSTED_PROXY_HOPS=1` on unibridge-web, redeploy, wait 15 minutes and repeat.
+  - Postmark test bounce and spam complaint suppress the address (email runbook).
+  - A moderator account can't open administrator pages.
+  - Two testers connect, message, block and report; a moderator resolves the report.
+  - A student submits a course; it appears in Admin → Courses; once approved, on the university page.
+  - Delete a test account.
+  - Response times with the real directory (the load tool is for local, disposable databases only):
+    `for p in / /universities "/universities?q=texas" /api/v1/universities?q=arlington; do curl -u staging:<password> -s -o /dev/null -w "%{http_code} %{time_total}s $p\n" "https://staging.<domain>$p"; done`
+    (each should answer 200 in well under a second once warm).
+  - Redeploy the worker: `email_worker_stopped`, then `email_worker_started`.
+- **Cost:** $0. **Done when:** every item of readiness report §10 is ticked. Only then plan
+  production (separate services, database and secrets).
 
 ## What can wait until public launch
 
-- Production services and database (a separate set, with fresh secrets).
-- Postmark paid plan (production volume), log retention service, Pro workspace if chosen.
-- Legal review of the policies and the retention decision (they block **launch**, not staging).
+Production resources (fresh secrets; PostgreSQL on a Pro workspace for 7-day recovery), the
+Postmark Basic plan, log retention, legal review of the policies, the data-retention decision,
+and domain approvals beyond the pilot.

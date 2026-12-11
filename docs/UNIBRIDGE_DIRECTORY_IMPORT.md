@@ -149,6 +149,49 @@ says so, shows the award year and source, and uses CIP titles (not the instituti
 | `university_majors` (existing; `data_source = official`) | Rebuilt at publication from published associate's and bachelor's programs through a reviewed CIP→major crosswalk (`app/services/program_majors.py`): 28 of the 29 majors are mapped by exact codes or 4-digit series; "Arts and Technology" has no unambiguous CIP equivalent and isn't mapped. UT Austin and UT Dallas report Computer Science under 11.0101, which is why that code maps to Computer Science |
 | Members' own majors (onboarding, profiles) | Unchanged: self-reported from the neutral list; never restricted to the institution's programs |
 
+**The crosswalk (reviewed 2026-12-11).** Counts are directory institutions (HD2023 scope) with an
+associate's or bachelor's program at those codes in C2023_A. The review removed four mappings that
+would have put a different kind of program under a major's name: Accounting no longer includes
+52.0302 Accounting Technology/Technician and Bookkeeping; Finance no longer includes 52.0803
+Banking and Financial Support Services or 52.0809 Credit Management; Public Health no longer
+includes 51.2205 Health/Medical Physics, 51.2211 Health Services Administration or 51.2213 Patient
+Safety and Healthcare Quality; Architecture no longer includes 04.0200 Pre-Architecture Studies.
+Computer Science includes 11.0101 because UT Austin, UT Dallas and others report their Computer
+Science degrees under it; at associate's level that code also covers general computing degrees,
+which the filter's wording ("associate's or bachelor's degrees reported") makes clear.
+
+| Major | CIP 2020 codes (6-digit, or a whole 4-digit series) | Institutions linked (bachelor's / associate's only) |
+| --- | --- | --- |
+| Computer Science | 11.0101, 11.0701 | 1,663 (1,189 / 474) |
+| Software Engineering | 14.0903 | 113 (104 / 9) |
+| Computer Engineering | 14.0901, 14.0902, 14.0999 | 317 (306 / 11) |
+| Electrical Engineering | 14.10xx (all) | 444 (394 / 50) |
+| Mechanical Engineering | 14.19xx (all) | 437 (398 / 39) |
+| Aerospace Engineering | 14.02xx (all) | 74 (74 / 0) |
+| Civil Engineering | 14.08xx (all) | 324 (304 / 20) |
+| Biomedical Engineering | 14.05xx (all) | 204 (195 / 9) |
+| Data Science | 30.70xx (all) | 159 (143 / 16) |
+| Mathematics | 27.01xx (all), 27.03xx (all) | 1,533 (1,255 / 278) |
+| Physics | 40.08xx (all) | 949 (775 / 174) |
+| Chemistry | 40.05xx (all) | 1,375 (1,158 / 217) |
+| Biology | 26.0101 | 1,697 (1,363 / 334) |
+| Neuroscience | 26.15xx (all) | 300 (298 / 2) |
+| Psychology | 42.0101, 42.27xx (all) | 1,704 (1,425 / 279) |
+| Economics | 45.06xx (all) | 905 (778 / 127) |
+| Political Science | 45.10xx (all) | 1,296 (1,104 / 192) |
+| Finance | 52.0801, 52.0804, 52.0806, 52.0807, 52.0808, 52.0810, 52.0899 | 761 (737 / 24) |
+| Accounting | 52.0301, 52.0303, 52.0304, 52.0305, 52.0399 | 1,512 (1,160 / 352) |
+| Business Administration | 52.0101, 52.0201 | 2,535 (1,623 / 912) |
+| Marketing | 52.14xx (all) | 1,052 (848 / 204) |
+| Nursing | 51.38xx (all) | 2,115 (1,233 / 882) |
+| Kinesiology | 31.0505 | 802 (604 / 198) |
+| Public Health | 51.2201, 51.2202, 51.2206, 51.2207, 51.2208, 51.2209, 51.2210, 51.2212, 51.2214, 51.2299 | 571 (489 / 82) |
+| Architecture | 04.0201, 04.0202, 04.0299 | 113 (100 / 13) |
+| Communication | 09.0100, 09.0101 | 1,127 (894 / 233) |
+| English | 23.0101, 23.1404 | 1,518 (1,287 / 231) |
+| History | 54.01xx (all) | 1,467 (1,252 / 215) |
+| Arts and Technology | none | 0: no CIP 2020 code means this specific interdisciplinary major; the nearest codes (50.0102 Digital Arts, 50.0401 Design and Visual Communications, 11.0803 Computer Graphics) each describe something narrower or different, so mapping any of them would put unrelated programs under this name |
+
 **Workflow** (same shape and safeguards as the directory; staff tools → Directory → Programs):
 dry run (report only) → apply (background job, drafts) → review of a 30-institution stratified
 sample (accept/hold, recorded in `directory_review_decisions`) → publish (fresh passkey step-up;
@@ -174,7 +217,7 @@ with passkeys:
 | Timing | Dry run 1.8 s; apply 13.7 s; publication 8.2 s; staff API memory 224 MiB after the import |
 | Idempotency | Second dry run: 0 new, 0 changed, 253,153 unchanged. Second apply: refused (`import_already_applied`) |
 | Review | 29 of 30 sampled institutions cross-checked against College Scorecard fields of study (4-digit CIP × credential): **every** program with awards that we show is listed there (Scorecard lists more because it pools years). Frontier Community College isn't in Scorecard (it reports under its district's OPEID): **held**, its 50 rows stay unpublished |
-| Publication | 253,103 published at 4,000 institutions; 27,561 official major links |
+| Publication | 253,103 published at 4,000 institutions; 27,561 official major links (before the 2026-12-11 crosswalk review, which removed some technician and neighbouring codes) |
 | Discovery | UTA page: 185 programs for 2022-23 with level filter and search; major filter: Computer Science 1,663 institutions (77 Texas four-year, including UTA, UT Dallas, UT Austin, Texas A&M); Nursing 2,114; Business Administration 2,535 |
 
 **Spot checks against the institutions' own pages (2026-12-09).** Computer Science bachelor's:

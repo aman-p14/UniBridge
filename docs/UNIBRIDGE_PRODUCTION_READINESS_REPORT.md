@@ -249,7 +249,8 @@ Run on staging with test accounts only:
       the domain and date only.
 - [ ] Two testers: connect, message, block, report; a moderator handles the report.
 - [ ] Account deletion behaves as the privacy policy says.
-- [ ] Load test on staging (`backend/tools/load_test.py`) with the real directory.
+- [ ] Response-time spot check on staging with the real directory (staging guide Step 19); the
+      load tool stays local-only (it signs in demo accounts).
 - [ ] Restore drill (runbook §3), timed.
 - [ ] Redeploy the worker: `email_worker_stopped`, then `email_worker_started`; no duplicate email.
 - [ ] Alerts fire on a forced failure (stop the worker; break a database URL).
