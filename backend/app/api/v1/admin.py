@@ -27,10 +27,12 @@ from app.core.text import clean_single_line
 from app.schemas.admin import (
     AuditLogOut,
     ContentActionCreate,
+    CourseRejection,
     EvidenceAccess,
     MessageEvidence,
     ModerationActionOut,
     ModerationOverview,
+    PendingCourseOut,
     ReportCard,
     ReportDecision,
     ReportDetail,
@@ -43,6 +45,7 @@ from app.schemas.admin import (
     UserActionCreate,
 )
 from app.schemas.common import APIModel, Page
+from app.services import course_review
 from app.services import moderation as moderation_service
 from app.utilities.pagination import PageParamsDep
 
@@ -131,6 +134,49 @@ async def moderate_content(
     assert action is not None
     await db.commit()
     return action
+
+
+@router.get(
+    "/admin/courses/pending",
+    response_model=Page[PendingCourseOut],
+    summary="Member-submitted courses waiting for review",
+)
+async def list_pending_courses(
+    db: DbSession, staff: ModeratorUser, params: PageParamsDep
+) -> Page[PendingCourseOut]:
+    items, total = await course_review.pending(db, params)
+    return Page[PendingCourseOut](
+        items=[PendingCourseOut(**item) for item in items],
+        total=total,
+        limit=params.limit,
+        offset=params.offset,
+    )
+
+
+@router.post(
+    "/admin/courses/{course_id:uuid}/approve",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Approve a member-submitted course",
+)
+async def approve_course(course_id: uuid.UUID, db: DbSession, staff: ModeratorUser) -> Response:
+    """Visible to everyone at that university, still labelled member-submitted. Audited."""
+    await course_review.decide(db, staff, course_id, approve=True, reason=None)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/admin/courses/{course_id:uuid}/reject",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Reject a member-submitted course",
+)
+async def reject_course(
+    course_id: uuid.UUID, data: CourseRejection, db: DbSession, staff: ModeratorUser
+) -> Response:
+    """Hidden from everyone (members who listed it keep it on their own profile). Audited."""
+    await course_review.decide(db, staff, course_id, approve=False, reason=data.reason)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch(

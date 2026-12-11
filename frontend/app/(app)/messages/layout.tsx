@@ -6,7 +6,7 @@ import { MessagesShell } from "@/components/messages/messages-shell";
 import { CardListSkeleton } from "@/components/shared/states";
 
 export const metadata: Metadata = {
-  title: { template: "%s · Messages · UniBridge", default: "Messages · UniBridge" },
+  title: { template: "%s · Messages · UniBridge", default: "Messages" },
   robots: { index: false, follow: false },
 };
 

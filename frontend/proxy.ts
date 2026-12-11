@@ -20,6 +20,9 @@ const API_TARGET = (process.env.API_PROXY_TARGET ?? "http://localhost:8000").rep
 const STAFF_API_TARGET = (process.env.STAFF_API_PROXY_TARGET ?? "http://localhost:8002").replace(/\/$/, "");
 const PROXY_SECRET = process.env.API_PROXY_SECRET;
 const TRUSTED_PROXY_HOPS = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? "0", 10) || 0;
+const STAGING_ACCESS = process.env.STAGING_ACCESS_CREDENTIALS?.trim() || undefined;
+/** The email provider's webhook carries its own HTTP basic credentials, which the API checks. */
+const OWN_AUTH_PATHS = ["/api/v1/email/events/"];
 
 const SESSION_COOKIES = ["ub_session", "__Host-ub_session"];
 const PUBLIC_COOKIES = new Set([...SESSION_COOKIES, "ub_csrf", "__Host-ub_csrf"]);
@@ -39,7 +42,7 @@ export function cookiesFor(cookieHeader: string | null, staff: boolean): string 
     .filter((part) => part && !drop.has(part.split("=", 1)[0]!.trim()))
     .join("; ");
 }
-const PROTECTED_PREFIXES = [
+export const PROTECTED_PREFIXES = [
   "/dashboard",
   "/students",
   "/connections",
@@ -74,8 +77,41 @@ function isProtected(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+/** Constant-time string comparison (no early exit on the first difference). */
+function sameText(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+/**
+ * Staging access gate: with STAGING_ACCESS_CREDENTIALS ("user:password") set, every page and API
+ * request needs those HTTP basic credentials (robots.txt only asks crawlers to stay away; this
+ * keeps everyone else out too). Unset everywhere else; production refuses to start with it.
+ */
+export function stagingAccessAllowed(authorization: string | null, pathname: string, credentials = STAGING_ACCESS): boolean {
+  if (!credentials) return true;
+  if (OWN_AUTH_PATHS.some((prefix) => pathname.startsWith(prefix))) return true;
+  const match = /^Basic\s+(.+)$/i.exec(authorization ?? "");
+  if (!match) return false;
+  let decoded: string;
+  try {
+    decoded = atob(match[1]!.trim());
+  } catch {
+    return false;
+  }
+  return sameText(decoded, credentials);
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  if (!stagingAccessAllowed(request.headers.get("authorization"), pathname)) {
+    return new NextResponse("Authentication required.", {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Basic realm="UniBridge staging", charset="UTF-8"', "Cache-Control": "no-store" },
+    });
+  }
 
   if (pathname.startsWith("/api/v1/")) {
     if (pathname.startsWith("/api/v1/dev/")) {
@@ -86,6 +122,8 @@ export function proxy(request: NextRequest) {
       if (key.startsWith("x-ub-")) headers.delete(key);
     }
     headers.delete("host");
+    // The staging gate's credentials stay at the edge; only the provider webhook's go through.
+    if (STAGING_ACCESS && !OWN_AUTH_PATHS.some((prefix) => pathname.startsWith(prefix))) headers.delete("authorization");
     headers.set("x-ub-client-ip", clientIp(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip")));
     if (PROXY_SECRET) headers.set("x-ub-proxy-secret", PROXY_SECRET);
     const staff = isStaffApiPath(pathname);
@@ -115,7 +153,9 @@ export const config = {
       // Link prefetches skip the auth redirect: redirecting a segment prefetch of a protected
       // page to /login makes the router request segments /login doesn't have (404 noise). A
       // prefetch only returns the page's static shell (no member data); real navigations still
-      // hit the redirect below, and AuthGuard re-checks on the client.
+      // hit the redirect below, and AuthGuard re-checks on the client. (Only the matcher can tell
+      // a prefetch apart: Next.js strips the router headers before this proxy runs. So on staging
+      // a hand-made prefetch request also skips the access gate; it returns no member data.)
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

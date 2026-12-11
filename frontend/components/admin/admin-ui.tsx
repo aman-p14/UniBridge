@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, AtSign, Building2, Flag, KeyRound, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
+import { Activity, AtSign, BookOpen, Building2, Flag, KeyRound, LayoutDashboard, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -133,6 +133,7 @@ const NAV: SubNavItem[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/reports", label: "Reports", icon: Flag, prefix: true },
   { href: "/admin/users", label: "Members", icon: Users, prefix: true },
+  { href: "/admin/courses", label: "Courses", icon: BookOpen, prefix: true },
   { href: "/admin/activity", label: "Activity", icon: Activity, prefix: true },
   { href: "/admin/domains", label: "Email domains", icon: AtSign, prefix: true },
 ];

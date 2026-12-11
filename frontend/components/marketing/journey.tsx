@@ -26,7 +26,7 @@ import { SAMPLE_SELF_REPORTED, SAMPLE_VERIFIED } from "@/components/marketing/ba
 import { MeetStudentsLink } from "@/components/marketing/meet-students-link";
 import { ExampleLabel } from "@/components/marketing/section";
 import { CategoryBadge } from "@/components/questions/category-badge";
-import { DemoCaption, VerificationBadge } from "@/components/shared/badges";
+import { VerificationBadge } from "@/components/shared/badges";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { FACT_SEPARATOR, MONOGRAM_TILE, universityFacts, VerifiedStudentCount } from "@/components/universities/university-card";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,6 @@ function DiscoverPreview() {
               <p className="flex items-center gap-1 text-sm text-muted-foreground">
                 <MapPin className="size-3.5 shrink-0" /> Sample City, TX
               </p>
-              <DemoCaption>Demo data</DemoCaption>
             </div>
           </div>
         </div>
@@ -232,7 +231,7 @@ const STEPS: Step[] = [
     id: "discover",
     verb: "Discover",
     title: "Explore universities, and see where every fact comes from",
-    body: "Every university page brings together facts labelled by source, majors and course listings, public questions, and the students who are there to help. Pages marked “Demo data” haven't been checked against official sources yet.",
+    body: "Every university page brings together facts labelled by source, majors and course listings, public questions, and the students who are there to help.",
     points: [
       { icon: Compass, text: "Facts labelled with their source" },
       { icon: BookOpen, text: "Majors and course pages" },

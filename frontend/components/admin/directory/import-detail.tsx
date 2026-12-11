@@ -44,7 +44,7 @@ type Report = {
   validation_sample?: unknown[];
 };
 
-function Fact({ term, children }: { term: string; children: ReactNode }) {
+export function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b py-2 last:border-b-0">
       <dt className="text-muted-foreground">{term}</dt>
@@ -128,7 +128,7 @@ function ReportCard({ run }: { run: ImportRunDetail }) {
 }
 
 /** A step that repeats the release name, and (for apply) the same file. Runs behind step-up. */
-function ConfirmedStep({
+export function ConfirmedStep({
   run,
   title,
   description,
@@ -139,7 +139,7 @@ function ConfirmedStep({
   onDone,
   perform,
 }: {
-  run: ImportRunDetail;
+  run: { release: string };
   title: string;
   description: ReactNode;
   action: string;

@@ -972,7 +972,8 @@ BEGIN
     IF TG_OP <> 'DELETE' AND NEW.publication_status = 'published' AND NEW.ipeds_unitid IS NOT NULL
             AND (TG_OP = 'INSERT' OR OLD.publication_status <> 'published')
             AND (SELECT d.decision FROM public.directory_review_decisions d
-                 WHERE d.unitid = NEW.ipeds_unitid
+                 JOIN public.directory_import_runs r ON r.id = d.run_id
+                 WHERE d.unitid = NEW.ipeds_unitid AND r.source = 'ipeds_hd'
                  ORDER BY d.decided_at DESC LIMIT 1) = 'hold' THEN
         RAISE EXCEPTION USING
             MESSAGE = 'a reviewer decided to hold this institution; record a new decision first',
@@ -1074,6 +1075,118 @@ D5_TRIGGERS: tuple[str, ...] = tuple(
     for table in DIRECTORY_REVIEW_TABLES
 )
 
+# Academic programs (IPEDS Completions). Only an administrator's staff session writes them; they
+# arrive as drafts; publishing or withdrawing needs a fresh step-up; a reviewed row keeps its
+# official values; and (statement check) a draft is published only when every institution in its
+# import's validation sample has a reviewer decision and none of its own institution says "hold".
+PROGRAM_GUARD_FUNCTION = """
+CREATE OR REPLACE FUNCTION public.unibridge_program_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_mailer',
+                            'unibridge_maintenance') THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+    IF current_user <> 'unibridge_staff'
+            OR NOT EXISTS (SELECT 1 FROM public.unibridge_staff_actor() a
+                           WHERE a.role = 'admin') THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'only an administrator changes academic programs',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.publication_status <> 'draft' THEN
+            RAISE EXCEPTION USING MESSAGE = 'imported programs arrive as drafts',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.publication_status <> 'draft' THEN
+            RAISE EXCEPTION USING MESSAGE = 'only unpublished program drafts are removed',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF OLD.publication_status <> 'draft'
+            AND (NEW.university_id, NEW.cip_code, NEW.cip_title, NEW.award_level,
+                 NEW.first_major_completions, NEW.second_major_completions, NEW.source_release,
+                 NEW.award_year, NEW.import_run_id)
+            IS DISTINCT FROM
+                (OLD.university_id, OLD.cip_code, OLD.cip_title, OLD.award_level,
+                 OLD.first_major_completions, OLD.second_major_completions, OLD.source_release,
+                 OLD.award_year, OLD.import_run_id) THEN
+        RAISE EXCEPTION USING MESSAGE = 'a reviewed program keeps its official values',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NEW.publication_status IS DISTINCT FROM OLD.publication_status THEN
+        IF NEW.publication_status = 'draft' THEN
+            RAISE EXCEPTION USING MESSAGE = 'a reviewed program never returns to draft',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM public.unibridge_staff_actor() a
+                       WHERE a.role = 'admin' AND a.step_up) THEN
+            RAISE EXCEPTION USING
+                MESSAGE = 'only an administrator with a fresh step-up publishes or withdraws '
+                    || 'academic programs',
+                ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$
+"""
+PROGRAM_PUBLICATION_CHECK_FUNCTION = """
+CREATE OR REPLACE FUNCTION public.unibridge_program_publication_check() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF current_user NOT IN ('unibridge_app', 'unibridge_staff', 'unibridge_mailer',
+                            'unibridge_maintenance') THEN
+        RETURN NULL;
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM (SELECT DISTINCT n.import_run_id FROM new_rows n JOIN old_rows o ON o.id = n.id
+              WHERE n.publication_status = 'published'
+                AND o.publication_status = 'draft') p
+        JOIN public.directory_import_runs r ON r.id = p.import_run_id
+        WHERE r.source <> 'ipeds_completions' OR r.status <> 'applied'
+           OR pg_catalog.jsonb_typeof(r.counts -> 'validation_sample') IS DISTINCT FROM 'array'
+           OR pg_catalog.jsonb_array_length(r.counts -> 'validation_sample') = 0
+           OR EXISTS (
+                SELECT 1 FROM pg_catalog.jsonb_array_elements(r.counts -> 'validation_sample') s
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM public.directory_review_decisions d
+                    WHERE d.run_id = r.id AND d.unitid = (s ->> 'unitid')::integer))) THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'programs are published only after every sampled institution has a '
+                || 'reviewer decision',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM new_rows n JOIN old_rows o ON o.id = n.id
+        JOIN public.universities u ON u.id = n.university_id
+        JOIN public.directory_review_decisions d
+          ON d.run_id = n.import_run_id AND d.unitid = u.ipeds_unitid
+        WHERE n.publication_status = 'published' AND o.publication_status = 'draft'
+          AND d.decision = 'hold') THEN
+        RAISE EXCEPTION USING
+            MESSAGE = 'a reviewer held this institution''s programs; record a new decision first',
+            ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NULL;
+END;
+$$
+"""
+PROGRAM_FUNCTIONS: tuple[str, ...] = (PROGRAM_GUARD_FUNCTION, PROGRAM_PUBLICATION_CHECK_FUNCTION)
+PROGRAM_TRIGGERS: tuple[str, ...] = (
+    "CREATE TRIGGER university_programs_guard BEFORE INSERT OR UPDATE OR DELETE "
+    "ON university_programs FOR EACH ROW EXECUTE FUNCTION unibridge_program_guard()",
+    "CREATE TRIGGER university_programs_publication_check AFTER UPDATE ON university_programs "
+    "REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows "
+    "FOR EACH STATEMENT EXECUTE FUNCTION unibridge_program_publication_check()",
+)
+
 DIRECTORY_GUARDED_TABLES = (
     "institution_groups",
     "majors",
@@ -1163,10 +1276,12 @@ def _create_staff_rules(target: sa.MetaData, connection: sa.Connection, **_: obj
         *STAGE_C_FUNCTIONS,
         *STAGE_D_FUNCTIONS,
         *D5_FUNCTIONS,
+        *PROGRAM_FUNCTIONS,
         *TRIGGERS,
         *STAGE_C_TRIGGERS,
         *STAGE_D_TRIGGERS,
         *D5_TRIGGERS,
+        *PROGRAM_TRIGGERS,
     ):
         connection.exec_driver_sql(statement)
 

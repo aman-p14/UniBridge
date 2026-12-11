@@ -25,6 +25,8 @@ export type CourseOut = Schemas["CourseOut"];
 export type CourseCard = Schemas["CourseCard"];
 export type CourseDetail = Schemas["CourseDetail"];
 export type MajorRef = Schemas["MajorRef"];
+export type UniversityPrograms = Schemas["UniversityProgramsOut"];
+export type UniversityProgram = Schemas["ProgramOut"];
 export type SkillRef = Schemas["SkillRef"];
 export type InterestRef = Schemas["InterestRef"];
 export type InterestGroup = Schemas["InterestGroup"];
@@ -142,6 +144,11 @@ export type PublicationStatus = Schemas["PublicationStatus"];
 export type ImportJobOut = Schemas["ImportJobOut"];
 export type ReviewOut = Schemas["ReviewOut"];
 export type SampleDecisionOut = Schemas["SampleDecisionOut"];
+export type ProgramRunDetail = Schemas["ProgramRunDetail"];
+export type PendingCourseOut = Schemas["PendingCourseOut"];
+export type ProgramSampleOut = Schemas["ProgramSampleOut"];
+export type ProgramReviewOut = Schemas["ProgramReviewOut"];
+export type ProgramPreviewOut = Schemas["ProgramPreviewOut"];
 
 // Shapes provided by endpoints still being built (resolve automatically when they land)
 export type UserSummary = Future<"UserSummary">;

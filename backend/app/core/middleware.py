@@ -34,7 +34,9 @@ API_CSP = "default-src 'none'; frame-ancestors 'none'"
 # staff service serves them; the route still checks the size as the body arrives.
 _LARGE_BODY_ROUTES = (
     (
-        re.compile(r"^/api/v1/admin/directory/imports/(?:dry-run|[0-9a-f-]{36}/apply)$"),
+        re.compile(
+            r"^/api/v1/admin/directory/(?:program-)?imports/(?:dry-run|[0-9a-f-]{36}/apply)$"
+        ),
         20 * 1024 * 1024,
     ),
 )

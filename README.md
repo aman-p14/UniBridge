@@ -116,7 +116,7 @@ real database role and try to get around these rules.
 ```text
 backend/
   app/            FastAPI apps (main.py public, staff_main.py staff), services, models, workers
-  alembic/        migrations (0001-0017)
+  alembic/        migrations (0001-0020)
   db/             roles.sql and database.sql: one-time PostgreSQL setup
   tests/          pytest suite, including the database attack tests
 frontend/

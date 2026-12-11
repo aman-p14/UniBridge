@@ -122,6 +122,9 @@ TABLES: dict[str, dict[str, str]] = {
     "institution_groups": {APP: READ, STAFF: FULL},
     "majors": {APP: READ, STAFF: FULL},
     "university_majors": {APP: READ, STAFF: FULL},
+    # Official programs (IPEDS Completions): read by members; written by the staff service in an
+    # administrator's session, published only after review (university_programs_guard).
+    "university_programs": {APP: READ, STAFF: FULL},
     "directory_import_runs": {APP: READ, STAFF: FULL},
     "directory_import_changes": {APP: READ, STAFF: FULL},
     # D5: reviewer decisions and background import jobs (administrators' staff sessions only;

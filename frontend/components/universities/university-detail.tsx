@@ -25,6 +25,7 @@ import { CardListSkeleton, EmptyState, ErrorState, LineSkeleton } from "@/compon
 import { MemberAccessError, VerifyEmailPrompt } from "@/components/students/member-access-gate";
 import { StudentCard } from "@/components/students/student-card";
 import { FACT_SEPARATOR, formatLocation, MONOGRAM_TILE, UniversityMonogram, universityFacts } from "@/components/universities/university-card";
+import { UniversityPrograms } from "@/components/universities/university-programs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -541,6 +542,7 @@ export function UniversityDetailView({ university }: { university: UniversityDet
               <p className="max-w-prose text-pretty text-muted-foreground">{university.overview}</p>
             </section>
           ) : null}
+          <UniversityPrograms university={university} />
           <UniversityQuestions university={university} />
           <UniversityStudents university={university} />
           <UniversityCourses university={university} />
@@ -549,8 +551,12 @@ export function UniversityDetailView({ university }: { university: UniversityDet
           <InstitutionFacts university={university} />
           <Card>
             <CardHeader>
-              <CardTitle as="h3">Majors offered</CardTitle>
-              <CardDescription>{catalogSource(university)}</CardDescription>
+              <CardTitle as="h3">Majors</CardTitle>
+              <CardDescription>
+                {university.data_source === "official"
+                  ? "Matched from the official programs (associate's and bachelor's degrees with awards reported). Used by the major filter."
+                  : catalogSource(university)}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {university.majors.length > 0 ? (

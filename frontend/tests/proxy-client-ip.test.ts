@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clientIp } from "@/proxy";
+import { clientIp, stagingAccessAllowed } from "@/proxy";
 
 describe("the client address the rate limits key on", () => {
   it("takes the first hop where the edge overwrites x-forwarded-for (no trusted hops set)", () => {
@@ -18,5 +18,31 @@ describe("the client address the rate limits key on", () => {
 
   it("never fails open when there are fewer entries than trusted hops", () => {
     expect(clientIp("203.0.113.7", null, 2)).toBe("203.0.113.7");
+  });
+});
+
+describe("the staging access gate", () => {
+  const CREDENTIALS = "team:correct-horse-battery-staple-42";
+  const basic = (value: string) => `Basic ${btoa(value)}`;
+
+  it("is open when no staging credentials are configured (production, local, E2E)", () => {
+    expect(stagingAccessAllowed(null, "/", undefined)).toBe(true);
+    expect(stagingAccessAllowed(null, "/api/v1/auth/me", undefined)).toBe(true);
+  });
+
+  it("admits only the exact credentials, on pages and API calls alike", () => {
+    for (const path of ["/", "/universities", "/api/v1/auth/me", "/admin"]) {
+      expect(stagingAccessAllowed(basic(CREDENTIALS), path, CREDENTIALS)).toBe(true);
+      expect(stagingAccessAllowed(null, path, CREDENTIALS)).toBe(false);
+      expect(stagingAccessAllowed(basic("team:wrong"), path, CREDENTIALS)).toBe(false);
+      expect(stagingAccessAllowed(basic(`${CREDENTIALS}x`), path, CREDENTIALS)).toBe(false);
+      expect(stagingAccessAllowed("Bearer abc", path, CREDENTIALS)).toBe(false);
+      expect(stagingAccessAllowed("Basic %%%not-base64", path, CREDENTIALS)).toBe(false);
+    }
+  });
+
+  it("lets the email provider's webhook through to the API, which checks its own credentials", () => {
+    expect(stagingAccessAllowed(basic("provider:its-own-secret"), "/api/v1/email/events/postmark", CREDENTIALS)).toBe(true);
+    expect(stagingAccessAllowed(null, "/api/v1/email/events/postmark", CREDENTIALS)).toBe(true);
   });
 });

@@ -53,7 +53,13 @@ from app.models.staff import (
     StaffGrantEvent,
     StaffSession,
 )
-from app.models.university import Course, Major, University, UniversityMajor
+from app.models.university import (
+    Course,
+    Major,
+    University,
+    UniversityMajor,
+    UniversityProgram,
+)
 from app.models.user import AuthToken, User, UserActivityDay, UserPreferences, UserSession
 from app.models.verification_controls import VerificationControlEvent
 from app.models.verification_proof import VerificationProof, VerificationRedemption
@@ -109,6 +115,7 @@ __all__ = [
     "University",
     "UniversityMajor",
     "UniversityMembership",
+    "UniversityProgram",
     "User",
     "UserActivityDay",
     "UserBlock",

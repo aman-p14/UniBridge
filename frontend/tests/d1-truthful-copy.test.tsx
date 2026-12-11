@@ -71,4 +71,19 @@ describe("D1 · truthful verification and source copy", () => {
     expect(read("components/settings/affiliations-settings.tsx")).toMatch(/doesn&apos;t confirm enrollment or graduation/);
     expect(read("components/universities/university-detail.tsx")).toMatch(/Email verification shows only that they control a mailbox at one of this school's email domains\. It doesn't confirm enrollment or graduation\./);
   });
+
+  it("the privacy policy states what the code actually does, and what is still undecided", () => {
+    const privacy = readFileSync(path.join(ROOT, "app/(public)/privacy/page.tsx"), "utf8");
+    // Deletion keeps public posts (without the name) unless the member deletes them too.
+    expect(privacy).toMatch(/stay up without your name, unless you choose to delete them/);
+    // Backups outlive a deletion.
+    expect(privacy).toMatch(/remain in our backups until those backups expire/);
+    // The retention purge is off until enabled (RETENTION_PURGE_ENABLED): never claimed as running.
+    expect(privacy).toMatch(/this automatic erasure isn&apos;t switched on yet/);
+    // Logs, IP-keyed rate limits, cookies and providers are disclosed; providers not yet final.
+    expect(privacy).toMatch(/doesn&apos;t include your IP address/);
+    expect(privacy).toMatch(/hold your IP address for up to two days/);
+    expect(privacy).toMatch(/No advertising or analytics cookies/);
+    expect(privacy).toMatch(/To be confirmed before launch:/);
+  });
 });

@@ -545,6 +545,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/universities/{university_id}/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Official programs the university reported to IPEDS
+         * @description Published programs from IPEDS Completions: awards reported for one award year, by CIP
+         *     2020 program and award level. Not a statement that a program admits students now.
+         */
+        get: operations["list_university_programs_api_v1_universities__university_id__programs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/universities/{university_id}/save": {
         parameters: {
             query?: never;
@@ -1845,6 +1866,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/courses/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Member-submitted courses waiting for review */
+        get: operations["list_pending_courses_api_v1_admin_courses_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/courses/{course_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a member-submitted course
+         * @description Visible to everyone at that university, still labelled member-submitted. Audited.
+         */
+        post: operations["approve_course_api_v1_admin_courses__course_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/courses/{course_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a member-submitted course
+         * @description Hidden from everyone (members who listed it keep it on their own profile). Audited.
+         */
+        post: operations["reject_course_api_v1_admin_courses__course_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reports/{report_id}/notes": {
         parameters: {
             query?: never;
@@ -2788,6 +2866,187 @@ export interface paths {
         put?: never;
         /** Release a hold (needs a fresh passkey check; publishes nothing) */
         post: operations["release_institution_hold_api_v1_admin_directory_institutions__university_id__release_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Academic program import runs */
+        get: operations["list_program_imports_api_v1_admin_directory_program_imports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A program import run */
+        get: operations["get_program_import_api_v1_admin_directory_program_imports__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a Completions release (writes only the dry-run record)
+         * @description Upload the official ``C<year>_A.zip`` with its release name (``C2023_A``).
+         */
+        post: operations["program_dry_run_api_v1_admin_directory_program_imports_dry_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a reviewed program dry run in the background (same file; passkey check)
+         * @description Inserts the programs as unpublished drafts. Refused if the file, the release or the
+         *     database changed since the dry run, or if the release was already applied. Poll the job.
+         */
+        post: operations["apply_program_import_api_v1_admin_directory_program_imports__run_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete an unpublished program import's drafts in the background (passkey check) */
+        post: operations["rollback_program_import_api_v1_admin_directory_program_imports__run_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The program import's validation sample and the reviewers' decisions */
+        get: operations["get_program_review_api_v1_admin_directory_program_imports__run_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/review/{unitid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Record a decision about one sampled institution's programs (passkey check) */
+        put: operations["decide_program_sample_api_v1_admin_directory_program_imports__run_id__review__unitid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/publication-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What publishing this program import would do now */
+        get: operations["preview_program_publication_api_v1_admin_directory_program_imports__run_id__publication_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a reviewed program import (passkey check)
+         * @description Publishes the drafts except held institutions, exactly as the preview with this token
+         *     showed; withdraws the same institutions' programs from older releases.
+         */
+        post: operations["publish_program_import_api_v1_admin_directory_program_imports__run_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/program-imports/{run_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a published program import (kept, no longer shown; passkey check) */
+        post: operations["withdraw_program_import_api_v1_admin_directory_program_imports__run_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4312,6 +4571,24 @@ export interface components {
          * @enum {string}
          */
         ProfileVisibility: "members" | "university" | "connections";
+        /**
+         * ProgramOut
+         * @description One program the institution reported to IPEDS Completions for the award year.
+         */
+        ProgramOut: {
+            /** Cip Code */
+            cip_code: string;
+            /** Title */
+            title: string;
+            /** Award Level */
+            award_level: number;
+            /** Award */
+            award: string;
+            /** Undergraduate */
+            undergraduate: boolean;
+            /** Completions */
+            completions: number;
+        };
         /** ProjectIn */
         ProjectIn: {
             /** Name */
@@ -4920,6 +5197,26 @@ export interface components {
             group?: components["schemas"]["InstitutionGroupRef"] | null;
             source?: components["schemas"]["InstitutionSource"] | null;
         };
+        /**
+         * UniversityProgramsOut
+         * @description Official programs, with their source. A program here had awards reported for
+         *     ``award_year``; that isn't a statement that it admits students now.
+         */
+        UniversityProgramsOut: {
+            /** Source Release */
+            source_release: string | null;
+            /** Award Year */
+            award_year: string | null;
+            /**
+             * Source
+             * @default IPEDS Completions, National Center for Education Statistics
+             */
+            source: string;
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["ProgramOut"][];
+        };
         /** UniversityRef */
         UniversityRef: {
             /**
@@ -5196,6 +5493,11 @@ export interface components {
          * @enum {string}
          */
         ContentActionType: "hide" | "remove" | "restore";
+        /** CourseRejection */
+        CourseRejection: {
+            /** Reason */
+            reason: string;
+        };
         /** DecisionBody */
         DecisionBody: {
             /** Decision */
@@ -6023,6 +6325,17 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[PendingCourseOut] */
+        Page_PendingCourseOut_: {
+            /** Items */
+            items: components["schemas"]["PendingCourseOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[ReportCard] */
         Page_ReportCard_: {
             /** Items */
@@ -6066,6 +6379,152 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /**
+         * PendingCourseOut
+         * @description A member-submitted course waiting for a moderator.
+         */
+        PendingCourseOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /**
+             * University Id
+             * Format: uuid
+             */
+            university_id: string;
+            /** University Name */
+            university_name: string;
+            /** University Slug */
+            university_slug: string;
+            /** Members Listing */
+            members_listing: number;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** ProgramCountsOut */
+        ProgramCountsOut: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+        };
+        /** ProgramPreviewOut */
+        ProgramPreviewOut: {
+            /** Would Publish */
+            would_publish: number;
+            /** Institutions */
+            institutions: number;
+            /** Held Institutions */
+            held_institutions: number;
+            /** Review Complete */
+            review_complete: boolean;
+            /** Missing */
+            missing: number[];
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** ProgramReviewOut */
+        ProgramReviewOut: {
+            /** Total */
+            total: number;
+            /** Decided */
+            decided: number;
+            /** Accepted */
+            accepted: number;
+            /** Held */
+            held: number;
+            /** Complete */
+            complete: boolean;
+            /** Items */
+            items: components["schemas"]["ProgramSampleOut"][];
+        };
+        /**
+         * ProgramRunDetail
+         * @description A program import run, its report, and where its rows stand now.
+         */
+        ProgramRunDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Release */
+            release: string;
+            /** File Name */
+            file_name: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Row Count */
+            row_count: number;
+            /** Dry Run */
+            dry_run: boolean;
+            status: components["schemas"]["ImportRunStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Started By Id */
+            started_by_id: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Rolled Back At */
+            rolled_back_at: string | null;
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            };
+            /**
+             * Drafts
+             * @default 0
+             */
+            drafts: number;
+            /**
+             * Published
+             * @default 0
+             */
+            published: number;
+            /**
+             * Withdrawn
+             * @default 0
+             */
+            withdrawn: number;
+        };
+        /**
+         * ProgramSampleOut
+         * @description One sampled institution's program list as the release reports it, and the decision.
+         */
+        ProgramSampleOut: {
+            /** Unitid */
+            unitid: number;
+            /** Name */
+            name: string | null;
+            /** Picked As */
+            picked_as: string | null;
+            /** Programs */
+            programs: number;
+            /** Undergraduate */
+            undergraduate: number;
+            /** University Id */
+            university_id?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
         };
         /**
          * PublicationPreview
@@ -7756,6 +8215,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CourseCard_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_university_programs_api_v1_universities__university_id__programs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                university_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UniversityProgramsOut"];
                 };
             };
             /** @description Validation error */
@@ -11258,6 +11757,129 @@ export interface operations {
             };
         };
     };
+    list_pending_courses_api_v1_admin_courses_pending_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PendingCourseOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_course_api_v1_admin_courses__course_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_course_api_v1_admin_courses__course_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseRejection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     add_report_note_api_v1_admin_reports__report_id__notes_post: {
         parameters: {
             query?: never;
@@ -13521,6 +14143,441 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryInstitutionOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_program_imports_api_v1_admin_directory_program_imports_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ImportRunOut_"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_program_import_api_v1_admin_directory_program_imports__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRunDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    program_dry_run_api_v1_admin_directory_program_imports_dry_run_post: {
+        parameters: {
+            query: {
+                /** @description e.g. "HD2024 (final)" */
+                release: string;
+                /** @description e.g. "HD2024.zip" */
+                file_name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRunDetail"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    apply_program_import_api_v1_admin_directory_program_imports__run_id__apply_post: {
+        parameters: {
+            query: {
+                confirm: string;
+                /** @description e.g. "HD2024.zip" */
+                file_name: string;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rollback_program_import_api_v1_admin_directory_program_imports__run_id__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_program_review_api_v1_admin_directory_program_imports__run_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramReviewOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_program_sample_api_v1_admin_directory_program_imports__run_id__review__unitid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                unitid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramSampleOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_program_publication_api_v1_admin_directory_program_imports__run_id__publication_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramPreviewOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_program_import_api_v1_admin_directory_program_imports__run_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRunBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramCountsOut"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_program_import_api_v1_admin_directory_program_imports__run_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramCountsOut"];
                 };
             };
             /** @description Validation error */

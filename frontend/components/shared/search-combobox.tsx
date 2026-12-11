@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryKey } from "@tanstack/react-query";
 import { ChevronsUpDown, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -65,6 +65,9 @@ export function SearchCombobox<T>({
     queryFn: () => fetchItems(term),
     enabled: open && ready,
     staleTime: 60_000,
+    // While the next search loads, keep showing the current results (not a spinner): an option
+    // clicked just as the search starts would otherwise vanish mid-click and not be chosen.
+    placeholderData: keepPreviousData,
   });
   const items = (results.data ?? []).filter((item) => !exclude.includes(getId(item)));
 

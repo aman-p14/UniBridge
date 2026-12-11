@@ -100,6 +100,53 @@ async def test_the_state_filter_takes_a_code_or_a_name(
     assert coded.name not in await names(client, state="Texas")
 
 
+async def test_an_exact_official_alias_ranks_first(
+    db: AsyncSession, client: httpx.AsyncClient
+) -> None:
+    """IPEDS aliases come with mixed separators ("MIT, M.I.T.", "FCC | Fictional CC",
+    "Kauai CC / KCC"). Typing one exactly finds that institution first, ahead of names that
+    merely contain the letters ("Mitchell ...")."""
+    for n in range(14):
+        await create_university(db, name=f"Mitchell Fictional College {n}")
+    exact = await official(
+        db,
+        level=InstitutionLevel.FOUR_YEAR,
+        control=InstitutionControl.PRIVATE_NONPROFIT,
+        name="Fictional Institute of Technology",
+        aliases="MIT, M.I.T.",
+    )
+    slashed = await official(
+        db,
+        level=InstitutionLevel.TWO_YEAR,
+        control=InstitutionControl.PUBLIC,
+        name="Kauai Fictional Community College",
+        aliases="Kauai CC / KFCC",
+    )
+    for q, expected in (("MIT", exact), ("mit", exact), (" M.I.T. ", exact), ("kfcc", slashed)):
+        response = await client.get(f"{API}/universities", params={"q": q, "limit": 12})
+        assert response.status_code == 200, response.text
+        assert response.json()["items"][0]["id"] == str(expected.id), q
+    # An exact name still beats another institution's identical alias.
+    named = await official(
+        db,
+        level=InstitutionLevel.FOUR_YEAR,
+        control=InstitutionControl.PRIVATE_FOR_PROFIT,
+        name="Fictional College of Nursing",
+    )
+    await official(
+        db,
+        level=InstitutionLevel.FOUR_YEAR,
+        control=InstitutionControl.PRIVATE_FOR_PROFIT,
+        name="Fictional Health Institutes-Sarasota",
+        aliases="Fictional College of Nursing",
+    )
+    response = await client.get(f"{API}/universities", params={"q": "Fictional College of Nursing"})
+    assert response.json()["items"][0]["id"] == str(named.id)
+    # Matching is unchanged: a partial alias isn't an exact match and ranks by similarity.
+    response = await client.get(f"{API}/universities", params={"q": "Mitchell", "limit": 100})
+    assert str(exact.id) not in {i["id"] for i in response.json()["items"]}
+
+
 async def test_cards_carry_the_official_attributes(
     db: AsyncSession, client: httpx.AsyncClient
 ) -> None:

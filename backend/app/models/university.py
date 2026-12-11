@@ -254,3 +254,90 @@ class Course(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def code(self) -> str:
         return f"{self.subject} {self.number}"
+
+
+# IPEDS award levels (Completions survey, AWLEVEL, 2020-21 onwards): code → (label, undergraduate).
+AWARD_LEVELS: dict[int, tuple[str, bool]] = {
+    20: ("Certificate (less than 12 weeks)", True),
+    21: ("Certificate (12 weeks to 1 year)", True),
+    2: ("Certificate (1 to 2 years)", True),
+    3: ("Associate's degree", True),
+    4: ("Certificate (2 to 4 years)", True),
+    5: ("Bachelor's degree", True),
+    6: ("Postbaccalaureate certificate", False),
+    7: ("Master's degree", False),
+    8: ("Post-master's certificate", False),
+    17: ("Doctor's degree (research/scholarship)", False),
+    18: ("Doctor's degree (professional practice)", False),
+    19: ("Doctor's degree (other)", False),
+}
+
+
+class UniversityProgram(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """An academic program an institution reported to IPEDS Completions for one award year.
+
+    One row per institution, 6-digit CIP code, award level and release. It records that awards
+    were reported (possibly zero), **not** that the program is open to applicants today. Rows
+    arrive as drafts from an import run and are published only after staff review (the
+    ``university_programs_guard`` triggers); a newer release supersedes (withdraws) older rows
+    instead of overwriting them, so every published fact keeps its source year.
+    """
+
+    __tablename__ = "university_programs"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "university_id",
+            "cip_code",
+            "award_level",
+            "source_release",
+            name="uq_university_programs_release_row",
+        ),
+        sa.CheckConstraint(r"cip_code ~ '^[0-9]{2}\.[0-9]{4}$'", name="cip_code_format"),
+        sa.CheckConstraint(
+            f"award_level IN ({', '.join(str(code) for code in sorted(AWARD_LEVELS))})",
+            name="award_level_known",
+        ),
+        sa.CheckConstraint(
+            "first_major_completions >= 0 AND second_major_completions >= 0",
+            name="completions_not_negative",
+        ),
+        sa.CheckConstraint(
+            "publication_status <> 'published' OR published_at IS NOT NULL",
+            name="published_has_date",
+        ),
+        sa.Index(
+            "ix_university_programs_published",
+            "university_id",
+            "award_level",
+            postgresql_where=sa.text("publication_status = 'published'"),
+        ),
+        sa.Index("ix_university_programs_import_run_id", "import_run_id"),
+    )
+
+    university_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("universities.id", ondelete="CASCADE"), index=True
+    )
+    cip_code: Mapped[str] = mapped_column(sa.String(7))  # CIP 2020, e.g. "11.0701"
+    cip_title: Mapped[str] = mapped_column(sa.String(200))
+    award_level: Mapped[int] = mapped_column(sa.SmallInteger)  # IPEDS AWLEVEL
+    first_major_completions: Mapped[int] = mapped_column(default=0, server_default="0")
+    second_major_completions: Mapped[int] = mapped_column(default=0, server_default="0")
+    source_release: Mapped[str] = mapped_column(sa.String(40))  # "C2023_A (final)"
+    award_year: Mapped[str] = mapped_column(sa.String(9))  # "2022-23"
+    import_run_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("directory_import_runs.id", ondelete="RESTRICT")
+    )
+    publication_status: Mapped[PublicationStatus] = mapped_column(
+        enum_column(PublicationStatus, "publication_status"),
+        default=PublicationStatus.DRAFT,
+        server_default=PublicationStatus.DRAFT,
+    )
+    published_at: Mapped[datetime | None]
+
+    @property
+    def award_label(self) -> str:
+        return AWARD_LEVELS[self.award_level][0]
+
+    @property
+    def undergraduate(self) -> bool:
+        return AWARD_LEVELS[self.award_level][1]
