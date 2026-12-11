@@ -17,7 +17,7 @@ export default function TermsPage() {
       <ul>
         <li>UniBridge is an independent community. It is not affiliated with, operated by, or endorsed by any university.</li>
         <li>Student answers are personal experiences, not official university information. Always confirm important details (deadlines, requirements, costs) with the university.</li>
-        <li>University facts shown on UniBridge are labelled with their source. Demo data is marked as such.</li>
+        <li>University facts shown on UniBridge are labelled with their source.</li>
       </ul>
 
       <h2>Your responsibilities</h2>
